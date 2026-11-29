@@ -2,9 +2,20 @@ import type { StatusInfo } from "@/lib/schemas/pasien";
 import type { DrafInput, StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
 import type { ZonaPraktik } from "@/lib/time";
 import type { DataConsent } from "@/server/consent/service";
+import type { MasterTindakanItem } from "@/server/master/tindakan";
+import type { DataPembayaran, RevisiPembayaran } from "@/server/pembayaran/service";
 import type { DataOdontogram, KondisiGigi, OdontogramLalu } from "@/server/pemeriksaan/odontogram";
 
 export type DiagnosisItem = { icdId: number; kode: string; nama: string; peran: "UTAMA" | "SEKUNDER" };
+
+export type TindakanWorkspace = {
+  kunci: string;
+  masterTindakanId: number | null;
+  nama: string;
+  jumlah: string;
+  gigiFdi: string;
+  memerlukanConsent: boolean | null;
+};
 
 export type IsiWorkspace = {
   waktuKunjungan: string;
@@ -14,6 +25,7 @@ export type IsiWorkspace = {
   riwayatDikonfirmasi: boolean;
   diagnosis: DiagnosisItem[];
   tindakLanjut: { tidakAda: boolean; instruksi: string; tanggalKontrol: string };
+  tindakan: TindakanWorkspace[];
 };
 
 export type PasienWorkspace = {
@@ -60,6 +72,22 @@ export type DataWorkspace = {
   odontogramLalu: OdontogramLalu[];
   consent: DataConsent[];
   tabAwal: string;
+  versi: VersiInfo;
+  daftarVersi: VersiInfo[];
+  batal: { alasan: string; at: string } | null;
+  masterTindakan: MasterTindakanItem[];
+  pembayaran: DataPembayaran | null;
+  riwayatPembayaran: RevisiPembayaran[];
+};
+
+export type VersiInfo = {
+  id: string;
+  nomor: number;
+  jenis: "AWAL" | "KOREKSI";
+  status: "DRAF" | "DISAHKAN" | "DIGANTIKAN" | "DIBUANG";
+  disahkanAt: string | null;
+  koreksiAlasan: string | null;
+  dibuatAt: string;
 };
 
 export function keInputDraf(isi: IsiWorkspace): DrafInput {
@@ -75,5 +103,12 @@ export function keInputDraf(isi: IsiWorkspace): DrafInput {
       instruksi: isi.tindakLanjut.instruksi,
       tanggalKontrol: isi.tindakLanjut.tanggalKontrol,
     },
+    tindakan: isi.tindakan.map((t) => ({
+      masterTindakanId: t.masterTindakanId,
+      nama: t.nama,
+      jumlah: t.jumlah,
+      gigiFdi: t.gigiFdi,
+      memerlukanConsent: t.memerlukanConsent,
+    })),
   };
 }

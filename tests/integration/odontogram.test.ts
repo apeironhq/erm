@@ -219,7 +219,7 @@ describe("penguncian versi", () => {
     await odo.pilihDentisi(id, "PERMANEN");
     await odo.tambahTemuan(id, { fdi: 47, permukaan: "D", kondisiId: kondisi["SIN-P2"], catatan: null });
     const v = await finalkan(id);
-    await expect(odo.aturStatusGigi(id, 11, "NORMAL")).rejects.toThrow(/draf/);
+    await expect(odo.aturStatusGigi(id, 11, "NORMAL")).rejects.toThrow(/final/);
     await expect(sql(`UPDATE odontogram SET dentisi = 'SULUNG' WHERE versi_id = $1`, [v])).rejects.toThrow();
     await expect(
       sql(

@@ -1,0 +1,431 @@
+import { Client } from "pg";
+import { beforeAll, describe, expect, it } from "vitest";
+import { entriSintetis, importIcd10 } from "../../scripts/icd10.mjs";
+import { seedKondisiSintetis } from "../../scripts/kondisi-gigi.mjs";
+import { seedTindakanSintetis } from "../../scripts/tindakan.mjs";
+import { siapkanDatabase } from "../support/db";
+import { drafConsentSchema } from "@/lib/schemas/consent";
+import { pembayaranSchema } from "@/lib/schemas/pembayaran";
+import { pasienSchema } from "@/lib/schemas/pasien";
+import { drafSchema, type DrafInput } from "@/lib/schemas/pemeriksaan";
+
+let url: string;
+let pem: typeof import("@/server/pemeriksaan/service");
+let sah: typeof import("@/server/pemeriksaan/pengesahan");
+let bayar: typeof import("@/server/pembayaran/service");
+let consent: typeof import("@/server/consent/service");
+let odo: typeof import("@/server/pemeriksaan/odontogram");
+let pasienId: string;
+let icd: { id: number; kode: string }[];
+let master: Record<string, number>;
+let kondisi: number;
+let nomor = 0;
+
+async function sql<T extends Record<string, unknown>>(text: string, params: unknown[] = []) {
+  const c = new Client({ connectionString: url });
+  await c.connect();
+  try {
+    return (await c.query<T>(text, params)).rows;
+  } finally {
+    await c.end();
+  }
+}
+
+function draf(patch: Partial<DrafInput> = {}) {
+  return drafSchema.parse({
+    waktuKunjungan: new Date(Date.now() - 3600_000).toISOString(),
+    subjektif: "Keluhan sintetis",
+    objektif: "Temuan sintetis",
+    rencanaPerawatan: "Rencana sintetis",
+    riwayatDikonfirmasi: true,
+    diagnosis: [{ icdId: icd[0].id, peran: "UTAMA" }],
+    tindakLanjut: { tidakAda: true, instruksi: "", tanggalKontrol: "" },
+    tindakan: [],
+    ...patch,
+  });
+}
+
+async function periksa(patch: Partial<DrafInput> = {}) {
+  nomor++;
+  const { id } = await pem.buatPemeriksaan(pasienId, `uji-sah-${String(nomor).padStart(4, "0")}`);
+  const r = await pem.simpanDraf(id, 1, draf(patch));
+  return { id, revisi: r.revisi };
+}
+
+async function setujui(pemeriksaanId: string, tindakan: string, keputusan: "SETUJU" | "MENOLAK" = "SETUJU") {
+  const d = await consent.buatDrafConsent(pemeriksaanId);
+  const s = await consent.simpanDrafConsent(
+    d.id,
+    d.revisi,
+    drafConsentSchema.parse({
+      tindakan: [tindakan],
+      indikasi: "Indikasi",
+      manfaat: "Manfaat",
+      risiko: "Risiko",
+      alternatif: "Alternatif",
+      pemberiHubungan: "PASIEN",
+      pemberiNama: "Pasien Sah Uji",
+      waliKeterangan: "",
+      metodeBukti: "FORMULIR_KERTAS",
+      buktiKeterangan: "",
+    }),
+  );
+  await consent.catatKeputusan(s.id, s.revisi, { keputusan, alasan: null }, "WORKSPACE", null);
+}
+
+async function versi(pemeriksaanId: string) {
+  return sql<{ id: string; nomor_versi: number; jenis: string; status: string; subjektif: string }>(
+    `SELECT id, nomor_versi, jenis::text, status::text, subjektif FROM pemeriksaan_versi WHERE pemeriksaan_id = $1 ORDER BY nomor_versi`,
+    [pemeriksaanId],
+  );
+}
+
+async function aktif(pemeriksaanId: string) {
+  return (
+    await sql<{ v: string; status: string }>(
+      `SELECT versi_aktif_id AS v, status::text FROM pemeriksaan WHERE id = $1`,
+      [pemeriksaanId],
+    )
+  )[0];
+}
+
+beforeAll(async () => {
+  url = await siapkanDatabase("uji_pengesahan");
+  await sql(
+    `INSERT INTO format_rm (id, prefix, panjang_angka, nomor_berikutnya, updated_at) VALUES (1, 'P-', 4, 1, now())`,
+  );
+  await sql(
+    `INSERT INTO profil_praktik (id, nama_dokter, str, sip, nama_praktik, alamat_praktik, zona_waktu, idle_menit, updated_at)
+     VALUES (1, 'drg. Dokter Sah Uji', 'STR-UJI', 'SIP-UJI', 'Praktik Uji', 'Jalan Uji', 'Asia/Jakarta', 10, now())`,
+  );
+  const c = new Client({ connectionString: url });
+  await c.connect();
+  await importIcd10(c, { nama: "Sintetis", versi: "uji", entri: entriSintetis(), sintetis: true });
+  await seedTindakanSintetis(c);
+  await seedKondisiSintetis(c);
+  await c.end();
+  icd = await sql<{ id: number; kode: string }>(`SELECT id, kode FROM icd10 ORDER BY kode LIMIT 3`);
+  master = Object.fromEntries(
+    (await sql<{ id: number; nama: string }>(`SELECT id, nama FROM master_tindakan`)).map((r) => [r.nama, r.id]),
+  );
+  kondisi = (await sql<{ id: number }>(`SELECT id FROM master_kondisi_gigi WHERE kode = 'SIN-P1'`))[0].id;
+  const pasien = await import("@/server/pasien/service");
+  const jenis = (await sql<{ id: number }>(`SELECT id FROM master_jenis_pasien LIMIT 1`))[0].id;
+  pasienId = (
+    await pasien.buatPasien(
+      pasienSchema.parse({
+        nama: "Pasien Sah Uji",
+        tanggalLahir: "1990-01-01",
+        nomorRmManual: "",
+        nik: "",
+        tempatLahir: "",
+        jenisKelamin: "",
+        alamat: "",
+        agama: "",
+        pekerjaan: "",
+        statusPernikahan: "",
+        kontak: "",
+        jenisPasienId: String(jenis),
+        riwayatPenyakitStatus: "TIDAK_ADA_DILAPORKAN",
+        riwayatPenyakit: "",
+        alergiStatus: "ADA",
+        alergi: "Alergi sintetis",
+      }),
+      { konfirmasiDuplikat: true },
+    )
+  ).id;
+  pem = await import("@/server/pemeriksaan/service");
+  sah = await import("@/server/pemeriksaan/pengesahan");
+  bayar = await import("@/server/pembayaran/service");
+  consent = await import("@/server/consent/service");
+  odo = await import("@/server/pemeriksaan/odontogram");
+});
+
+describe("tindakan", () => {
+  it("beberapa tindakan tersimpan berurutan tanpa tertukar, nama dan flag consent dari master", async () => {
+    const { id } = await periksa({
+      tindakan: [
+        {
+          masterTindakanId: master["Tindakan sintetis A (data uji)"],
+          nama: "Nama dari master",
+          jumlah: "2",
+          gigiFdi: "26",
+          memerlukanConsent: false,
+        },
+        { masterTindakanId: null, nama: "Tindakan manual uji", jumlah: "1", gigiFdi: "", memerlukanConsent: null },
+        {
+          masterTindakanId: master["Tindakan sintetis B (data uji)"],
+          nama: "Nama dari master",
+          jumlah: "3",
+          gigiFdi: "",
+          memerlukanConsent: null,
+        },
+      ],
+    });
+    const w = await pem.ambilWorkspace(id);
+    expect(w?.versiTampil.tindakan.map((t) => [t.nama, t.jumlah, t.gigiFdi, t.memerlukanConsent])).toEqual([
+      ["Tindakan sintetis A (data uji)", 2, 26, true],
+      ["Tindakan manual uji", 1, null, null],
+      ["Tindakan sintetis B (data uji)", 3, null, false],
+    ]);
+  });
+
+  it("jumlah dan nomor gigi divalidasi skema dan database", async () => {
+    const t = { masterTindakanId: null, nama: "X", gigiFdi: "", memerlukanConsent: false };
+    expect(() => draf({ tindakan: [{ ...t, jumlah: "0" }] })).toThrow();
+    expect(() => draf({ tindakan: [{ ...t, jumlah: "1.5" }] })).toThrow();
+    expect(() => draf({ tindakan: [{ ...t, jumlah: "1", gigiFdi: "19" }] })).toThrow();
+    const { id } = await periksa();
+    const v = (await aktif(id)).v;
+    await expect(
+      sql(`INSERT INTO tindakan (id, versi_id, urutan, nama, jumlah) VALUES (gen_random_uuid(), $1, 0, 'x', 0)`, [v]),
+    ).rejects.toThrow(/tindakan_jumlah_valid/);
+  });
+});
+
+describe("finalisasi", () => {
+  it("ditolak bila belum lengkap dengan pesan per kriteria", async () => {
+    const { id, revisi } = await periksa({ riwayatDikonfirmasi: false, diagnosis: [], subjektif: "", objektif: "" });
+    const items = await sah.kelengkapanPemeriksaan(id);
+    expect(items?.filter((i) => !i.ok).map((i) => i.kode)).toEqual(["riwayat", "soap", "diagnosis"]);
+    await expect(sah.finalisasiPemeriksaan(id, revisi)).rejects.toMatchObject({
+      fields: expect.objectContaining({ riwayat: expect.any(String), diagnosis: expect.any(String) }),
+    });
+    expect((await aktif(id)).status).toBe("DRAF");
+  });
+
+  it("tindakan yang memerlukan consent wajib punya persetujuan, penolakan tidak cukup", async () => {
+    const tindakan = [
+      {
+        masterTindakanId: master["Tindakan sintetis A (data uji)"],
+        nama: "Tindakan sintetis A (data uji)",
+        jumlah: "1",
+        gigiFdi: "",
+        memerlukanConsent: null,
+      },
+      { masterTindakanId: null, nama: "Tindakan manual", jumlah: "1", gigiFdi: "", memerlukanConsent: null },
+    ];
+    const { id, revisi } = await periksa({ tindakan });
+    let items = await sah.kelengkapanPemeriksaan(id);
+    expect(items?.find((i) => i.kode === "consent-ditentukan")?.detail).toBe("Tindakan manual");
+    const r = await pem.simpanDraf(
+      id,
+      revisi,
+      draf({ tindakan: [tindakan[0], { ...tindakan[1], memerlukanConsent: false }] }),
+    );
+    await setujui(id, "Tindakan sintetis A (data uji)", "MENOLAK");
+    items = await sah.kelengkapanPemeriksaan(id);
+    expect(items?.find((i) => i.kode === "consent")).toMatchObject({
+      ok: false,
+      detail: "Tindakan sintetis A (data uji)",
+    });
+    await expect(sah.finalisasiPemeriksaan(id, r.revisi)).rejects.toThrow(/persetujuan/);
+    await setujui(id, "  tindakan SINTETIS a (data uji) ");
+    expect((await sah.kelengkapanPemeriksaan(id))?.every((i) => i.ok)).toBe(true);
+    await sah.finalisasiPemeriksaan(id, r.revisi);
+    expect((await aktif(id)).status).toBe("FINAL");
+  });
+
+  it("mengunci versi dengan snapshot identitas dan dokter", async () => {
+    const { id, revisi } = await periksa();
+    await expect(sah.finalisasiPemeriksaan(id, revisi - 1)).rejects.toThrow(/diubah di tempat lain/);
+    await sah.finalisasiPemeriksaan(id, revisi);
+    const [v] = await sql<{
+      status: string;
+      disahkan_at: Date;
+      snapshot_identitas: { nama: string; alergi: string; umurSaatKunjungan: { tahun: number } };
+      snapshot_dokter: { nama: string; str: string };
+    }>(
+      `SELECT v.status::text, v.disahkan_at, v.snapshot_identitas, v.snapshot_dokter FROM pemeriksaan p JOIN pemeriksaan_versi v ON v.id = p.versi_aktif_id WHERE p.id = $1`,
+      [id],
+    );
+    expect(v.status).toBe("DISAHKAN");
+    expect(v.disahkan_at).toBeTruthy();
+    expect(v.snapshot_identitas).toMatchObject({ nama: "Pasien Sah Uji", alergi: "Alergi sintetis" });
+    expect(v.snapshot_identitas.umurSaatKunjungan.tahun).toBeGreaterThanOrEqual(36);
+    expect(v.snapshot_dokter).toMatchObject({ nama: "drg. Dokter Sah Uji", str: "STR-UJI" });
+    await expect(pem.simpanDraf(id, revisi + 1, draf())).rejects.toThrow(/sudah final/);
+    await expect(sah.finalisasiPemeriksaan(id, revisi + 1)).rejects.toThrow(/sudah final/);
+    await expect(sql(`UPDATE pemeriksaan SET waktu_kunjungan = now() WHERE id = $1`, [id])).rejects.toThrow(
+      /melalui koreksi/,
+    );
+    await expect(sql(`UPDATE pemeriksaan SET status = 'DRAF' WHERE id = $1`, [id])).rejects.toThrow(/melalui koreksi/);
+    const audit = await sql(`SELECT 1 FROM audit_log WHERE aksi = 'pemeriksaan.finalisasi' AND entitas_id = $1`, [id]);
+    expect(audit).toHaveLength(1);
+  });
+});
+
+describe("koreksi (AC-14)", () => {
+  it("versi asli dipertahankan dan versi aktif berganti hanya setelah pengesahan", async () => {
+    const { id, revisi } = await periksa({
+      subjektif: "Subjektif asli",
+      tindakan: [{ masterTindakanId: null, nama: "Tindakan K", jumlah: "1", gigiFdi: "", memerlukanConsent: false }],
+      tindakLanjut: { tidakAda: false, instruksi: "Kontrol", tanggalKontrol: "2026-12-20" },
+    });
+    await odo.pilihDentisi(id, "PERMANEN");
+    await odo.tambahTemuan(id, { fdi: 36, permukaan: "O_I", kondisiId: kondisi, catatan: null });
+    await sah.finalisasiPemeriksaan(id, revisi);
+    const v1 = (await aktif(id)).v;
+
+    await expect(sah.sahkanKoreksi(id, 1)).rejects.toThrow(/sudah final/);
+    const k = await sah.buatKoreksi(id, "Salah ketik subjektif");
+    expect(k.nomorVersi).toBe(2);
+    await expect(sah.buatKoreksi(id, "Lagi")).rejects.toThrow(/sudah dibuat/);
+    const w = await pem.ambilWorkspace(id);
+    expect(w?.versiTampil.id).toBe(k.id);
+    expect(w?.versiTampil.tindakan.map((t) => t.nama)).toEqual(["Tindakan K"]);
+    expect(w?.versiTampil.tindakLanjut?.tanggalKontrol).toBe("2026-12-20");
+    expect((await odo.ambilOdontogram(k.id)).temuan).toHaveLength(1);
+    expect((await aktif(id)).v).toBe(v1);
+
+    const [{ revisi: rk }] = await sql<{ revisi: number }>(`SELECT revisi FROM pemeriksaan_versi WHERE id = $1`, [
+      k.id,
+    ]);
+    await expect(
+      pem.simpanDraf(id, rk, draf({ subjektif: "Subjektif koreksi", waktuKunjungan: new Date().toISOString() })),
+    ).rejects.toThrow(/melalui koreksi/);
+    const w0 = await pem.ambilWorkspace(id);
+    const r = await pem.simpanDraf(
+      id,
+      rk,
+      draf({
+        subjektif: "Subjektif koreksi",
+        waktuKunjungan: w0!.waktuKunjungan.toISOString(),
+        tindakan: [{ masterTindakanId: null, nama: "Tindakan K", jumlah: "1", gigiFdi: "", memerlukanConsent: false }],
+        tindakLanjut: { tidakAda: false, instruksi: "Kontrol", tanggalKontrol: "2026-12-20" },
+      }),
+    );
+    expect((await sah.perbandinganKoreksi(id))?.map((p) => p.bagian)).toEqual(["Subjektif"]);
+    expect((await aktif(id)).v).toBe(v1);
+
+    const hasil = await sah.sahkanKoreksi(id, r.revisi);
+    expect(hasil.perubahan).toEqual([{ bagian: "Subjektif", sebelum: "Subjektif asli", sesudah: "Subjektif koreksi" }]);
+    const vs = await versi(id);
+    expect(vs.map((v) => [v.nomor_versi, v.jenis, v.status, v.subjektif])).toEqual([
+      [1, "AWAL", "DIGANTIKAN", "Subjektif asli"],
+      [2, "KOREKSI", "DISAHKAN", "Subjektif koreksi"],
+    ]);
+    expect((await aktif(id)).v).toBe(k.id);
+    const [a] = await sql<{ ringkasan: { bagianBerubah: string[] } }>(
+      `SELECT ringkasan FROM audit_log WHERE aksi = 'pemeriksaan.koreksi_sahkan' AND entitas_id = $1`,
+      [id],
+    );
+    expect(a.ringkasan.bagianBerubah).toEqual(["Subjektif"]);
+    await expect(sql(`UPDATE pemeriksaan_versi SET subjektif = 'x' WHERE id = $1`, [v1])).rejects.toThrow();
+    await expect(sql(`UPDATE pemeriksaan_versi SET subjektif = 'x' WHERE id = $1`, [k.id])).rejects.toThrow();
+  });
+
+  it("koreksi yang dibuang tetap tersimpan tanpa mengganti versi aktif", async () => {
+    const { id, revisi } = await periksa();
+    await sah.finalisasiPemeriksaan(id, revisi);
+    const v1 = (await aktif(id)).v;
+    await sah.buatKoreksi(id, "Percobaan koreksi");
+    await sah.buangKoreksi(id);
+    expect((await aktif(id)).v).toBe(v1);
+    expect((await versi(id)).map((v) => v.status)).toEqual(["DISAHKAN", "DIBUANG"]);
+    await sah.buatKoreksi(id, "Koreksi kedua");
+    expect((await versi(id)).map((v) => v.nomor_versi)).toEqual([1, 2, 3]);
+  });
+
+  it("koreksi tidak dapat dibuat dari draf", async () => {
+    const { id } = await periksa();
+    await expect(sah.buatKoreksi(id, "Tidak boleh")).rejects.toThrow(/hanya untuk pemeriksaan final/);
+  });
+});
+
+describe("pembatalan", () => {
+  it("hanya dari draf, beralasan, dan tidak menghapus isi", async () => {
+    const { id } = await periksa({ subjektif: "Isi tetap ada" });
+    await sah.batalkanPemeriksaan(id, "Pasien tidak jadi diperiksa");
+    const [p] = await sql<{ status: string; batal_alasan: string }>(
+      `SELECT status::text, batal_alasan FROM pemeriksaan WHERE id = $1`,
+      [id],
+    );
+    expect(p).toEqual({ status: "BATAL", batal_alasan: "Pasien tidak jadi diperiksa" });
+    expect((await versi(id)).map((v) => [v.status, v.subjektif])).toEqual([["DIBUANG", "Isi tetap ada"]]);
+    await expect(pem.simpanDraf(id, 2, draf())).rejects.toThrow(/dibatalkan/);
+    await expect(sql(`UPDATE pemeriksaan SET status = 'DRAF' WHERE id = $1`, [id])).rejects.toThrow(/dibatalkan/);
+    const f = await periksa();
+    await sah.finalisasiPemeriksaan(f.id, f.revisi);
+    await expect(sah.batalkanPemeriksaan(f.id, "Tidak boleh")).rejects.toThrow(/sudah final/);
+  });
+});
+
+describe("pembayaran", () => {
+  const data = (nominal: string, tanggal = "2026-11-29", catatan = "") =>
+    pembayaranSchema.parse({ nominal, tanggalBayar: tanggal, catatan });
+
+  it("belum diisi berbeda dari nol dan klik berulang tidak membuat entri ganda", async () => {
+    const { id } = await periksa();
+    expect((await bayar.ambilPembayaran(id)).pembayaran).toBeNull();
+    const hasil = await Promise.all([
+      bayar.simpanPembayaran(id, 0, data("0"), null),
+      bayar.simpanPembayaran(id, 0, data("0"), null),
+      bayar.simpanPembayaran(id, 0, data("0"), null),
+    ]);
+    expect(hasil.every((h) => h.nominal === 0 && h.revisi === 1)).toBe(true);
+    expect(await sql(`SELECT 1 FROM pembayaran WHERE pemeriksaan_id = $1`, [id])).toHaveLength(1);
+    await expect(bayar.simpanPembayaran(id, 0, data("5.000"), null)).rejects.toThrow(/diubah di tempat lain/);
+    const ubah = await bayar.simpanPembayaran(id, 1, data("Rp150.000", "2026-11-29", "Tunai"), null);
+    expect(ubah).toMatchObject({ nominal: 150000, revisi: 2, catatan: "Tunai" });
+    expect((await bayar.ambilPembayaran(id)).riwayat).toHaveLength(0);
+  });
+
+  it("nominal divalidasi", () => {
+    expect(() => data("-1")).toThrow();
+    expect(() => data("1.500,50")).toThrow();
+    expect(() => data("")).toThrow();
+    expect(() => data("1000000000000")).toThrow();
+    expect(data("1.500.000").nominal).toBe(1500000);
+  });
+
+  it("perubahan setelah final wajib alasan, tercatat, dan tidak mengubah versi klinis (AC-12)", async () => {
+    const { id, revisi } = await periksa();
+    await bayar.simpanPembayaran(id, 0, data("100.000"), null);
+    await sah.finalisasiPemeriksaan(id, revisi);
+    const sebelum = await sql(
+      `SELECT v.* FROM pemeriksaan p JOIN pemeriksaan_versi v ON v.id = p.versi_aktif_id WHERE p.id = $1`,
+      [id],
+    );
+    await expect(bayar.simpanPembayaran(id, 1, data("120.000"), null)).rejects.toThrow(/alasan/);
+    await expect(sql(`UPDATE pembayaran SET nominal = 1 WHERE pemeriksaan_id = $1`, [id])).rejects.toThrow(
+      /wajib disertai alasan/,
+    );
+    await expect(sql(`DELETE FROM pembayaran WHERE pemeriksaan_id = $1`, [id])).rejects.toThrow(
+      /wajib disertai alasan/,
+    );
+    const r = await bayar.simpanPembayaran(id, 1, data("120.000"), "Salah input nominal");
+    expect(r.nominal).toBe(120000);
+    const { riwayat } = await bayar.ambilPembayaran(id);
+    expect(riwayat).toEqual([
+      expect.objectContaining({ nominalSebelum: 100000, nominalSesudah: 120000, alasan: "Salah input nominal" }),
+    ]);
+    await expect(sql(`UPDATE pembayaran_revisi SET alasan = 'x'`)).rejects.toThrow();
+    await expect(sql(`DELETE FROM pembayaran_revisi`)).rejects.toThrow();
+    const sesudah = await sql(
+      `SELECT v.* FROM pemeriksaan p JOIN pemeriksaan_versi v ON v.id = p.versi_aktif_id WHERE p.id = $1`,
+      [id],
+    );
+    expect(sesudah).toEqual(sebelum);
+    const aksi = (
+      await sql<{ aksi: string }>(
+        `SELECT aksi FROM audit_log WHERE entitas_id = $1 AND aksi LIKE 'pembayaran.%' ORDER BY seq`,
+        [id],
+      )
+    ).map((a) => a.aksi);
+    expect(aksi).toEqual(["pembayaran.catat", "pembayaran.ubah"]);
+    await expect(bayar.hapusPembayaran(id, 2, null)).rejects.toThrow(/alasan/);
+    await bayar.hapusPembayaran(id, 2, "Pembayaran tercatat di kunjungan lain");
+    expect((await bayar.ambilPembayaran(id)).pembayaran).toBeNull();
+    expect((await bayar.ambilPembayaran(id)).riwayat.at(-1)).toMatchObject({ nominalSesudah: null });
+  });
+
+  it("pembayaran dapat dicatat pertama kali setelah final tanpa alasan, tidak pada kunjungan batal", async () => {
+    const a = await periksa();
+    await sah.finalisasiPemeriksaan(a.id, a.revisi);
+    expect((await bayar.simpanPembayaran(a.id, 0, data("50.000"), null)).nominal).toBe(50000);
+    const b = await periksa();
+    await sah.batalkanPemeriksaan(b.id, "Batal uji");
+    await expect(bayar.simpanPembayaran(b.id, 0, data("1"), null)).rejects.toThrow(/dibatalkan/);
+  });
+});

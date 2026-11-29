@@ -11,6 +11,7 @@ const draf = {
   riwayatDikonfirmasi: false,
   diagnosis: [],
   tindakLanjut: { tidakAda: false, instruksi: "", tanggalKontrol: "" },
+  tindakan: [],
 };
 
 describe("waktu kunjungan di zona praktik", () => {

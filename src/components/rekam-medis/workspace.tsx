@@ -1,21 +1,23 @@
 "use client";
 
-import { AlertCircle, Check, Loader2, Receipt, RotateCcw, Save, Smile } from "lucide-react";
+import { AlertCircle, Check, FileCheck2, Loader2, RotateCcw, Save, Trash2, XCircle } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { UnsavedGuard } from "@/components/shell/unsaved-guard";
 import { Button } from "@/components/ui/button";
-import { Alert, EmptyState } from "@/components/ui/feedback";
+import { Alert } from "@/components/ui/feedback";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { JENIS_KELAMIN } from "@/lib/schemas/pasien";
 import { formatJam, formatTanggal, formatUmur, hitungUmur } from "@/lib/time";
+import { BannerVersi, DialogAlasan, DialogBuangKoreksi, DialogPengesahan } from "./pengesahan";
 import { StatusPemeriksaanBadge } from "./status-badge";
 import { TabAnamnesis } from "./tab-anamnesis";
 import { TabConsent } from "./tab-consent";
 import { TabIdentitas } from "./tab-identitas";
 import { TabOdontogram } from "./tab-odontogram";
 import { TabTindakLanjut } from "./tab-tindak-lanjut";
+import { PanelPembayaran, TabTindakan } from "./tab-tindakan";
 import type { DataWorkspace, IsiWorkspace, PasienWorkspace } from "./tipe";
 import { useAutosave, type StatusSimpan } from "./use-autosave";
 
@@ -69,26 +71,17 @@ function Indikator({
   );
 }
 
-function Menyusul({ judul, tahap, icon }: { judul: string; tahap: string; icon: typeof Smile }) {
-  return (
-    <div className="rounded-panel border border-border bg-surface">
-      <EmptyState
-        icon={icon}
-        title={`${judul} belum tersedia`}
-        description={`Bagian ini dibangun pada tahap ${tahap}. Belum ada data yang disimpan dari tab ini.`}
-      />
-    </div>
-  );
-}
-
 export function Workspace({ data }: { data: DataWorkspace }) {
-  const readOnly = data.status !== "DRAF";
+  const readOnly = data.versi.status !== "DRAF" || !!data.batal;
+  const koreksi = !readOnly && data.versi.jenis === "KOREKSI";
   const [isi, setIsi] = React.useState<IsiWorkspace>(data.isi);
   const [pasien, setPasien] = React.useState<PasienWorkspace>(data.pasien);
   const [tab, setTab] = React.useState<string>(data.tabAwal);
   const [consentKotor, setConsentKotor] = React.useState(false);
+  const [bayarKotor, setBayarKotor] = React.useState(false);
+  const [dialog, setDialog] = React.useState<"sahkan" | "koreksi" | "batal" | "buang" | null>(null);
   const autosave = useAutosave(data.id, data.revisi, data.disimpanAt, !readOnly);
-  const { daftarkan, simpan, ubah: kirim } = autosave;
+  const { daftarkan, simpan, ubah: kirim, flush, revisiKini } = autosave;
 
   React.useEffect(() => {
     daftarkan(data.isi);
@@ -122,7 +115,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
 
   return (
     <div className="flex min-h-full flex-col">
-      <UnsavedGuard aktif={(!readOnly && belumAman) || consentKotor} />
+      <UnsavedGuard aktif={(!readOnly && belumAman) || consentKotor || bayarKotor} />
       <nav aria-label="Lokasi" className="mb-2 text-caption text-muted-foreground">
         <Link href="/rekam-medis" className="hover:text-foreground hover:underline">
           Rekam Medis
@@ -133,7 +126,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-page font-semibold">{pasien.nama}</h1>
-            <StatusPemeriksaanBadge status={data.status} />
+            <StatusPemeriksaanBadge status={data.status} koreksi={koreksi} />
           </div>
           <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-body text-muted-foreground">
             <span className="font-mono text-foreground">{pasien.nomorRm}</span>
@@ -158,11 +151,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
           Tanyakan dan perbarui riwayat alergi di tab Identitas sebelum tindakan.
         </Alert>
       )}
-      {readOnly && (
-        <Alert tone="info" title="Pemeriksaan ini tidak lagi berstatus draf" className="mb-4">
-          Isi ditampilkan hanya-baca.
-        </Alert>
-      )}
+      <BannerVersi data={data} onBuatKoreksi={() => setDialog("koreksi")} />
 
       <Tabs
         value={tab}
@@ -188,6 +177,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
               pasien={pasien}
               setPasien={setPasien}
               readOnly={readOnly}
+              waktuTerkunci={koreksi}
               error={err}
             />
           </TabsContent>
@@ -213,6 +203,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
               namaPasien={pasien.nama}
               zona={data.zona}
               onKotor={setConsentKotor}
+              tindakanUsulan={isi.tindakan.map((t) => t.nama).filter(Boolean)}
             />
           </TabsContent>
           <TabsContent value="tindak-lanjut">
@@ -226,7 +217,17 @@ export function Workspace({ data }: { data: DataWorkspace }) {
             />
           </TabsContent>
           <TabsContent value="tindakan">
-            <Menyusul judul="Tindakan dan pembayaran" tahap="T7" icon={Receipt} />
+            <div className="flex flex-col gap-5">
+              <TabTindakan isi={isi} ubah={ubah} master={data.masterTindakan} readOnly={readOnly} error={err} />
+              <PanelPembayaran
+                pemeriksaanId={data.id}
+                awal={data.pembayaran}
+                riwayatAwal={data.riwayatPembayaran}
+                statusPemeriksaan={data.status}
+                zona={data.zona}
+                onKotor={setBayarKotor}
+              />
+            </div>
           </TabsContent>
         </div>
       </Tabs>
@@ -240,17 +241,56 @@ export function Workspace({ data }: { data: DataWorkspace }) {
           <div role="status" aria-live="polite" className="text-body">
             <Indikator status={autosave.status} zona={data.zona} onUlang={() => void simpan()} />
           </div>
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => void simpan()}
-            disabled={autosave.status.jenis === "konflik"}
-            loading={autosave.status.jenis === "menyimpan"}
-          >
-            <Save /> Simpan draf
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {koreksi ? (
+              <Button type="button" variant="ghost" onClick={() => setDialog("buang")}>
+                <Trash2 /> Buang koreksi
+              </Button>
+            ) : (
+              <Button type="button" variant="ghost" onClick={() => setDialog("batal")}>
+                <XCircle /> Batalkan pemeriksaan
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void simpan()}
+              disabled={autosave.status.jenis === "konflik"}
+              loading={autosave.status.jenis === "menyimpan"}
+            >
+              <Save /> Simpan draf
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={autosave.status.jenis === "konflik"}
+              onClick={() => setDialog("sahkan")}
+            >
+              <FileCheck2 /> {koreksi ? "Sahkan koreksi" : "Finalisasi"}
+            </Button>
+          </div>
         </footer>
       )}
+      <DialogPengesahan
+        open={dialog === "sahkan"}
+        onOpenChange={(o) => setDialog(o ? "sahkan" : null)}
+        data={{ ...data, isi, pasien }}
+        mode={koreksi ? "koreksi" : "finalisasi"}
+        flush={flush}
+        revisiKini={revisiKini}
+        onBukaTab={setTab}
+      />
+      <DialogAlasan
+        open={dialog === "koreksi" || dialog === "batal"}
+        onOpenChange={(o) => !o && setDialog(null)}
+        jenis={dialog === "batal" ? "batal" : "koreksi"}
+        pemeriksaanId={data.id}
+      />
+      <DialogBuangKoreksi
+        open={dialog === "buang"}
+        onOpenChange={(o) => setDialog(o ? "buang" : null)}
+        pemeriksaanId={data.id}
+      />
     </div>
   );
 }

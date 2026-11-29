@@ -13,6 +13,10 @@ export type StatusSimpan =
 
 const JEDA_MS = 1500;
 
+function gagalSimpan(s: StatusSimpan) {
+  return s.jenis === "gagal" || s.jenis === "konflik";
+}
+
 export function useAutosave(id: string, revisiAwal: number, disimpanAt: string, aktif: boolean) {
   const revisi = React.useRef(revisiAwal);
   const isiRef = React.useRef<IsiWorkspace | null>(null);
@@ -89,5 +93,21 @@ export function useAutosave(id: string, revisiAwal: number, disimpanAt: string, 
     };
   }, [simpan]);
 
-  return { status, ubah, simpan, daftarkan };
+  const flush = React.useCallback(async () => {
+    for (let i = 0; i < 100; i++) {
+      if (berjalan.current) {
+        await new Promise((r) => setTimeout(r, 100));
+        continue;
+      }
+      if (lokal.current === terkirim.current) return true;
+      if (statusRef.current.jenis === "konflik") return false;
+      await simpan();
+      if (gagalSimpan(statusRef.current)) return false;
+    }
+    return false;
+  }, [simpan]);
+
+  const revisiKini = React.useCallback(() => revisi.current, []);
+
+  return { status, ubah, simpan, daftarkan, flush, revisiKini };
 }

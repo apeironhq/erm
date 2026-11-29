@@ -4,6 +4,7 @@ import { DomainError } from "@/lib/errors";
 import { gigiValid, type Dentisi, type KodePermukaanTemuan, type StatusGigi } from "@/lib/odontogram";
 import { tulisAudit } from "../audit";
 import { db } from "../db";
+import { versiKerja } from "./versi";
 
 type Tx = Prisma.TransactionClient;
 
@@ -81,18 +82,12 @@ export function ambilOdontogram(versiId: string) {
 }
 
 async function konteksDraf(tx: Tx, pemeriksaanId: string) {
-  const p = await tx.pemeriksaan.findUnique({
-    where: { id: pemeriksaanId },
-    select: {
-      status: true,
-      pasienId: true,
-      versiAktif: { select: { id: true, status: true, odontogram: { select: { id: true, dentisi: true } } } },
-    },
+  const { pemeriksaan, versi } = await versiKerja(tx, pemeriksaanId);
+  const odontogram = await tx.odontogram.findUnique({
+    where: { versiId: versi.id },
+    select: { id: true, dentisi: true },
   });
-  if (!p || !p.versiAktif) throw new DomainError("TIDAK_DITEMUKAN");
-  if (p.status !== "DRAF" || p.versiAktif.status !== "DRAF")
-    throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
-  return { pasienId: p.pasienId, versiId: p.versiAktif.id, odontogram: p.versiAktif.odontogram };
+  return { pasienId: pemeriksaan.pasienId, versiId: versi.id, odontogram };
 }
 
 async function wajibOdontogram(tx: Tx, pemeriksaanId: string) {

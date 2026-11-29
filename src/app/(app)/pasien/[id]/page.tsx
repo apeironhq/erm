@@ -226,7 +226,7 @@ export default async function DetailPasienPage({ params }: { params: Promise<{ i
                         </span>
                       )}
                     </span>
-                    <StatusPemeriksaanBadge status={k.status} />
+                    <StatusPemeriksaanBadge status={k.status} koreksi={k.versi.length > 0} />
                     <Button asChild variant={k.status === "DRAF" ? "outline" : "ghost"} size="sm">
                       <Link href={`/rekam-medis/${k.id}`}>{k.status === "DRAF" ? "Lanjutkan" : "Lihat"}</Link>
                     </Button>

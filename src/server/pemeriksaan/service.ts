@@ -7,6 +7,7 @@ import { tulisAudit } from "../audit";
 import { db } from "../db";
 import { dariTanggal, keTanggal } from "../pasien/service";
 import { profilPraktik } from "../profil";
+import { versiKerja } from "./versi";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -68,15 +69,32 @@ export async function ambilWorkspace(id: string) {
     where: { id },
     include: {
       pasien: { include: { jenisPasien: { select: { nama: true } } } },
-      versiAktif: {
-        include: {
-          diagnosis: { orderBy: { urutan: "asc" } },
-          tindakLanjut: true,
+      versi: {
+        orderBy: { nomorVersi: "asc" },
+        select: {
+          id: true,
+          nomorVersi: true,
+          jenis: true,
+          status: true,
+          disahkanAt: true,
+          koreksiAlasan: true,
+          koreksiDariVersiId: true,
+          createdAt: true,
         },
       },
     },
   });
-  if (!p || !p.versiAktif) return null;
+  if (!p || !p.versiAktifId) return null;
+  const draf = p.status === "BATAL" ? undefined : p.versi.find((v) => v.status === "DRAF");
+  const v = await db.pemeriksaanVersi.findUnique({
+    where: { id: draf?.id ?? p.versiAktifId },
+    include: {
+      diagnosis: { orderBy: { urutan: "asc" } },
+      tindakLanjut: true,
+      tindakan: { orderBy: { urutan: "asc" } },
+    },
+  });
+  if (!v) return null;
   const sebelumnya = await db.pemeriksaan.findMany({
     where: {
       pasienId: p.pasienId,
@@ -96,14 +114,12 @@ export async function ambilWorkspace(id: string) {
   return {
     ...p,
     pasien: { ...p.pasien, tanggalLahir: dariTanggal(p.pasien.tanggalLahir) },
-    versiAktif: {
-      ...p.versiAktif,
-      tindakLanjut: p.versiAktif.tindakLanjut
+    versiTampil: {
+      ...v,
+      tindakLanjut: v.tindakLanjut
         ? {
-            ...p.versiAktif.tindakLanjut,
-            tanggalKontrol: p.versiAktif.tindakLanjut.tanggalKontrol
-              ? dariTanggal(p.versiAktif.tindakLanjut.tanggalKontrol)
-              : null,
+            ...v.tindakLanjut,
+            tanggalKontrol: v.tindakLanjut.tanggalKontrol ? dariTanggal(v.tindakLanjut.tanggalKontrol) : null,
           }
         : null,
     },
@@ -150,20 +166,25 @@ export async function simpanDraf(pemeriksaanId: string, revisi: number, data: Dr
   const peta = new Map(icd.map((i) => [i.id, i]));
   const adaUtama = data.diagnosis.some((d) => d.peran === "UTAMA");
 
+  const master = data.tindakan.some((t) => t.masterTindakanId)
+    ? await db.masterTindakan.findMany({
+        where: { id: { in: data.tindakan.flatMap((t) => (t.masterTindakanId ? [t.masterTindakanId] : [])) } },
+        select: { id: true, nama: true, kodeIcd9cm: true, memerlukanConsent: true },
+      })
+    : [];
+  const petaMaster = new Map(master.map((m) => [m.id, m]));
+  if (data.tindakan.some((t) => t.masterTindakanId && !petaMaster.has(t.masterTindakanId)))
+    throw new DomainError("VALIDASI", "Tindakan dari master tidak ditemukan.", { tindakan: "Master tidak dikenal" });
+
   return db.$transaction(async (tx) => {
-    const pem = await tx.pemeriksaan.findUnique({
-      where: { id: pemeriksaanId },
-      select: { status: true, versiAktifId: true },
-    });
-    if (!pem || !pem.versiAktifId) throw new DomainError("TIDAK_DITEMUKAN");
-    if (pem.status !== "DRAF") throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
-    const versi = await tx.pemeriksaanVersi.findUnique({
-      where: { id: pem.versiAktifId },
-      select: { id: true, status: true, revisi: true, riwayatDikonfirmasiAt: true },
-    });
-    if (!versi || versi.status !== "DRAF")
-      throw new DomainError("TIDAK_DIIZINKAN", "Versi ini tidak lagi dapat disunting.");
+    const { pemeriksaan: pem, versi } = await versiKerja(tx, pemeriksaanId);
     if (versi.revisi !== revisi) throw new DomainError("KONFLIK_REVISI");
+    const koreksi = versi.jenis === "KOREKSI";
+    if (koreksi && Math.abs(waktu.getTime() - pem.waktuKunjungan.getTime()) > 60_000) {
+      throw new DomainError("VALIDASI", "Waktu kunjungan tidak dapat diubah melalui koreksi.", {
+        waktuKunjungan: "Tidak dapat diubah melalui koreksi",
+      });
+    }
 
     await tx.diagnosis.deleteMany({ where: { versiId: versi.id } });
     if (data.diagnosis.length) {
@@ -203,7 +224,25 @@ export async function simpanDraf(pemeriksaanId: string, revisi: number, data: Dr
       },
       select: { revisi: true, updatedAt: true },
     });
-    await tx.pemeriksaan.update({ where: { id: pemeriksaanId }, data: { waktuKunjungan: waktu } });
+    await tx.tindakan.deleteMany({ where: { versiId: versi.id } });
+    if (data.tindakan.length) {
+      await tx.tindakan.createMany({
+        data: data.tindakan.map((t, i) => {
+          const m = t.masterTindakanId ? petaMaster.get(t.masterTindakanId)! : null;
+          return {
+            versiId: versi.id,
+            urutan: i,
+            masterTindakanId: m?.id ?? null,
+            nama: m?.nama ?? t.nama,
+            kodeIcd9cm: m?.kodeIcd9cm ?? null,
+            jumlah: t.jumlah,
+            gigiFdi: t.gigiFdi,
+            memerlukanConsent: m ? m.memerlukanConsent : t.memerlukanConsent,
+          };
+        }),
+      });
+    }
+    if (!koreksi) await tx.pemeriksaan.update({ where: { id: pemeriksaanId }, data: { waktuKunjungan: waktu } });
     return { revisi: updated.revisi, disimpanAt: updated.updatedAt.toISOString() };
   });
 }
@@ -247,6 +286,7 @@ export async function cariPemeriksaan(f: FilterPemeriksaan) {
       nomorKunjungan: true,
       pasien: { select: { id: true, nama: true, nomorRm: true } },
       versiAktif: { select: { diagnosis: { where: { peran: "UTAMA" }, select: { icdKode: true, icdNama: true } } } },
+      versi: { where: { status: "DRAF", jenis: "KOREKSI" }, select: { id: true } },
     },
   });
   const lebih = rows.length > UKURAN_HALAMAN;
@@ -270,6 +310,7 @@ export async function riwayatPemeriksaanPasien(pasienId: string) {
           tindakLanjut: { select: { tanggalKontrol: true, tidakAda: true } },
         },
       },
+      versi: { where: { status: "DRAF", jenis: "KOREKSI" }, select: { id: true } },
     },
   });
 }

@@ -31,6 +31,7 @@ function draf(patch: Partial<DrafInput> = {}) {
     riwayatDikonfirmasi: true,
     diagnosis: [],
     tindakLanjut: { tidakAda: false, instruksi: "Instruksi sintetis", tanggalKontrol: "2026-12-10" },
+    tindakan: [],
     ...patch,
   });
 }
@@ -120,13 +121,13 @@ describe("menyimpan draf", () => {
     );
     expect(r.revisi).toBe(2);
     const w = await svc.ambilWorkspace(id);
-    expect(w?.versiAktif.subjektif).toBe("Keluhan sintetis");
-    expect(w?.versiAktif.diagnosis.map((d) => [d.icdKode, d.peran])).toEqual([
+    expect(w?.versiTampil.subjektif).toBe("Keluhan sintetis");
+    expect(w?.versiTampil.diagnosis.map((d) => [d.icdKode, d.peran])).toEqual([
       [icd[0].kode, "UTAMA"],
       [icd[1].kode, "SEKUNDER"],
     ]);
-    expect(w?.versiAktif.tindakLanjut?.tanggalKontrol).toBe("2026-12-10");
-    expect(w?.versiAktif.riwayatDikonfirmasiAt).toBeTruthy();
+    expect(w?.versiTampil.tindakLanjut?.tanggalKontrol).toBe("2026-12-10");
+    expect(w?.versiTampil.riwayatDikonfirmasiAt).toBeTruthy();
     await expect(svc.simpanDraf(id, 1, draf())).rejects.toThrow(/diubah di tempat lain/);
     const r2 = await svc.simpanDraf(
       id,
@@ -138,8 +139,8 @@ describe("menyimpan draf", () => {
     );
     expect(r2.revisi).toBe(3);
     const w2 = await svc.ambilWorkspace(id);
-    expect(w2?.versiAktif.diagnosis).toHaveLength(1);
-    expect(w2?.versiAktif.tindakLanjut).toMatchObject({ tidakAda: true, instruksi: null, tanggalKontrol: null });
+    expect(w2?.versiTampil.diagnosis).toHaveLength(1);
+    expect(w2?.versiTampil.tindakLanjut).toMatchObject({ tidakAda: true, instruksi: null, tanggalKontrol: null });
   });
 
   it("menolak kode yang tidak ada dan waktu kunjungan di masa depan", async () => {
@@ -187,7 +188,7 @@ describe("penguncian di database", () => {
     await expect(sql(`UPDATE tindak_lanjut SET instruksi = 'x' WHERE versi_id = $1`, [v])).rejects.toThrow(
       /tidak dapat diubah/,
     );
-    await expect(svc.simpanDraf(id, 2, draf())).rejects.toThrow(/tidak lagi berstatus draf/);
+    await expect(svc.simpanDraf(id, 2, draf())).rejects.toThrow(/sudah final/);
     await sql(`UPDATE pemeriksaan_versi SET status = 'DIGANTIKAN' WHERE id = $1`, [v]);
     await expect(sql(`DELETE FROM pemeriksaan_versi WHERE id = $1`, [v])).rejects.toThrow(/tidak dapat dihapus/);
   });

@@ -137,7 +137,7 @@ export default async function RekamMedisPage({ searchParams }: { searchParams: P
                       )}
                     </TableCell>
                     <TableCell>
-                      <StatusPemeriksaanBadge status={p.status} />
+                      <StatusPemeriksaanBadge status={p.status} koreksi={p.versi.length > 0} />
                     </TableCell>
                     <TableCell className="text-right">
                       <Button asChild variant={p.status === "DRAF" ? "outline" : "ghost"} size="sm">

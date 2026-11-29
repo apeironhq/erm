@@ -6,6 +6,8 @@ import { db } from "@/server/db";
 import { ambilWorkspace, catatBukaPemeriksaan, sumberIcdAktif } from "@/server/pemeriksaan/service";
 import { daftarConsent } from "@/server/consent/service";
 import { ambilOdontogram, kamusKondisi, riwayatOdontogram } from "@/server/pemeriksaan/odontogram";
+import { daftarMasterTindakan } from "@/server/master/tindakan";
+import { ambilPembayaran } from "@/server/pembayaran/service";
 import { profilPraktik } from "@/server/profil";
 
 export const dynamic = "force-dynamic";
@@ -23,16 +25,27 @@ export default async function WorkspacePage({
   const { tab } = await searchParams;
   const w = await ambilWorkspace(id);
   if (!w) notFound();
-  const [profil, sumber, odontogram, kamus, odontogramLalu] = await Promise.all([
+  const v = w.versiTampil;
+  const [profil, sumber, odontogram, kamus, odontogramLalu, consent, masterTindakan, bayar] = await Promise.all([
     profilPraktik(),
     sumberIcdAktif(),
-    ambilOdontogram(w.versiAktif.id),
+    ambilOdontogram(v.id),
     kamusKondisi(),
     riwayatOdontogram(w.pasien.id, w.id),
+    daftarConsent(w.id),
+    daftarMasterTindakan(),
+    ambilPembayaran(w.id),
   ]);
-  const consent = await daftarConsent(w.id);
   await catatBukaPemeriksaan(w.id);
-  const v = w.versiAktif;
+  const infoVersi = (x: (typeof w.versi)[number]) => ({
+    id: x.id,
+    nomor: x.nomorVersi,
+    jenis: x.jenis,
+    status: x.status,
+    disahkanAt: x.disahkanAt?.toISOString() ?? null,
+    koreksiAlasan: x.koreksiAlasan,
+    dibuatAt: x.createdAt.toISOString(),
+  });
   const referensi = v.diagnosis.length
     ? await db.icd10.findMany({
         where: { OR: v.diagnosis.map((d) => ({ sumberId: d.icdSumberId, kode: d.icdKode })) },
@@ -64,6 +77,14 @@ export default async function WorkspacePage({
         instruksi: v.tindakLanjut?.instruksi ?? "",
         tanggalKontrol: v.tindakLanjut?.tanggalKontrol ?? "",
       },
+      tindakan: v.tindakan.map((t) => ({
+        kunci: t.id,
+        masterTindakanId: t.masterTindakanId,
+        nama: t.nama,
+        jumlah: String(t.jumlah),
+        gigiFdi: t.gigiFdi ? String(t.gigiFdi) : "",
+        memerlukanConsent: t.memerlukanConsent,
+      })),
     },
     pasien: {
       id: w.pasien.id,
@@ -94,7 +115,13 @@ export default async function WorkspacePage({
     odontogramLalu,
     consent,
     tabAwal: tab && TAB.includes(tab) ? tab : "identitas",
+    versi: infoVersi(w.versi.find((x) => x.id === v.id)!),
+    daftarVersi: w.versi.map(infoVersi),
+    batal: w.status === "BATAL" ? { alasan: w.batalAlasan ?? "", at: w.batalAt?.toISOString() ?? "" } : null,
+    masterTindakan,
+    pembayaran: bayar.pembayaran,
+    riwayatPembayaran: bayar.riwayat,
   };
 
-  return <Workspace data={data} />;
+  return <Workspace key={`${v.id}-${v.status}-${w.status}`} data={data} />;
 }

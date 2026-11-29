@@ -204,21 +204,23 @@ model Icd10 {
 }
 
 model Pemeriksaan {
-  id              String             @id @default(uuid(7)) @db.Uuid
-  pasienId        String             @map("pasien_id") @db.Uuid
-  pasien          Pasien             @relation(fields: [pasienId], references: [id])
-  nomorKunjungan  Int                @map("nomor_kunjungan")
-  waktuKunjungan  DateTime           @default(now()) @map("waktu_kunjungan") @db.Timestamptz(6)
-  status          StatusPemeriksaan  @default(DRAF)
-  versiAktifId    String?            @unique @map("versi_aktif_id") @db.Uuid
-  versiAktif      PemeriksaanVersi?  @relation("VersiAktif", fields: [versiAktifId], references: [id], onDelete: Restrict)
-  batalAlasan     String?            @map("batal_alasan")
-  batalAt         DateTime?          @map("batal_at") @db.Timestamptz(6)
-  clientRequestId String             @unique @map("client_request_id")
-  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
-  versi           PemeriksaanVersi[] @relation("VersiPemeriksaan")
-  consent         Consent[]
+  id               String             @id @default(uuid(7)) @db.Uuid
+  pasienId         String             @map("pasien_id") @db.Uuid
+  pasien           Pasien             @relation(fields: [pasienId], references: [id])
+  nomorKunjungan   Int                @map("nomor_kunjungan")
+  waktuKunjungan   DateTime           @default(now()) @map("waktu_kunjungan") @db.Timestamptz(6)
+  status           StatusPemeriksaan  @default(DRAF)
+  versiAktifId     String?            @unique @map("versi_aktif_id") @db.Uuid
+  versiAktif       PemeriksaanVersi?  @relation("VersiAktif", fields: [versiAktifId], references: [id], onDelete: Restrict)
+  batalAlasan      String?            @map("batal_alasan")
+  batalAt          DateTime?          @map("batal_at") @db.Timestamptz(6)
+  clientRequestId  String             @unique @map("client_request_id")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  versi            PemeriksaanVersi[] @relation("VersiPemeriksaan")
+  consent          Consent[]
+  pembayaran       Pembayaran?
+  pembayaranRevisi PembayaranRevisi[]
 
   @@unique([pasienId, nomorKunjungan])
   @@index([status, waktuKunjungan])
@@ -249,6 +251,7 @@ model PemeriksaanVersi {
   diagnosis             Diagnosis[]
   tindakLanjut          TindakLanjut?
   odontogram            Odontogram?
+  tindakan              Tindakan[]
 
   @@unique([pemeriksaanId, nomorVersi])
   @@map("pemeriksaan_versi")
@@ -425,4 +428,70 @@ model Consent {
 
   @@index([pemeriksaanId, dibuatAt])
   @@map("consent")
+}
+
+model MasterTindakan {
+  id                Int        @id @default(autoincrement())
+  nama              String
+  kodeIcd9cm        String?    @map("kode_icd9cm")
+  memerlukanConsent Boolean    @map("memerlukan_consent")
+  tarif             BigInt?
+  aktif             Boolean    @default(true)
+  sintetis          Boolean    @default(false)
+  urutan            Int        @default(0)
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  tindakan          Tindakan[]
+
+  @@map("master_tindakan")
+}
+
+model Tindakan {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  versiId           String           @map("versi_id") @db.Uuid
+  versi             PemeriksaanVersi @relation(fields: [versiId], references: [id])
+  urutan            Int
+  masterTindakanId  Int?             @map("master_tindakan_id")
+  masterTindakan    MasterTindakan?  @relation(fields: [masterTindakanId], references: [id], onDelete: Restrict)
+  nama              String
+  kodeIcd9cm        String?          @map("kode_icd9cm")
+  jumlah            Int
+  gigiFdi           Int?             @map("gigi_fdi") @db.SmallInt
+  memerlukanConsent Boolean?         @map("memerlukan_consent")
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([versiId, urutan])
+  @@map("tindakan")
+}
+
+model Pembayaran {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  pemeriksaanId String      @unique @map("pemeriksaan_id") @db.Uuid
+  pemeriksaan   Pemeriksaan @relation(fields: [pemeriksaanId], references: [id])
+  nominal       BigInt
+  tanggalBayar  DateTime    @map("tanggal_bayar") @db.Date
+  catatan       String?
+  revisi        Int         @default(1)
+  dibuatAt      DateTime    @default(now()) @map("dibuat_at") @db.Timestamptz(6)
+  diubahAt      DateTime    @updatedAt @map("diubah_at") @db.Timestamptz(6)
+
+  @@index([tanggalBayar])
+  @@map("pembayaran")
+}
+
+model PembayaranRevisi {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  pemeriksaanId  String      @map("pemeriksaan_id") @db.Uuid
+  pemeriksaan    Pemeriksaan @relation(fields: [pemeriksaanId], references: [id])
+  nominalSebelum BigInt?     @map("nominal_sebelum")
+  nominalSesudah BigInt?     @map("nominal_sesudah")
+  tanggalSebelum DateTime?   @map("tanggal_sebelum") @db.Date
+  tanggalSesudah DateTime?   @map("tanggal_sesudah") @db.Date
+  catatanSebelum String?     @map("catatan_sebelum")
+  catatanSesudah String?     @map("catatan_sesudah")
+  alasan         String
+  dibuatAt       DateTime    @default(now()) @map("dibuat_at") @db.Timestamptz(6)
+
+  @@index([pemeriksaanId, dibuatAt])
+  @@map("pembayaran_revisi")
 }

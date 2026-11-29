@@ -158,6 +158,32 @@ try {
     await page.getByText("Keputusan consent dicatat").waitFor();
   });
 
+  await langkah("build terpasang: tindakan, pembayaran, dan tinjau finalisasi", async () => {
+    await page.getByRole("tab", { name: "Tindakan" }).click();
+    await page.getByRole("button", { name: "Tambah tindakan manual" }).click();
+    await page.getByLabel("Nama tindakan 1").fill("Tindakan paket");
+    await page.getByLabel("Kebutuhan consent Tindakan paket").click();
+    await page.getByRole("option", { name: "Tidak perlu" }).click();
+    await page.getByRole("button", { name: "Simpan draf" }).click();
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("[role=status]")].some((e) => /Tersimpan pukul [0-9]/.test(e.textContent ?? "")),
+      null,
+      { timeout: 20_000 },
+    );
+    const panel = page.locator("[data-pembayaran]");
+    await panel.getByRole("button", { name: "Catat pembayaran" }).click();
+    await page.getByLabel("Nominal pembayaran (Rp)").fill("0");
+    await panel.getByRole("button", { name: "Simpan pembayaran" }).click();
+    await panel.locator("[data-nominal]").getByText("Rp0").waitFor();
+    await page.getByRole("button", { name: "Finalisasi" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Minimal satu diagnosis").waitFor({ timeout: 30_000 });
+    if (!(await dialog.getByRole("button", { name: "Finalisasi" }).isDisabled()))
+      throw new Error("finalisasi aktif tanpa diagnosis");
+    await dialog.getByRole("button", { name: "Kembali ke draf" }).click();
+  });
+
   await langkah("build terpasang: katalog komponen tidak tersedia", async () => {
     const origin = new URL(page.url()).origin;
     await page.goto(`${origin}/dev/komponen`);

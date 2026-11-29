@@ -30,6 +30,7 @@ type Props = {
   pasien: PasienWorkspace;
   setPasien: (p: PasienWorkspace) => void;
   readOnly: boolean;
+  waktuTerkunci?: boolean;
   error?: Record<string, string>;
 };
 
@@ -198,7 +199,7 @@ function RiwayatKesehatan({
   );
 }
 
-export function TabIdentitas({ data, isi, ubah, pasien, setPasien, readOnly, error }: Props) {
+export function TabIdentitas({ data, isi, ubah, pasien, setPasien, readOnly, waktuTerkunci, error }: Props) {
   const umur = hitungUmur(pasien.tanggalLahir, new Date(isi.waktuKunjungan), data.zona);
   return (
     <div className="grid gap-6 xl:grid-cols-2">
@@ -236,7 +237,7 @@ export function TabIdentitas({ data, isi, ubah, pasien, setPasien, readOnly, err
           <h3 id="judul-ws-kunjungan" className="mb-4 text-panel font-semibold">
             Kunjungan
           </h3>
-          <WaktuKunjungan isi={isi} ubah={ubah} zona={data.zona} readOnly={readOnly} error={error} />
+          <WaktuKunjungan isi={isi} ubah={ubah} zona={data.zona} readOnly={readOnly || !!waktuTerkunci} error={error} />
           <dl className="mt-4 grid gap-4 sm:grid-cols-2">
             <Baris label="Dokter pelaksana">{data.dokter.nama}</Baris>
             <Baris label="STR / SIP">{[data.dokter.str ?? "—", data.dokter.sip ?? "—"].join(" / ")}</Baris>

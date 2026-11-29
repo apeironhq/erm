@@ -55,6 +55,7 @@ type Props = {
   namaPasien: string;
   zona: ZonaPraktik;
   onKotor: (kotor: boolean) => void;
+  tindakanUsulan?: string[];
 };
 
 const NADA: Record<KeputusanConsent, "success" | "danger" | "warning" | "neutral"> = {
@@ -105,7 +106,15 @@ function waktu(iso: string, zona: ZonaPraktik) {
   return `${formatTanggal(d, zona, "panjang")} ${formatJam(d, zona)}`;
 }
 
-export function TabConsent({ pemeriksaanId, awal, statusPemeriksaan, namaPasien, zona, onKotor }: Props) {
+export function TabConsent({
+  pemeriksaanId,
+  awal,
+  statusPemeriksaan,
+  namaPasien,
+  zona,
+  onKotor,
+  tindakanUsulan = [],
+}: Props) {
   const [daftar, setDaftar] = React.useState(awal);
   const [sibuk, mulai] = React.useTransition();
   const rantai = susunRantai(daftar);
@@ -168,6 +177,7 @@ export function TabConsent({ pemeriksaanId, awal, statusPemeriksaan, namaPasien,
             sibuk={sibuk}
             jalankan={jalankan}
             onKotor={onKotor}
+            tindakanUsulan={tindakanUsulan}
           />
         ))
       )}
@@ -185,6 +195,7 @@ function KartuConsent({
   sibuk,
   jalankan,
   onKotor,
+  tindakanUsulan,
 }: {
   urutan: DataConsent[];
   efektif: DataConsent | null;
@@ -195,6 +206,7 @@ function KartuConsent({
   sibuk: boolean;
   jalankan: (fn: () => Promise<HasilConsent>, sukses?: string) => Promise<HasilConsent>;
   onKotor: (kotor: boolean) => void;
+  tindakanUsulan: string[];
 }) {
   const terakhir = urutan[urutan.length - 1];
   const draf = terakhir.keputusan ? null : terakhir;
@@ -248,6 +260,7 @@ function KartuConsent({
           sibuk={sibuk}
           jalankan={jalankan}
           onKotor={onKotor}
+          tindakanUsulan={tindakanUsulan}
         />
       )}
     </section>
@@ -319,6 +332,7 @@ function FormConsent({
   sibuk,
   jalankan,
   onKotor,
+  tindakanUsulan,
 }: {
   c: DataConsent;
   pemeriksaanId: string;
@@ -326,6 +340,7 @@ function FormConsent({
   sibuk: boolean;
   jalankan: (fn: () => Promise<HasilConsent>, sukses?: string) => Promise<HasilConsent>;
   onKotor: (kotor: boolean) => void;
+  tindakanUsulan: string[];
 }) {
   const router = useRouter();
   const penarikan = !!c.consentSebelumnyaId;
@@ -359,6 +374,10 @@ function FormConsent({
     setErr(r.fieldErrors ?? {});
     return null;
   };
+
+  const usulan = [...new Set(tindakanUsulan.map((t) => t.trim()))].filter(
+    (t) => t && !form.tindakan.some((x) => x.toLowerCase() === t.toLowerCase()),
+  );
 
   const tambahTindakan = () => {
     const t = tindakanBaru.trim();
@@ -407,6 +426,23 @@ function FormConsent({
                       </li>
                     ))}
                   </ul>
+                )}
+                {usulan.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-caption">
+                    <span className="text-muted-foreground">Dari tab Tindakan:</span>
+                    {usulan.map((t) => (
+                      <Button
+                        key={t}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Tambahkan tindakan ${t}`}
+                        onClick={() => ubah({ tindakan: [...form.tindakan, t] })}
+                      >
+                        <Plus /> {t}
+                      </Button>
+                    ))}
+                  </div>
                 )}
                 <div className="flex gap-2">
                   <Input

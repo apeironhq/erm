@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isFdiValid } from "../odontogram";
 import { isTanggalValid } from "../time";
 
 const teksPanjang = (max: number) =>
@@ -11,6 +12,27 @@ export const diagnosisSchema = z.object({
   icdId: z.number().int().positive(),
   peran: z.enum(["UTAMA", "SEKUNDER"]),
 });
+
+export const tindakanSchema = z.object({
+  masterTindakanId: z.number().int().positive().nullable(),
+  nama: z.string().trim().min(1, "Nama tindakan wajib diisi").max(200, "Maksimal 200 karakter"),
+  jumlah: z
+    .string()
+    .trim()
+    .min(1, "Jumlah wajib diisi")
+    .regex(/^[0-9]+$/, "Jumlah harus bilangan bulat")
+    .transform(Number)
+    .refine((n) => n >= 1, "Jumlah minimal 1")
+    .refine((n) => n <= 999, "Jumlah maksimal 999"),
+  gigiFdi: z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? null : Number(v)))
+    .refine((v) => v === null || (Number.isInteger(v) && isFdiValid(v)), "Nomor gigi FDI tidak valid"),
+  memerlukanConsent: z.boolean().nullable(),
+});
+
+export type TindakanInput = z.input<typeof tindakanSchema>;
 
 export const tindakLanjutSchema = z
   .object({
@@ -33,6 +55,7 @@ export const drafSchema = z
     riwayatDikonfirmasi: z.boolean(),
     diagnosis: z.array(diagnosisSchema).max(20, "Maksimal 20 diagnosis"),
     tindakLanjut: tindakLanjutSchema,
+    tindakan: z.array(tindakanSchema).max(50, "Maksimal 50 tindakan"),
   })
   .superRefine((v, ctx) => {
     const ids = v.diagnosis.map((d) => d.icdId);

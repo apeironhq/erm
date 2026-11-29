@@ -8,6 +8,7 @@ import { _electron as electron } from "playwright";
 import { entriSintetis, importIcd10 } from "../../scripts/icd10.mjs";
 import { seedKondisiSintetis } from "../../scripts/kondisi-gigi.mjs";
 import { seedPasien } from "../../scripts/seed-pasien.mjs";
+import { seedTindakanSintetis } from "../../scripts/tindakan.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const evidence = path.join(root, "tests", "evidence");
@@ -1035,6 +1036,234 @@ try {
     for (const x of ["consent.layar_pasien_mulai", "consent.keputusan", "consent.layar_pasien_selesai"])
       assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
     await page.screenshot({ path: path.join(evidence, "t6-consent.png") });
+  });
+
+  let keduaPemeriksaanId;
+  const versiKedua = () =>
+    sql(
+      app,
+      `SELECT v.id, v.nomor_versi, v.jenis::text, v.status::text, v.subjektif, v.snapshot_identitas IS NOT NULL AS snapshot
+         FROM pemeriksaan_versi v WHERE v.pemeriksaan_id = $1 ORDER BY v.nomor_versi`,
+      [keduaPemeriksaanId],
+    );
+  const versiBerlaku = async () =>
+    (
+      await sql(
+        app,
+        `SELECT row_to_json(v)::text AS isi FROM pemeriksaan p JOIN pemeriksaan_versi v ON v.id = p.versi_aktif_id WHERE p.id = $1`,
+        [keduaPemeriksaanId],
+      )
+    )[0].isi;
+
+  await step("tindakan: dari master dan manual tersimpan tanpa tertukar (AC-11)", async () => {
+    const url = await app.evaluate(() => globalThis.__bd?.databaseUrl);
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    try {
+      await seedTindakanSintetis(c);
+    } finally {
+      await c.end();
+    }
+    [{ id: keduaPemeriksaanId }] = await sql(app, "SELECT id FROM pemeriksaan WHERE pasien_id = $1 AND id <> $2", [
+      pasienIds[0],
+      pemeriksaanId,
+    ]);
+    await page.goto(`${origin}/rekam-medis/${keduaPemeriksaanId}?tab=tindakan`);
+    await page.getByText("Belum ada tindakan yang dicatat").waitFor();
+    await page.getByRole("button", { name: "Tambah dari master" }).click();
+    await page.locator("#pilih-master-tindakan").click();
+    await page.getByRole("option", { name: /Tindakan sintetis A \(data uji\)/ }).click();
+    await page.getByLabel("Jumlah Tindakan sintetis A (data uji)").fill("2");
+    await page.getByLabel("Gigi Tindakan sintetis A (data uji)").fill("36");
+    await page.getByRole("button", { name: "Tambah tindakan manual" }).click();
+    await page.getByLabel("Nama tindakan 2").fill("Tindakan manual uji (data uji)");
+    await page.getByLabel("Jumlah Tindakan manual uji (data uji)").fill("0");
+    await page.getByText("Jumlah minimal 1").waitFor({ timeout: 15_000 });
+    await page.getByLabel("Jumlah Tindakan manual uji (data uji)").fill("3");
+    await page.getByLabel("Kebutuhan consent Tindakan manual uji (data uji)").click();
+    await page.getByRole("option", { name: "Tidak perlu" }).click();
+    await page.getByRole("button", { name: "Simpan draf" }).click();
+    await tunggaTersimpan();
+    const rows = await sql(
+      app,
+      `SELECT t.nama, t.jumlah, t.gigi_fdi, t.memerlukan_consent FROM tindakan t
+         JOIN pemeriksaan_versi v ON v.id = t.versi_id WHERE v.pemeriksaan_id = $1 AND v.status = 'DRAF' ORDER BY t.urutan`,
+      [keduaPemeriksaanId],
+    );
+    assert(
+      JSON.stringify(rows) ===
+        JSON.stringify([
+          { nama: "Tindakan sintetis A (data uji)", jumlah: 2, gigi_fdi: 36, memerlukan_consent: true },
+          { nama: "Tindakan manual uji (data uji)", jumlah: 3, gigi_fdi: null, memerlukan_consent: false },
+        ]),
+      `tindakan ${JSON.stringify(rows)}`,
+    );
+    const teks = await page.locator("main").innerText();
+    assert(!/Lunas|Belum lunas|Total tagihan|Subtotal|Tarif/.test(teks), "tampil tagihan atau status lunas");
+  });
+
+  await step("pembayaran: belum diisi berbeda dari nol dan klik ganda satu entri", async () => {
+    const panel = page.locator("[data-pembayaran]");
+    assert((await panel.locator("[data-nominal]").innerText()) === "Belum diisi", "nominal awal bukan belum diisi");
+    await panel.getByRole("button", { name: "Catat pembayaran" }).click();
+    await page.getByLabel("Nominal pembayaran (Rp)").fill("150000");
+    await page.getByLabel("Nominal pembayaran (Rp)").press("Tab");
+    assert((await page.getByLabel("Nominal pembayaran (Rp)").inputValue()) === "150.000", "format rupiah");
+    await panel.getByRole("button", { name: "Simpan pembayaran" }).dblclick();
+    await panel.locator("[data-nominal]").getByText("Rp150.000").waitFor();
+    const n = await sql(app, "SELECT nominal::int FROM pembayaran WHERE pemeriksaan_id = $1", [keduaPemeriksaanId]);
+    assert(n.length === 1 && n[0].nominal === 150000, `pembayaran ${JSON.stringify(n)}`);
+  });
+
+  await step("finalisasi: dialog tinjau menolak data belum lengkap lalu mengunci (AC-14)", async () => {
+    await page.getByRole("button", { name: "Finalisasi" }).click();
+    let dialog = page.getByRole("dialog");
+    await dialog.locator("[data-kelengkapan]").waitFor();
+    const gagalAwal = await dialog.locator('[data-kelengkapan] li[data-ok="false"]').count();
+    assert(gagalAwal >= 4, `kriteria gagal ${gagalAwal}`);
+    assert(
+      await dialog.getByRole("button", { name: "Finalisasi" }).isDisabled(),
+      "finalisasi aktif saat belum lengkap",
+    );
+    await dialog.getByText("Tindakan sintetis A (data uji)", { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Kembali ke draf" }).click();
+
+    await page.getByRole("tab", { name: "Identitas" }).click();
+    await page.getByText("Riwayat alergi dan penyakit telah ditinjau untuk kunjungan ini.").click();
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByLabel("Subjektif").fill("Subjektif kunjungan kedua (data uji)");
+    await page.locator("#cari-diagnosis").click();
+    await page.getByPlaceholder("Ketik kode atau nama diagnosis…").fill("gingiva");
+    await page.getByRole("option").first().click();
+    await page.getByRole("tab", { name: "Tindak Lanjut" }).click();
+    await page.getByText("Tidak ada tindak lanjut", { exact: true }).click();
+    await page.getByRole("button", { name: "Simpan draf" }).click();
+    await tunggaTersimpan();
+
+    await page.getByRole("tab", { name: "Informed Consent" }).click();
+    await page.getByRole("button", { name: "Consent baru" }).click();
+    await page.getByRole("button", { name: "Tambahkan tindakan Tindakan sintetis A (data uji)" }).click();
+    await page.getByLabel("Indikasi dan tujuan").fill("Indikasi kunjungan kedua");
+    await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat");
+    await page.getByLabel("Risiko", { exact: true }).fill("Risiko");
+    await page.getByLabel("Alternatif", { exact: true }).fill("Alternatif");
+    await page.getByLabel("Pemberi keputusan", { exact: true }).click();
+    await page.getByRole("option", { name: "Pasien sendiri" }).click();
+    await page.getByLabel("Metode bukti", { exact: true }).click();
+    await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
+    await page.getByRole("button", { name: "Catat keputusan" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByRole("radio", { name: "Setuju" }).click();
+    await dialog.getByRole("button", { name: "Catat keputusan" }).click();
+    await page.getByText("Keputusan consent dicatat").waitFor();
+
+    await page.getByRole("button", { name: "Finalisasi" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.locator("[data-kelengkapan]").waitFor();
+    assert(
+      (await dialog.locator('[data-kelengkapan] li[data-ok="false"]').count()) === 0,
+      "masih ada kriteria belum terpenuhi",
+    );
+    await page.screenshot({ path: path.join(evidence, "t7-finalisasi.png") });
+    await dialog.getByRole("button", { name: "Finalisasi" }).click();
+    await page.getByText("Pemeriksaan difinalisasi").waitFor();
+    await page.getByRole("button", { name: "Buat koreksi" }).waitFor();
+    assert((await page.getByRole("button", { name: "Simpan draf" }).count()) === 0, "tombol simpan draf masih ada");
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    assert(await page.getByLabel("Subjektif").evaluate((el) => el.readOnly), "subjektif masih dapat disunting");
+    const v = await versiKedua();
+    assert(v.length === 1 && v[0].status === "DISAHKAN" && v[0].snapshot, `versi ${JSON.stringify(v)}`);
+    await page.screenshot({ path: path.join(evidence, "t7-final.png") });
+  });
+
+  await step("pembayaran: perubahan setelah final wajib alasan dan tidak mengubah versi klinis (AC-12)", async () => {
+    const sebelum = await versiBerlaku();
+    await page.getByRole("tab", { name: "Tindakan" }).click();
+    const panel = page.locator("[data-pembayaran]");
+    await panel.getByRole("button", { name: "Ubah pembayaran" }).click();
+    await page.getByLabel("Nominal pembayaran (Rp)").fill("175.000");
+    await panel.getByRole("button", { name: "Simpan pembayaran" }).click();
+    await page.getByText("Alasan minimal 5 karakter").waitFor();
+    await page.getByLabel("Alasan perubahan").fill("Salah input nominal (data uji)");
+    await panel.getByRole("button", { name: "Simpan pembayaran" }).click();
+    await panel.locator("[data-nominal]").getByText("Rp175.000").waitFor();
+    await panel.getByText("Rp150.000 → Rp175.000").waitFor();
+    assert((await versiBerlaku()) === sebelum, "versi klinis berubah karena pembayaran");
+    const r = await sql(app, "SELECT alasan FROM pembayaran_revisi WHERE pemeriksaan_id = $1", [keduaPemeriksaanId]);
+    assert(r.length === 1 && r[0].alasan === "Salah input nominal (data uji)", `revisi ${JSON.stringify(r)}`);
+  });
+
+  await step("koreksi: versi asli tetap dan versi aktif berganti setelah disahkan (AC-14)", async () => {
+    await page.getByRole("button", { name: "Buat koreksi" }).click();
+    await page.getByLabel("Alasan koreksi").fill("Perbaikan subjektif (data uji)");
+    await page.getByRole("dialog").getByRole("button", { name: "Buat koreksi" }).click();
+    await page.getByText("Koreksi versi 2 belum disahkan").waitFor();
+    await page.getByText("Final · koreksi draf").first().waitFor();
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByLabel("Subjektif").fill("Subjektif setelah koreksi (data uji)");
+    await page.getByRole("button", { name: "Simpan draf" }).click();
+    await tunggaTersimpan();
+    let v = await versiKedua();
+    assert(
+      v[0].status === "DISAHKAN" && v[0].subjektif === "Subjektif kunjungan kedua (data uji)" && v[1].status === "DRAF",
+      `versi sebelum sahkan ${JSON.stringify(v)}`,
+    );
+    const [{ aktif }] = await sql(app, "SELECT versi_aktif_id AS aktif FROM pemeriksaan WHERE id = $1", [
+      keduaPemeriksaanId,
+    ]);
+    assert(aktif === v[0].id, "versi aktif berganti sebelum koreksi disahkan");
+    await page.getByRole("button", { name: "Sahkan koreksi" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.locator("[data-perubahan]").getByText("Subjektif", { exact: true }).waitFor();
+    await page.screenshot({ path: path.join(evidence, "t7-koreksi.png") });
+    await dialog.getByRole("button", { name: "Sahkan koreksi" }).click();
+    await page.getByText("Koreksi disahkan").waitFor();
+    await page.getByText("versi 1 (digantikan) · versi 2 (koreksi, berlaku)", { exact: false }).waitFor();
+    v = await versiKedua();
+    assert(
+      JSON.stringify(v.map((x) => [x.nomor_versi, x.jenis, x.status])) ===
+        JSON.stringify([
+          [1, "AWAL", "DIGANTIKAN"],
+          [2, "KOREKSI", "DISAHKAN"],
+        ]) && v[0].subjektif === "Subjektif kunjungan kedua (data uji)",
+      `versi setelah sahkan ${JSON.stringify(v)}`,
+    );
+    let ditolak = false;
+    try {
+      await sql(app, "UPDATE pemeriksaan_versi SET subjektif = 'diubah' WHERE id = $1", [v[0].id]);
+    } catch {
+      ditolak = true;
+    }
+    assert(ditolak, "versi asli dapat diubah lewat SQL");
+    const aksi = (
+      await sql(app, "SELECT aksi FROM audit_log WHERE entitas_id = $1 ORDER BY seq", [keduaPemeriksaanId])
+    ).map((r) => r.aksi);
+    for (const x of [
+      "pemeriksaan.finalisasi",
+      "pembayaran.ubah",
+      "pemeriksaan.koreksi_buat",
+      "pemeriksaan.koreksi_sahkan",
+    ])
+      assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
+  });
+
+  await step("batal: pemeriksaan draf dibatalkan dengan alasan tanpa menghapus isi", async () => {
+    await page.goto(`${origin}/rekam-medis/baru?pasien=${pasienIds[0]}`);
+    await page.getByRole("button", { name: "Mulai pemeriksaan" }).click();
+    await page.waitForURL(
+      (u) =>
+        /\/rekam-medis\/[0-9a-f-]{36}$/.test(u.pathname) &&
+        !u.pathname.endsWith(pemeriksaanId) &&
+        !u.pathname.endsWith(keduaPemeriksaanId),
+    );
+    const batalId = pathnameOf(page).split("/").pop();
+    await page.getByRole("button", { name: "Batalkan pemeriksaan" }).click();
+    await page.getByLabel("Alasan pembatalan").fill("Pasien tidak jadi diperiksa (data uji)");
+    await page.getByRole("dialog").getByRole("button", { name: "Batalkan pemeriksaan" }).click();
+    await page.getByText("Pemeriksaan dibatalkan", { exact: true }).first().waitFor();
+    const [p] = await sql(app, "SELECT status::text, batal_alasan FROM pemeriksaan WHERE id = $1", [batalId]);
+    assert(p.status === "BATAL" && p.batal_alasan === "Pasien tidak jadi diperiksa (data uji)", JSON.stringify(p));
+    assert((await page.getByRole("button", { name: "Finalisasi" }).count()) === 0, "finalisasi tampil pada batal");
   });
 
   for (const size of SIZES) {
