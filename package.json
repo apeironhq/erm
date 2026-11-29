@@ -1,0 +1,49 @@
+{
+  "name": "brinadental",
+  "productName": "BrinaDental ERM",
+  "version": "0.0.1",
+  "private": true,
+  "description": "BrinaDental ERM",
+  "author": "BrinaDental",
+  "main": "dist-electron/main.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "pg:fetch": "node scripts/fetch-postgres.mjs",
+    "db:dev": "node scripts/dev-db.mjs start",
+    "db:dev:stop": "node scripts/dev-db.mjs stop",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
+    "build:next": "prisma generate && next build && node scripts/prepare-standalone.mjs",
+    "build:electron": "tsup",
+    "dev": "npm run build:electron && node scripts/dev.mjs",
+    "start": "npm run build:next && npm run build:electron && node scripts/dev.mjs --standalone",
+    "dist": "npm run build:next && npm run build:electron && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "dotenv": "18.0.10",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "next": "16.4.6",
+    "pg": "8.23.1",
+    "prisma": "7.10.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsup": "9.0.0",
+    "typescript": "5.9.3"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "electron-winstaller": false
+  }
+}

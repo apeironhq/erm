@@ -1,0 +1,42 @@
+appId: id.brinadental.erm
+productName: BrinaDental ERM
+copyright: BrinaDental
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist-electron/**
+  - package.json
+asar: true
+electronLanguages:
+  - id
+  - en-US
+afterPack: scripts/after-pack.cjs
+extraResources:
+  - from: .next/standalone
+    to: app-server
+    filter:
+      - "**/*"
+      - ".next/**/*"
+      - "node_modules/**/*"
+  - from: vendor/pgsql
+    to: pgsql
+    filter:
+      - "**/*"
+  - from: prisma/migrations
+    to: migrations
+    filter:
+      - "**/*"
+win:
+  target: nsis
+  artifactName: BrinaDental-Setup-${version}.exe
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: BrinaDental ERM
+  uninstallDisplayName: BrinaDental ERM

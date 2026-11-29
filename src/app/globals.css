@@ -1,0 +1,142 @@
+:root {
+  color-scheme: light dark;
+  --background: #f4f7f7;
+  --surface: #ffffff;
+  --surface-subtle: #f0f4f4;
+  --foreground: #172526;
+  --muted-foreground: #536568;
+  --border: #dde5e5;
+  --control-border: #829293;
+  --primary: #087e80;
+  --primary-on: #ffffff;
+  --primary-hover: #066b6d;
+  --focus-ring: #087e80;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0c0e0f;
+    --surface: #191c1d;
+    --surface-subtle: #242829;
+    --foreground: #f0f5f5;
+    --muted-foreground: #a0adae;
+    --border: #343a3b;
+    --control-border: #7c898a;
+    --primary: #65d6cc;
+    --primary-on: #102e2c;
+    --primary-hover: #83e4dc;
+    --focus-ring: #65d6cc;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font: 14px/21px "Segoe UI", system-ui, sans-serif;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 32px 24px;
+}
+
+h1 {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+
+.muted {
+  color: var(--muted-foreground);
+  margin: 0;
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 24px 0;
+  padding: 16px;
+  background: var(--surface-subtle);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+input {
+  flex: 1;
+  height: 36px;
+  padding: 0 12px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+}
+
+button {
+  height: 36px;
+  padding: 0 16px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--primary-on);
+  background: var(--primary);
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--primary-hover);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+li time {
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
