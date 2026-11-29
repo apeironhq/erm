@@ -13,6 +13,7 @@ import { formatJam, formatTanggal, formatUmur, hitungUmur } from "@/lib/time";
 import { StatusPemeriksaanBadge } from "./status-badge";
 import { TabAnamnesis } from "./tab-anamnesis";
 import { TabIdentitas } from "./tab-identitas";
+import { TabOdontogram } from "./tab-odontogram";
 import { TabTindakLanjut } from "./tab-tindak-lanjut";
 import type { DataWorkspace, IsiWorkspace, PasienWorkspace } from "./tipe";
 import { useAutosave, type StatusSimpan } from "./use-autosave";
@@ -192,7 +193,15 @@ export function Workspace({ data }: { data: DataWorkspace }) {
             <TabAnamnesis isi={isi} ubah={ubah} sumberIcd={data.sumberIcd} readOnly={readOnly} error={err} />
           </TabsContent>
           <TabsContent value="odontogram">
-            <Menyusul judul="Odontogram" tahap="T5" icon={Smile} />
+            <TabOdontogram
+              pemeriksaanId={data.id}
+              awal={data.odontogram}
+              kamus={data.kamusKondisi}
+              riwayat={data.odontogramLalu}
+              umur={umur}
+              zona={data.zona}
+              readOnly={readOnly}
+            />
           </TabsContent>
           <TabsContent value="consent">
             <Menyusul judul="Informed consent" tahap="T6" icon={ClipboardSignature} />

@@ -4,6 +4,7 @@ import { Workspace } from "@/components/rekam-medis/workspace";
 import { ZONA_DEFAULT } from "@/lib/time";
 import { db } from "@/server/db";
 import { ambilWorkspace, catatBukaPemeriksaan, sumberIcdAktif } from "@/server/pemeriksaan/service";
+import { ambilOdontogram, kamusKondisi, riwayatOdontogram } from "@/server/pemeriksaan/odontogram";
 import { profilPraktik } from "@/server/profil";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,13 @@ export default async function WorkspacePage({ params }: { params: Promise<{ id: 
   const { id } = await params;
   const w = await ambilWorkspace(id);
   if (!w) notFound();
-  const [profil, sumber] = await Promise.all([profilPraktik(), sumberIcdAktif()]);
+  const [profil, sumber, odontogram, kamus, odontogramLalu] = await Promise.all([
+    profilPraktik(),
+    sumberIcdAktif(),
+    ambilOdontogram(w.versiAktif.id),
+    kamusKondisi(),
+    riwayatOdontogram(w.pasien.id, w.id),
+  ]);
   await catatBukaPemeriksaan(w.id);
   const v = w.versiAktif;
   const referensi = v.diagnosis.length
@@ -71,6 +78,9 @@ export default async function WorkspacePage({ params }: { params: Promise<{ id: 
       ...t,
       waktuKunjungan: t.waktuKunjungan.toISOString(),
     })),
+    odontogram,
+    kamusKondisi: kamus,
+    odontogramLalu,
   };
 
   return <Workspace data={data} />;

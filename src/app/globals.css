@@ -183,6 +183,11 @@
   }
 }
 
+g[data-gigi]:focus-visible > .focus-ring-target {
+  stroke: var(--focus-ring);
+  stroke-width: 3;
+}
+
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }

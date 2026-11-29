@@ -6,6 +6,7 @@ import electronPath from "electron";
 import pg from "pg";
 import { _electron as electron } from "playwright";
 import { entriSintetis, importIcd10 } from "../../scripts/icd10.mjs";
+import { seedKondisiSintetis } from "../../scripts/kondisi-gigi.mjs";
 import { seedPasien } from "../../scripts/seed-pasien.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -702,6 +703,163 @@ try {
       (r) => r.aksi,
     );
     for (const x of ["pemeriksaan.buat", "pemeriksaan.buka"]) assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
+  });
+
+  const odontogramDb = async (id) =>
+    sql(
+      app,
+      `SELECT o.dentisi, o.baseline_dari_versi_id,
+              (SELECT json_agg(json_build_object('fdi', g.gigi_fdi, 'status', g.status) ORDER BY g.gigi_fdi) FROM odontogram_gigi g WHERE g.odontogram_id = o.id) AS gigi,
+              (SELECT json_agg(json_build_object('fdi', t.gigi_fdi, 'p', t.permukaan, 'k', t.kondisi_kode, 'b', t.dari_baseline) ORDER BY t.gigi_fdi, t.permukaan, t.kondisi_kode) FROM odontogram_temuan t WHERE t.odontogram_id = o.id) AS temuan
+         FROM pemeriksaan p JOIN odontogram o ON o.versi_id = p.versi_aktif_id WHERE p.id = $1`,
+      [id],
+    ).then((r) => r[0]);
+
+  const tambahTemuan = async (singkatan) => {
+    await page.locator("#kondisi-gigi").click();
+    await page.getByRole("option", { name: new RegExp(`^${singkatan} — `) }).click();
+    await page.getByRole("button", { name: "Tambah temuan" }).click();
+  };
+
+  const posisi = async (fdi) => page.locator(`[data-gigi="${fdi}"]`).boundingBox();
+
+  const orientasiBenar = async () => {
+    const [g18, g11, g21, g28, g48] = await Promise.all([18, 11, 21, 28, 48].map(posisi));
+    return g18.x < g11.x && g11.x < g21.x && g21.x < g28.x && g18.y < g48.y && Math.abs(g18.x - g48.x) < 2;
+  };
+
+  await step("odontogram: dentisi, status, dan beberapa temuan per permukaan (AC-07)", async () => {
+    const url = await app.evaluate(() => globalThis.__bd?.databaseUrl);
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    try {
+      await seedKondisiSintetis(c);
+    } finally {
+      await c.end();
+    }
+    await page.goto(`${origin}/rekam-medis/${pemeriksaanId}`);
+    await page.getByRole("tab", { name: "Odontogram" }).click();
+    await page.getByText("Disarankan berdasarkan umur pasien: Permanen").waitFor();
+    await page.getByRole("radio", { name: /^Permanen \(disarankan\)/ }).click();
+    await page.locator('[data-gigi="26"]').waitFor();
+    assert((await page.locator("[data-gigi]").count()) === 32, "jumlah gigi permanen bukan 32");
+
+    await page.locator('[data-gigi="26"] polygon[data-permukaan="O_I"]').click();
+    await page.getByRole("heading", { name: "Gigi 26 — permukaan terpilih: Oklusal" }).waitFor();
+    await tambahTemuan("A");
+    await page.getByRole("heading", { name: "Ringkasan temuan (1)" }).waitFor();
+    await tambahTemuan("B");
+    await page.getByRole("heading", { name: "Ringkasan temuan (2)" }).waitFor();
+    await page.locator('[data-gigi="26"] polygon[data-permukaan="M"]').click();
+    await page.getByRole("heading", { name: "Gigi 26 — permukaan terpilih: Mesial" }).waitFor();
+    await tambahTemuan("C");
+    await page.getByRole("heading", { name: "Ringkasan temuan (3)" }).waitFor();
+
+    await page.locator('[data-gigi="18"] text').click();
+    await page.getByRole("heading", { name: "Gigi 18 — permukaan terpilih: seluruh gigi" }).waitFor();
+    await tambahTemuan("D");
+    await page.getByRole("heading", { name: "Ringkasan temuan (4)" }).waitFor();
+
+    await page.locator('[data-gigi="11"] polygon[data-permukaan="O_I"]').click();
+    await page.getByRole("heading", { name: "Gigi 11 — permukaan terpilih: Insisal" }).waitFor();
+    await page.getByRole("radiogroup", { name: "Status gigi" }).getByRole("radio", { name: "Normal" }).click();
+    await page.locator('[data-gigi="11"][aria-label="Gigi 11, normal"]').waitFor();
+
+    const d = await odontogramDb(pemeriksaanId);
+    assert(d.dentisi === "PERMANEN", `dentisi ${d.dentisi}`);
+    assert(
+      JSON.stringify(d.gigi) ===
+        JSON.stringify([
+          { fdi: 11, status: "NORMAL" },
+          { fdi: 18, status: "ADA_TEMUAN" },
+          { fdi: 26, status: "ADA_TEMUAN" },
+        ]),
+      `status gigi ${JSON.stringify(d.gigi)}`,
+    );
+    assert(
+      JSON.stringify(d.temuan.map((t) => `${t.fdi}${t.p}${t.k}`)) ===
+        JSON.stringify(["18UTUHSIN-G1", "26MSIN-P3", "26O_ISIN-P1", "26O_ISIN-P2"]),
+      `temuan ${JSON.stringify(d.temuan)}`,
+    );
+    assert(
+      (await page.locator('[data-gigi="27"]').getAttribute("aria-label")) === "Gigi 27, belum diperiksa",
+      "gigi tetangga ikut berubah",
+    );
+    await page.locator('[data-gigi="26"] text').click();
+    await page.screenshot({ path: path.join(evidence, "t5-odontogram.png") });
+  });
+
+  await step("odontogram: navigasi keyboard dan orientasi stabil", async () => {
+    await page.locator('[data-gigi="11"]').focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.getByRole("heading", { name: /^Gigi 12 — / }).waitFor();
+    await page.keyboard.press("ArrowDown");
+    await page.getByRole("heading", { name: /^Gigi 42 — / }).waitFor();
+    assert(
+      (await page.evaluate(() => document.activeElement?.getAttribute("data-gigi"))) === "42",
+      "fokus tidak berpindah ke gigi 42",
+    );
+    await page.keyboard.press("Enter");
+    await page.getByRole("radiogroup", { name: "Status gigi" }).getByRole("radio", { name: "Normal" }).click();
+    await page.locator('[data-gigi="42"][aria-label="Gigi 42, normal"]').waitFor();
+    assert(await orientasiBenar(), "orientasi kanan/kiri pasien salah");
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 720));
+    await page.waitForTimeout(400);
+    assert(await orientasiBenar(), "orientasi berubah setelah ukuran jendela berubah");
+    await page.getByRole("button", { name: "Kontras tinggi" }).click();
+    await page.getByRole("button", { name: "Perbesar diagram" }).click();
+    await page.getByText("120%").waitFor();
+    assert(await orientasiBenar(), "orientasi berubah setelah zoom");
+    await page.screenshot({ path: path.join(evidence, "t5-kontras-zoom.png") });
+    await page.getByRole("button", { name: "Kontras tinggi" }).click();
+    await page.getByRole("button", { name: "Perkecil diagram" }).click();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
+  });
+
+  await step("odontogram: kunjungan berikutnya memakai titik awal setelah konfirmasi (AC-08)", async () => {
+    const [{ id: keduaId }] = await sql(app, "SELECT id FROM pemeriksaan WHERE pasien_id = $1 AND id <> $2", [
+      pasienIds[0],
+      pemeriksaanId,
+    ]);
+    const lamaSebelum = await odontogramDb(pemeriksaanId);
+    await page.goto(`${origin}/rekam-medis/${keduaId}`);
+    await page.getByRole("tab", { name: "Odontogram" }).click();
+    await page.getByText("Pasien memiliki odontogram dari kunjungan sebelumnya").waitFor();
+    await page.locator("[data-odontogram-lalu] [data-gigi]").first().waitFor();
+    assert(
+      (await page.locator('[data-odontogram-lalu] [data-gigi="11"]').getAttribute("aria-label")) === "Gigi 11, normal",
+      "odontogram kunjungan lalu tidak tampil",
+    );
+    await page.getByRole("button", { name: "Gunakan sebagai titik awal" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("4 temuan akan disalin").waitFor();
+    await dialog.getByRole("button", { name: "Gunakan sebagai titik awal" }).click();
+    await page.getByText("Titik awal dari kunjungan sebelumnya").waitFor();
+    await page.getByRole("heading", { name: "Ringkasan temuan (4)" }).waitFor();
+    const baru = await odontogramDb(keduaId);
+    assert(baru.temuan.length === 4 && baru.temuan.every((t) => t.b), `temuan baseline ${JSON.stringify(baru)}`);
+    assert(baru.gigi === null, "status gigi ikut tersalin");
+    assert(
+      (await page.locator('[data-diagram-odontogram] [data-gigi="11"]').getAttribute("aria-label")) ===
+        "Gigi 11, belum diperiksa",
+      "gigi 11 tidak kembali belum diperiksa",
+    );
+    await page.locator('[data-diagram-odontogram] [data-gigi="26"] text').click();
+    await page.getByText("Dari kunjungan sebelumnya", { exact: true }).first().waitFor();
+    await page.screenshot({ path: path.join(evidence, "t5-baseline.png") });
+    await page
+      .getByRole("button", { name: /^Hapus temuan .* pada gigi 26$/ })
+      .first()
+      .click();
+    await page.getByRole("heading", { name: "Ringkasan temuan (3)" }).waitFor();
+    assert(
+      JSON.stringify(await odontogramDb(pemeriksaanId)) === JSON.stringify(lamaSebelum),
+      "odontogram kunjungan lama berubah",
+    );
+    const audit = await sql(app, "SELECT 1 FROM audit_log WHERE aksi = 'odontogram.baseline' AND entitas_id = $1", [
+      keduaId,
+    ]);
+    assert(audit.length === 1, "salin titik awal tidak tercatat audit");
   });
 
   for (const size of SIZES) {

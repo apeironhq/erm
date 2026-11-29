@@ -245,6 +245,7 @@ model PemeriksaanVersi {
   updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
   diagnosis             Diagnosis[]
   tindakLanjut          TindakLanjut?
+  odontogram            Odontogram?
 
   @@unique([pemeriksaanId, nomorVersi])
   @@map("pemeriksaan_versi")
@@ -275,4 +276,93 @@ model TindakLanjut {
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("tindak_lanjut")
+}
+
+enum Dentisi {
+  PERMANEN
+  SULUNG
+  CAMPURAN
+}
+
+enum StatusGigi {
+  BELUM_DIPERIKSA
+  NORMAL
+  ADA_TEMUAN
+}
+
+enum Permukaan {
+  M
+  D
+  O_I
+  B_L
+  L_P
+  UTUH
+}
+
+enum CakupanKondisi {
+  GIGI
+  PERMUKAAN
+}
+
+model MasterKondisiGigi {
+  id         Int                @id @default(autoincrement())
+  kode       String             @unique
+  nama       String
+  cakupan    CakupanKondisi
+  simbol     String
+  warna      String
+  singkatan  String
+  urutan     Int                @default(0)
+  aktif      Boolean            @default(true)
+  sintetis   Boolean            @default(false)
+  kamusVersi String             @map("kamus_versi")
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  temuan     OdontogramTemuan[]
+
+  @@map("master_kondisi_gigi")
+}
+
+model Odontogram {
+  id                     String             @id @default(uuid(7)) @db.Uuid
+  versiId                String             @unique @map("versi_id") @db.Uuid
+  versi                  PemeriksaanVersi   @relation(fields: [versiId], references: [id])
+  dentisi                Dentisi
+  baselineDariVersiId    String?            @map("baseline_dari_versi_id") @db.Uuid
+  baselineDikonfirmasiAt DateTime?          @map("baseline_dikonfirmasi_at") @db.Timestamptz(6)
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  gigi                   OdontogramGigi[]
+  temuan                 OdontogramTemuan[]
+
+  @@map("odontogram")
+}
+
+model OdontogramGigi {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  odontogramId String     @map("odontogram_id") @db.Uuid
+  odontogram   Odontogram @relation(fields: [odontogramId], references: [id])
+  gigiFdi      Int        @map("gigi_fdi") @db.SmallInt
+  status       StatusGigi
+
+  @@unique([odontogramId, gigiFdi])
+  @@map("odontogram_gigi")
+}
+
+model OdontogramTemuan {
+  id           String            @id @default(uuid(7)) @db.Uuid
+  odontogramId String            @map("odontogram_id") @db.Uuid
+  odontogram   Odontogram        @relation(fields: [odontogramId], references: [id])
+  gigiFdi      Int               @map("gigi_fdi") @db.SmallInt
+  permukaan    Permukaan
+  kondisiId    Int               @map("kondisi_id")
+  kondisi      MasterKondisiGigi @relation(fields: [kondisiId], references: [id])
+  kondisiKode  String            @map("kondisi_kode")
+  kondisiNama  String            @map("kondisi_nama")
+  catatan      String?
+  dariBaseline Boolean           @default(false) @map("dari_baseline")
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([odontogramId, gigiFdi, permukaan, kondisiId])
+  @@index([odontogramId, gigiFdi])
+  @@map("odontogram_temuan")
 }

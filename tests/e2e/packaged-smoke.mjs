@@ -114,6 +114,18 @@ try {
       throw new Error("draf tidak tersimpan");
   });
 
+  await langkah("build terpasang: odontogram tanpa kamus tetap mencatat status", async () => {
+    await page.getByRole("tab", { name: "Odontogram" }).click();
+    await page.getByRole("radio", { name: /^Permanen/ }).click();
+    await page.getByText("Kamus kondisi gigi belum tersedia").first().waitFor();
+    await page.locator('[data-gigi="11"] text').click();
+    await page.getByRole("radiogroup", { name: "Status gigi" }).getByRole("radio", { name: "Normal" }).click();
+    await page.locator('[data-gigi="11"][aria-label="Gigi 11, normal"]').waitFor();
+    await page.reload();
+    await page.getByRole("tab", { name: "Odontogram" }).click();
+    await page.locator('[data-gigi="11"][aria-label="Gigi 11, normal"]').waitFor();
+  });
+
   await langkah("build terpasang: katalog komponen tidak tersedia", async () => {
     const origin = new URL(page.url()).origin;
     await page.goto(`${origin}/dev/komponen`);
