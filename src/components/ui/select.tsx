@@ -18,6 +18,7 @@ type SelectProps = {
   className?: string;
   "aria-invalid"?: true;
   "aria-describedby"?: string;
+  "aria-label"?: string;
 };
 
 export function Select({

@@ -108,3 +108,30 @@ export function formatUmur(umur: Umur | null): string {
   if (umur.tahun === 0) return `${umur.bulan} bulan`;
   return umur.bulan ? `${umur.tahun} tahun ${umur.bulan} bulan` : `${umur.tahun} tahun`;
 }
+
+const OFFSET_JAM: Record<ZonaPraktik, number> = { "Asia/Jakarta": 7, "Asia/Makassar": 8, "Asia/Jayapura": 9 };
+
+export function keIsoZona(tanggal: string, jam: string, tz: ZonaPraktik): string | null {
+  if (!isTanggalValid(tanggal) || !/^\d{2}:\d{2}$/.test(jam)) return null;
+  const [h, m] = jam.split(":").map(Number);
+  if (h > 23 || m > 59) return null;
+  return new Date(Date.parse(`${tanggal}T${jam}:00Z`) - OFFSET_JAM[tz] * 3_600_000).toISOString();
+}
+
+export function pecahZona(date: Date, tz: ZonaPraktik) {
+  const p = parts(date, tz);
+  return { tanggal: tanggalKey(date, tz), jam: `${p.h}:${p.min}` };
+}
+
+export function awalHari(tanggal: string, tz: ZonaPraktik) {
+  return new Date(Date.parse(`${tanggal}T00:00:00Z`) - OFFSET_JAM[tz] * 3_600_000);
+}
+
+export function parseJamInput(input: string): string | null {
+  const m = /^(\d{1,2})[.:](\d{2})$/.exec(input.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}

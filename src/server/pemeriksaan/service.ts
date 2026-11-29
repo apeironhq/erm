@@ -1,0 +1,295 @@
+import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
+import { DomainError } from "@/lib/errors";
+import type { DrafData, Periode, StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
+import { awalHari, tanggalKey, ZONA_DEFAULT } from "@/lib/time";
+import { tulisAudit } from "../audit";
+import { db } from "../db";
+import { dariTanggal, keTanggal } from "../pasien/service";
+import { profilPraktik } from "../profil";
+
+const UUID = /^[0-9a-f-]{36}$/i;
+
+function unik(err: unknown) {
+  return !!err && typeof err === "object" && (err as { code?: string }).code === "P2002";
+}
+
+export async function buatPemeriksaan(pasienId: string, clientRequestId: string) {
+  if (!UUID.test(pasienId) || !/^[\w-]{8,64}$/.test(clientRequestId)) throw new DomainError("VALIDASI");
+  const ada = await db.pemeriksaan.findUnique({ where: { clientRequestId }, select: { id: true } });
+  if (ada) return { id: ada.id, baru: false };
+  try {
+    const id = await db.$transaction(async (tx) => {
+      const [p] = await tx.$queryRaw<
+        { id: string; aktif: boolean }[]
+      >`SELECT id, aktif FROM pasien WHERE id = ${pasienId}::uuid FOR UPDATE`;
+      if (!p) throw new DomainError("TIDAK_DITEMUKAN", "Pasien tidak ditemukan.");
+      if (!p.aktif) throw new DomainError("VALIDASI", "Pasien nonaktif. Aktifkan kembali sebelum membuat pemeriksaan.");
+      const agg = await tx.pemeriksaan.aggregate({ where: { pasienId }, _max: { nomorKunjungan: true } });
+      const nomor = (agg._max.nomorKunjungan ?? 0) + 1;
+      const pem = await tx.pemeriksaan.create({
+        data: { pasienId, nomorKunjungan: nomor, clientRequestId },
+        select: { id: true },
+      });
+      const versi = await tx.pemeriksaanVersi.create({
+        data: { pemeriksaanId: pem.id, nomorVersi: 1 },
+        select: { id: true },
+      });
+      await tx.pemeriksaan.update({ where: { id: pem.id }, data: { versiAktifId: versi.id } });
+      await tulisAudit(tx, {
+        aksi: "pemeriksaan.buat",
+        entitas: "pemeriksaan",
+        entitasId: pem.id,
+        ringkasan: { pasienId, nomorKunjungan: nomor },
+      });
+      return pem.id;
+    });
+    return { id, baru: true };
+  } catch (err) {
+    if (unik(err)) {
+      const lagi = await db.pemeriksaan.findUnique({ where: { clientRequestId }, select: { id: true } });
+      if (lagi) return { id: lagi.id, baru: false };
+    }
+    throw err;
+  }
+}
+
+export async function drafPasien(pasienId: string) {
+  return db.pemeriksaan.findMany({
+    where: { pasienId, status: "DRAF" },
+    orderBy: { waktuKunjungan: "desc" },
+    select: { id: true, waktuKunjungan: true, nomorKunjungan: true },
+  });
+}
+
+export async function ambilWorkspace(id: string) {
+  if (!UUID.test(id)) return null;
+  const p = await db.pemeriksaan.findUnique({
+    where: { id },
+    include: {
+      pasien: { include: { jenisPasien: { select: { nama: true } } } },
+      versiAktif: {
+        include: {
+          diagnosis: { orderBy: { urutan: "asc" } },
+          tindakLanjut: true,
+        },
+      },
+    },
+  });
+  if (!p || !p.versiAktif) return null;
+  const sebelumnya = await db.pemeriksaan.findMany({
+    where: {
+      pasienId: p.pasienId,
+      id: { not: p.id },
+      status: { not: "BATAL" },
+      waktuKunjungan: { lte: p.waktuKunjungan },
+    },
+    orderBy: { waktuKunjungan: "desc" },
+    take: 10,
+    select: {
+      id: true,
+      waktuKunjungan: true,
+      status: true,
+      versiAktif: { select: { tindakLanjut: true } },
+    },
+  });
+  return {
+    ...p,
+    pasien: { ...p.pasien, tanggalLahir: dariTanggal(p.pasien.tanggalLahir) },
+    versiAktif: {
+      ...p.versiAktif,
+      tindakLanjut: p.versiAktif.tindakLanjut
+        ? {
+            ...p.versiAktif.tindakLanjut,
+            tanggalKontrol: p.versiAktif.tindakLanjut.tanggalKontrol
+              ? dariTanggal(p.versiAktif.tindakLanjut.tanggalKontrol)
+              : null,
+          }
+        : null,
+    },
+    tindakLanjutSebelumnya: sebelumnya
+      .filter((s) => s.versiAktif?.tindakLanjut)
+      .map((s) => {
+        const t = s.versiAktif!.tindakLanjut!;
+        return {
+          pemeriksaanId: s.id,
+          waktuKunjungan: s.waktuKunjungan,
+          status: s.status,
+          tidakAda: t.tidakAda,
+          instruksi: t.instruksi,
+          tanggalKontrol: t.tanggalKontrol ? dariTanggal(t.tanggalKontrol) : null,
+        };
+      }),
+  };
+}
+
+export async function catatBukaPemeriksaan(id: string) {
+  await db.$transaction((tx) => tulisAudit(tx, { aksi: "pemeriksaan.buka", entitas: "pemeriksaan", entitasId: id }));
+}
+
+export async function simpanDraf(pemeriksaanId: string, revisi: number, data: DrafData) {
+  const waktu = new Date(data.waktuKunjungan);
+  if (waktu.getTime() > Date.now() + 5 * 60_000) {
+    throw new DomainError("VALIDASI", "Waktu kunjungan tidak boleh di masa depan.", {
+      waktuKunjungan: "Tidak boleh di masa depan",
+    });
+  }
+  if (waktu.getFullYear() < 2000)
+    throw new DomainError("VALIDASI", "Waktu kunjungan tidak valid.", { waktuKunjungan: "Tidak valid" });
+
+  const icd = data.diagnosis.length
+    ? await db.icd10.findMany({
+        where: { id: { in: data.diagnosis.map((d) => d.icdId) } },
+        select: { id: true, kode: true, nama: true, sumberId: true },
+      })
+    : [];
+  if (icd.length !== data.diagnosis.length)
+    throw new DomainError("VALIDASI", "Kode diagnosis tidak ditemukan pada referensi.", {
+      diagnosis: "Kode tidak dikenal",
+    });
+  const peta = new Map(icd.map((i) => [i.id, i]));
+  const adaUtama = data.diagnosis.some((d) => d.peran === "UTAMA");
+
+  return db.$transaction(async (tx) => {
+    const pem = await tx.pemeriksaan.findUnique({
+      where: { id: pemeriksaanId },
+      select: { status: true, versiAktifId: true },
+    });
+    if (!pem || !pem.versiAktifId) throw new DomainError("TIDAK_DITEMUKAN");
+    if (pem.status !== "DRAF") throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
+    const versi = await tx.pemeriksaanVersi.findUnique({
+      where: { id: pem.versiAktifId },
+      select: { id: true, status: true, revisi: true, riwayatDikonfirmasiAt: true },
+    });
+    if (!versi || versi.status !== "DRAF")
+      throw new DomainError("TIDAK_DIIZINKAN", "Versi ini tidak lagi dapat disunting.");
+    if (versi.revisi !== revisi) throw new DomainError("KONFLIK_REVISI");
+
+    await tx.diagnosis.deleteMany({ where: { versiId: versi.id } });
+    if (data.diagnosis.length) {
+      await tx.diagnosis.createMany({
+        data: data.diagnosis.map((d, i) => {
+          const r = peta.get(d.icdId)!;
+          return {
+            versiId: versi.id,
+            urutan: i,
+            peran: adaUtama ? d.peran : i === 0 ? "UTAMA" : "SEKUNDER",
+            icdKode: r.kode,
+            icdNama: r.nama,
+            icdSumberId: r.sumberId,
+          };
+        }),
+      });
+    }
+    const tl = data.tindakLanjut;
+    const tlData = {
+      tidakAda: tl.tidakAda,
+      instruksi: tl.instruksi,
+      tanggalKontrol: tl.tanggalKontrol ? keTanggal(tl.tanggalKontrol) : null,
+    };
+    await tx.tindakLanjut.upsert({
+      where: { versiId: versi.id },
+      create: { versiId: versi.id, ...tlData },
+      update: tlData,
+    });
+    const updated = await tx.pemeriksaanVersi.update({
+      where: { id: versi.id },
+      data: {
+        subjektif: data.subjektif,
+        objektif: data.objektif,
+        rencanaPerawatan: data.rencanaPerawatan,
+        riwayatDikonfirmasiAt: data.riwayatDikonfirmasi ? (versi.riwayatDikonfirmasiAt ?? new Date()) : null,
+        revisi: { increment: 1 },
+      },
+      select: { revisi: true, updatedAt: true },
+    });
+    await tx.pemeriksaan.update({ where: { id: pemeriksaanId }, data: { waktuKunjungan: waktu } });
+    return { revisi: updated.revisi, disimpanAt: updated.updatedAt.toISOString() };
+  });
+}
+
+export type FilterPemeriksaan = {
+  q: string;
+  status: StatusPemeriksaan | "semua";
+  periode: Periode;
+  cursor: string | null;
+};
+
+export const UKURAN_HALAMAN = 25;
+
+async function batasPeriode(periode: Periode) {
+  if (periode === "semua") return null;
+  const zona = (await profilPraktik())?.zonaWaktu ?? ZONA_DEFAULT;
+  const mundur = { hari: 0, minggu: 6, bulan: 29 }[periode];
+  return new Date(awalHari(tanggalKey(new Date(), zona), zona).getTime() - mundur * 86_400_000);
+}
+
+export async function cariPemeriksaan(f: FilterPemeriksaan) {
+  const where: Prisma.PemeriksaanWhereInput = {};
+  if (f.status !== "semua") where.status = f.status;
+  const sejak = await batasPeriode(f.periode);
+  if (sejak) where.waktuKunjungan = { gte: sejak };
+  const q = f.q.trim();
+  if (q) {
+    where.pasien = {
+      OR: [{ nama: { contains: q, mode: "insensitive" } }, { nomorRm: { startsWith: q, mode: "insensitive" } }],
+    };
+  }
+  const rows = await db.pemeriksaan.findMany({
+    where,
+    orderBy: [{ waktuKunjungan: "desc" }, { id: "desc" }],
+    take: UKURAN_HALAMAN + 1,
+    ...(f.cursor ? { cursor: { id: f.cursor }, skip: 1 } : {}),
+    select: {
+      id: true,
+      waktuKunjungan: true,
+      status: true,
+      nomorKunjungan: true,
+      pasien: { select: { id: true, nama: true, nomorRm: true } },
+      versiAktif: { select: { diagnosis: { where: { peran: "UTAMA" }, select: { icdKode: true, icdNama: true } } } },
+    },
+  });
+  const lebih = rows.length > UKURAN_HALAMAN;
+  const data = lebih ? rows.slice(0, UKURAN_HALAMAN) : rows;
+  return { data, berikutnya: lebih ? data[data.length - 1].id : null };
+}
+
+export async function riwayatPemeriksaanPasien(pasienId: string) {
+  return db.pemeriksaan.findMany({
+    where: { pasienId },
+    orderBy: { waktuKunjungan: "desc" },
+    take: 100,
+    select: {
+      id: true,
+      waktuKunjungan: true,
+      status: true,
+      nomorKunjungan: true,
+      versiAktif: {
+        select: {
+          diagnosis: { where: { peran: "UTAMA" }, select: { icdKode: true, icdNama: true } },
+          tindakLanjut: { select: { tanggalKontrol: true, tidakAda: true } },
+        },
+      },
+    },
+  });
+}
+
+export async function sumberIcdAktif() {
+  return db.icd10Sumber.findFirst({
+    where: { aktif: true },
+    orderBy: { id: "desc" },
+    select: { id: true, nama: true, versi: true, sintetis: true, jumlahKode: true },
+  });
+}
+
+export async function cariIcd10(q: string) {
+  const s = q.trim().slice(0, 60);
+  const sumber = await sumberIcdAktif();
+  if (!s || !sumber) return [];
+  return db.$queryRaw<{ id: number; kode: string; nama: string }[]>`
+    SELECT id, kode, nama FROM icd10
+    WHERE sumber_id = ${sumber.id}
+      AND (lower(kode) LIKE lower(${s}) || '%' OR lower(kode || ' ' || nama) LIKE '%' || lower(${s}) || '%')
+    ORDER BY (lower(kode) LIKE lower(${s}) || '%') DESC, kode
+    LIMIT 20`;
+}

@@ -38,6 +38,7 @@ type Props = {
   jenisOpsi: { value: string; label: string }[];
   zona: ZonaPraktik;
   tandaiMenunggu: boolean;
+  lanjutPemeriksaan?: boolean;
 };
 
 function Bagian({ judul, deskripsi, children }: { judul: string; deskripsi?: string; children: React.ReactNode }) {
@@ -59,7 +60,18 @@ function pilihan(daftar: { value: string; label: string }[]) {
   return [{ value: KOSONGKAN, label: "— Tidak diisi —" }, ...daftar];
 }
 
-export function FormPasien({ mode, awal, id, revisi, nomorRm, contohNomorRm, jenisOpsi, zona, tandaiMenunggu }: Props) {
+export function FormPasien({
+  mode,
+  awal,
+  id,
+  revisi,
+  nomorRm,
+  contohNomorRm,
+  jenisOpsi,
+  zona,
+  tandaiMenunggu,
+  lanjutPemeriksaan = false,
+}: Props) {
   const router = useRouter();
   const [nilai, setNilai] = React.useState<NilaiPasien>(awal);
   const [rmManual, setRmManual] = React.useState(!!awal.nomorRmManual);
@@ -93,7 +105,7 @@ export function FormPasien({ mode, awal, id, revisi, nomorRm, contohNomorRm, jen
       if (r.ok && r.id) {
         setDirty(false);
         toast.success(mode === "buat" ? "Pasien terdaftar" : "Perubahan data pasien tersimpan");
-        router.push(`/pasien/${r.id}`);
+        router.push(lanjutPemeriksaan ? `/rekam-medis/baru?pasien=${r.id}` : `/pasien/${r.id}`);
       }
     });
   };
@@ -312,7 +324,7 @@ export function FormPasien({ mode, awal, id, revisi, nomorRm, contohNomorRm, jen
         </Bagian>
       )}
 
-      <div className="sticky bottom-0 -mx-4 mt-2 flex items-center justify-end gap-2 border-t border-border bg-background/95 px-4 py-3 lg:-mx-6 lg:px-6">
+      <div className="sticky bottom-0 -mx-4 mt-2 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3 lg:-mx-6 lg:px-6">
         <Button asChild variant="ghost">
           <Link href={id ? `/pasien/${id}` : "/pasien"}>Batal</Link>
         </Button>

@@ -1,0 +1,77 @@
+import { notFound } from "next/navigation";
+import type { DataWorkspace } from "@/components/rekam-medis/tipe";
+import { Workspace } from "@/components/rekam-medis/workspace";
+import { ZONA_DEFAULT } from "@/lib/time";
+import { db } from "@/server/db";
+import { ambilWorkspace, catatBukaPemeriksaan, sumberIcdAktif } from "@/server/pemeriksaan/service";
+import { profilPraktik } from "@/server/profil";
+
+export const dynamic = "force-dynamic";
+
+export default async function WorkspacePage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const w = await ambilWorkspace(id);
+  if (!w) notFound();
+  const [profil, sumber] = await Promise.all([profilPraktik(), sumberIcdAktif()]);
+  await catatBukaPemeriksaan(w.id);
+  const v = w.versiAktif;
+  const referensi = v.diagnosis.length
+    ? await db.icd10.findMany({
+        where: { OR: v.diagnosis.map((d) => ({ sumberId: d.icdSumberId, kode: d.icdKode })) },
+        select: { id: true, sumberId: true, kode: true },
+      })
+    : [];
+  const petaRef = new Map(referensi.map((r) => [`${r.sumberId}|${r.kode}`, r.id]));
+  const diagnosis = v.diagnosis.map((d) => {
+    const icdId = petaRef.get(`${d.icdSumberId}|${d.icdKode}`);
+    if (!icdId) throw new Error("Referensi diagnosis tidak ditemukan");
+    return { icdId, kode: d.icdKode, nama: d.icdNama, peran: d.peran };
+  });
+
+  const data: DataWorkspace = {
+    id: w.id,
+    status: w.status,
+    nomorKunjungan: w.nomorKunjungan,
+    revisi: v.revisi,
+    disimpanAt: v.updatedAt.toISOString(),
+    isi: {
+      waktuKunjungan: w.waktuKunjungan.toISOString(),
+      subjektif: v.subjektif ?? "",
+      objektif: v.objektif ?? "",
+      rencanaPerawatan: v.rencanaPerawatan ?? "",
+      riwayatDikonfirmasi: !!v.riwayatDikonfirmasiAt,
+      diagnosis,
+      tindakLanjut: {
+        tidakAda: v.tindakLanjut?.tidakAda ?? false,
+        instruksi: v.tindakLanjut?.instruksi ?? "",
+        tanggalKontrol: v.tindakLanjut?.tanggalKontrol ?? "",
+      },
+    },
+    pasien: {
+      id: w.pasien.id,
+      nama: w.pasien.nama,
+      nomorRm: w.pasien.nomorRm,
+      nik: w.pasien.nik,
+      tempatLahir: w.pasien.tempatLahir,
+      tanggalLahir: w.pasien.tanggalLahir,
+      jenisKelamin: w.pasien.jenisKelamin,
+      alamat: w.pasien.alamat,
+      kontak: w.pasien.kontak,
+      jenisPasien: w.pasien.jenisPasien.nama,
+      alergiStatus: w.pasien.alergiStatus,
+      alergi: w.pasien.alergi,
+      riwayatPenyakitStatus: w.pasien.riwayatPenyakitStatus,
+      riwayatPenyakit: w.pasien.riwayatPenyakit,
+      revisi: w.pasien.revisi,
+    },
+    dokter: { nama: profil?.namaDokter ?? "—", str: profil?.str ?? null, sip: profil?.sip ?? null },
+    zona: profil?.zonaWaktu ?? ZONA_DEFAULT,
+    sumberIcd: sumber ? { nama: sumber.nama, versi: sumber.versi, sintetis: sumber.sintetis } : null,
+    tindakLanjutSebelumnya: w.tindakLanjutSebelumnya.map((t) => ({
+      ...t,
+      waktuKunjungan: t.waktuKunjungan.toISOString(),
+    })),
+  };
+
+  return <Workspace data={data} />;
+}

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import electronPath from "electron";
 import pg from "pg";
 import { _electron as electron } from "playwright";
+import { entriSintetis, importIcd10 } from "../../scripts/icd10.mjs";
 import { seedPasien } from "../../scripts/seed-pasien.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -535,6 +536,174 @@ try {
     }
   });
 
+  let pemeriksaanId = "";
+  const tunggaTersimpan = () =>
+    page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("[role=status]")].some((e) => /Tersimpan pukul [0-9]/.test(e.textContent ?? "")),
+      null,
+      { timeout: 15_000 },
+    );
+  const versiAktif = async () =>
+    (
+      await sql(
+        app,
+        `SELECT v.subjektif, v.objektif, v.rencana_perawatan, v.riwayat_dikonfirmasi_at, v.revisi,
+           (SELECT count(*)::int FROM diagnosis d WHERE d.versi_id = v.id) AS jumlah_dx,
+           (SELECT d.icd_kode FROM diagnosis d WHERE d.versi_id = v.id AND d.peran = 'UTAMA') AS dx_utama,
+           t.instruksi, t.tanggal_kontrol::text AS tanggal_kontrol
+         FROM pemeriksaan p JOIN pemeriksaan_versi v ON v.id = p.versi_aktif_id
+         LEFT JOIN tindak_lanjut t ON t.versi_id = v.id WHERE p.id = $1`,
+        [pemeriksaanId],
+      )
+    )[0];
+
+  await step("pemeriksaan: daftar kosong menampilkan empty state", async () => {
+    await page.goto(`${origin}/rekam-medis`);
+    await page.getByText("Belum ada pemeriksaan").waitFor();
+  });
+
+  await step("pemeriksaan: dimulai dari detail pasien, klik ganda tetap satu kunjungan", async () => {
+    await page.goto(`${origin}/pasien/${pasienIds[0]}`);
+    await page.getByRole("link", { name: "Pemeriksaan baru" }).click();
+    await page.waitForURL(/\/rekam-medis\/baru\?pasien=/);
+    await page.getByRole("button", { name: "Mulai pemeriksaan" }).dblclick();
+    await page.waitForURL(/\/rekam-medis\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    pemeriksaanId = pathnameOf(page).split("/").pop();
+    const [{ n }] = await sql(app, "SELECT count(*)::int AS n FROM pemeriksaan WHERE pasien_id = $1", [pasienIds[0]]);
+    assert(n === 1, `${n} kunjungan terbentuk`);
+    await page.getByRole("heading", { level: 1, name: "Rina Sintetis Uji" }).waitFor();
+    assert(
+      await page.getByText("Penisilin (data sintetis)").first().isVisible(),
+      "peringatan alergi tidak tampil di workspace",
+    );
+  });
+
+  await step("pemeriksaan: tanpa referensi ICD-10 diagnosis tidak bisa diketik bebas", async () => {
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByText("Referensi ICD-10 belum tersedia").waitFor();
+    assert((await page.locator("#cari-diagnosis").count()) === 0, "kolom diagnosis tetap muncul tanpa referensi");
+  });
+
+  await step("pemeriksaan: SOAP dan diagnosis tersimpan otomatis dan bertahan saat pindah tab (AC-06)", async () => {
+    const url = await app.evaluate(() => globalThis.__bd?.databaseUrl);
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    try {
+      await importIcd10(c, {
+        nama: "Data sintetis (bukan ICD-10 resmi)",
+        versi: "uji",
+        entri: entriSintetis(),
+        sintetis: true,
+      });
+    } finally {
+      await c.end();
+    }
+    await page.reload();
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByText("Data sintetis — bukan ICD-10 resmi").waitFor();
+    await page.getByLabel("Subjektif").fill("Gigi belakang kanan ngilu saat minum dingin (sintetis)");
+    await page.getByLabel("Objektif").fill("Karies terlihat pada gigi sintetis");
+    for (const kata of ["gingiva", "periapikal"]) {
+      await page.locator("#cari-diagnosis").click();
+      await page.getByPlaceholder("Ketik kode atau nama diagnosis…").fill(kata);
+      await page.getByRole("option").first().waitFor();
+      await page.getByRole("option").first().click();
+    }
+    const daftar = page.locator("ol li");
+    assert((await daftar.count()) === 2, `${await daftar.count()} diagnosis tampil`);
+    await page.getByRole("button", { name: "Jadikan utama" }).click();
+    await page.getByLabel("Rencana perawatan").fill("Rencana sintetis: evaluasi ulang");
+    await page.getByRole("tab", { name: "Identitas" }).click();
+    await page.getByRole("tab", { name: "Tindak Lanjut" }).click();
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    assert(
+      (await page.getByLabel("Subjektif").inputValue()).startsWith("Gigi belakang kanan"),
+      "isian subjektif hilang setelah pindah tab",
+    );
+    await tunggaTersimpan();
+    const v = await versiAktif();
+    assert(v.subjektif.startsWith("Gigi belakang kanan") && v.objektif && v.rencana_perawatan, "SOAP tidak tersimpan");
+    assert(v.jumlah_dx === 2 && v.dx_utama?.startsWith("SIN."), `diagnosis tersimpan ${JSON.stringify(v)}`);
+    await page.screenshot({ path: path.join(evidence, "t4-anamnesis.png") });
+  });
+
+  await step("pemeriksaan: tindak lanjut dan Ctrl+S", async () => {
+    await page.getByRole("tab", { name: "Tindak Lanjut" }).click();
+    await page.getByLabel("Instruksi dan rekomendasi").fill("Kontrol tambalan sintetis");
+    await page.locator("#tanggalKontrol").fill("10/12/2026");
+    await page.locator("#tanggalKontrol").press("Tab");
+    await page.keyboard.press("Control+S");
+    await tunggaTersimpan();
+    const v = await versiAktif();
+    assert(
+      v.instruksi === "Kontrol tambalan sintetis" && v.tanggal_kontrol === "2026-12-10",
+      `tindak lanjut ${JSON.stringify(v)}`,
+    );
+  });
+
+  await step("pemeriksaan: riwayat ditinjau dan diperbarui dari workspace", async () => {
+    await page.getByRole("tab", { name: "Identitas" }).click();
+    await page.getByText("Riwayat alergi dan penyakit telah ditinjau untuk kunjungan ini.").click();
+    await tunggaTersimpan();
+    assert((await versiAktif()).riwayat_dikonfirmasi_at, "konfirmasi riwayat tidak tersimpan");
+    await page.getByRole("button", { name: "Perbarui riwayat kesehatan" }).click();
+    await page
+      .getByRole("radiogroup", { name: "Riwayat penyakit" })
+      .getByRole("radio", { name: "Ada", exact: true })
+      .click();
+    await page.getByLabel("Riwayat penyakit: rincian").fill("Hipertensi (sintetis)");
+    await page.getByRole("button", { name: "Simpan ke data pasien" }).click();
+    await page.getByText("Riwayat kesehatan pasien diperbarui").waitFor();
+    const rev = await sql(
+      app,
+      "SELECT sumber, pemeriksaan_id FROM pasien_revisi WHERE pasien_id = $1 ORDER BY created_at DESC LIMIT 1",
+      [pasienIds[0]],
+    );
+    assert(
+      rev[0]?.sumber === "WORKSPACE" && rev[0]?.pemeriksaan_id === pemeriksaanId,
+      `revisi pasien ${JSON.stringify(rev[0])}`,
+    );
+    await page.screenshot({ path: path.join(evidence, "t4-identitas.png") });
+  });
+
+  await step("pemeriksaan: kunjungan berikutnya menampilkan tindak lanjut sebelumnya (AC-10)", async () => {
+    await page.goto(`${origin}/rekam-medis/baru?pasien=${pasienIds[0]}`);
+    await page.getByText("Pasien ini memiliki 1 draf pemeriksaan").waitFor();
+    await page.getByRole("button", { name: "Mulai pemeriksaan" }).click();
+    await page.waitForURL(
+      (u) => /\/rekam-medis\/[0-9a-f-]{36}$/.test(u.pathname) && !u.pathname.endsWith(pemeriksaanId),
+    );
+    await page.getByRole("tab", { name: "Tindak Lanjut" }).click();
+    await page.getByText("Kontrol tambalan sintetis").waitFor();
+    await page.getByText("Kontrol: 10 Desember 2026").waitFor();
+    await page.screenshot({ path: path.join(evidence, "t4-tindak-lanjut.png") });
+  });
+
+  await step("pemeriksaan: daftar, filter, dan riwayat di detail pasien", async () => {
+    await page.goto(`${origin}/rekam-medis`);
+    assert((await page.locator("tbody tr").count()) === 2, "daftar tidak berisi dua pemeriksaan");
+    await page.getByRole("searchbox").fill("tidak-ada-pasien");
+    await page.getByText("Tidak ada pemeriksaan yang cocok").waitFor();
+    await page.goto(`${origin}/rekam-medis?status=FINAL`);
+    await page.getByText("Tidak ada pemeriksaan yang cocok").waitFor();
+    await page.goto(`${origin}/pasien/${pasienIds[0]}`);
+    await page.getByRole("tab", { name: "Riwayat Pemeriksaan" }).click();
+    assert(
+      (await page.getByRole("tabpanel").getByRole("link", { name: "Lanjutkan" }).count()) === 2,
+      "riwayat pemeriksaan pasien tidak lengkap",
+    );
+    await page.goto(`${origin}/rekam-medis`);
+    await page.screenshot({ path: path.join(evidence, "t4-daftar.png") });
+  });
+
+  await step("pemeriksaan: audit pembuatan dan akses", async () => {
+    const aksi = (await sql(app, "SELECT DISTINCT aksi FROM audit_log WHERE aksi LIKE 'pemeriksaan.%'")).map(
+      (r) => r.aksi,
+    );
+    for (const x of ["pemeriksaan.buat", "pemeriksaan.buka"]) assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
+  });
+
   for (const size of SIZES) {
     await step(`tata letak ${size.label} (${size.w}×${size.h} logis)`, async () => {
       await app.evaluate(({ BrowserWindow }, s) => {
@@ -543,7 +712,7 @@ try {
         w.setMinimumSize(400, 300);
         w.setContentSize(s.w, s.h);
       }, size);
-      for (const route of ["/dashboard", "/pasien", "/pasien/baru", "/pengaturan", "/dev/komponen"]) {
+      for (const route of ["/dashboard", "/pasien", "/pasien/baru", "/rekam-medis", "/pengaturan", "/dev/komponen"]) {
         await page.goto(`${origin}${route}`);
         await page.waitForFunction(
           (s) => Math.abs(window.innerWidth - s.w) <= 2 && Math.abs(window.innerHeight - s.h) <= 2,
@@ -594,7 +763,16 @@ try {
   });
 
   console.log(`Boot instalasi A: ${bootA} ms`);
-  await app.close();
+
+  await step("pemeriksaan: isian terakhir tersimpan sebelum aplikasi dimatikan paksa", async () => {
+    await page.goto(`${origin}/rekam-medis/${pemeriksaanId}`);
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByLabel("Objektif").fill("Temuan terakhir sebelum mati paksa (sintetis)");
+    await tunggaTersimpan();
+    app.process().kill();
+    await new Promise((r) => setTimeout(r, 1500));
+  });
+  await app.close().catch(() => {});
 
   await step("mulai ulang aplikasi mewajibkan login", async () => {
     a = await launch(dirA);
@@ -604,6 +782,23 @@ try {
     await waitPath(page, "/dashboard");
     const rows = await sql(app, "SELECT count(*)::int AS n FROM sesi WHERE alasan_berakhir = 'aplikasi_dimulai'");
     assert(rows[0].n >= 1, "sesi lama tidak diakhiri saat mulai");
+  });
+
+  await step("pemeriksaan: draf dilanjutkan dari daftar setelah aplikasi dimulai ulang (AC-06, AC-13)", async () => {
+    await page.goto(`${origin}/rekam-medis?status=DRAF`);
+    await page.locator(`a[href="/rekam-medis/${pemeriksaanId}"]`).click();
+    await page.waitForURL(new RegExp(`/rekam-medis/${pemeriksaanId}$`));
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    assert(
+      (await page.getByLabel("Subjektif").inputValue()).startsWith("Gigi belakang kanan"),
+      "subjektif hilang setelah mulai ulang",
+    );
+    assert(
+      (await page.getByLabel("Objektif").inputValue()) === "Temuan terakhir sebelum mati paksa (sintetis)",
+      "isian terakhir hilang setelah mati paksa",
+    );
+    assert((await page.locator("ol li").count()) === 2, "diagnosis hilang setelah mulai ulang");
+    await tunggaTersimpan();
   });
   await app.close();
 } finally {

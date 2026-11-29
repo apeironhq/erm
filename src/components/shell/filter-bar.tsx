@@ -7,15 +7,27 @@ import { fieldBase } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
 
-const STATUS = [
-  { value: "aktif", label: "Pasien aktif" },
-  { value: "nonaktif", label: "Nonaktif" },
-  { value: "semua", label: "Semua pasien" },
-];
-
 export const FOKUS_CARI = "bd:fokus-cari";
 
-export function ToolbarPasien({ q, status, fokus }: { q: string; status: string; fokus: boolean }) {
+type Pilihan = {
+  param: string;
+  nilai: string;
+  bawaan: string;
+  opsi: { value: string; label: string }[];
+  label: string;
+  lebar?: string;
+};
+
+type Props = {
+  q: string;
+  placeholder: string;
+  labelCari: string;
+  pilihan?: Pilihan[];
+  fokus?: boolean;
+  dengarShortcut?: boolean;
+};
+
+export function FilterBar({ q, placeholder, labelCari, pilihan = [], fokus = false, dengarShortcut = false }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -49,9 +61,10 @@ export function ToolbarPasien({ q, status, fokus }: { q: string; status: string;
       inputRef.current?.select();
     };
     if (fokus) fokuskan();
+    if (!dengarShortcut) return;
     window.addEventListener(FOKUS_CARI, fokuskan);
     return () => window.removeEventListener(FOKUS_CARI, fokuskan);
-  }, [fokus]);
+  }, [fokus, dengarShortcut]);
 
   return (
     <div className="flex flex-wrap items-center gap-3 pb-4">
@@ -64,8 +77,8 @@ export function ToolbarPasien({ q, status, fokus }: { q: string; status: string;
           ref={inputRef}
           type="search"
           role="searchbox"
-          aria-label="Cari pasien"
-          placeholder="Cari nama, nomor RM, atau NIK (16 digit)"
+          aria-label={labelCari}
+          placeholder={placeholder}
           value={teks}
           onChange={(e) => setTeks(e.target.value)}
           onKeyDown={(e) => {
@@ -90,15 +103,18 @@ export function ToolbarPasien({ q, status, fokus }: { q: string; status: string;
           </button>
         )}
       </div>
-      <Select
-        value={status}
-        onValueChange={(v) => navigasi({ status: v === "aktif" ? "" : v })}
-        options={STATUS}
-        className="w-44"
-        aria-describedby={undefined}
-      />
+      {pilihan.map((p) => (
+        <Select
+          key={p.param}
+          aria-label={p.label}
+          value={p.nilai}
+          onValueChange={(v) => navigasi({ [p.param]: v === p.bawaan ? "" : v })}
+          options={p.opsi}
+          className={p.lebar ?? "w-44"}
+        />
+      ))}
       <span aria-live="polite" className="sr-only">
-        {pending ? "Mencari…" : ""}
+        {pending ? "Memuat…" : ""}
       </span>
     </div>
   );

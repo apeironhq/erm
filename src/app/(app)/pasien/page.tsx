@@ -1,5 +1,6 @@
 import { SearchX, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
+import { FilterBar } from "@/components/shell/filter-bar";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +10,6 @@ import { JENIS_KELAMIN } from "@/lib/schemas/pasien";
 import { formatUmur, hitungUmur, ZONA_DEFAULT } from "@/lib/time";
 import { cariPasien, jumlahPasien } from "@/server/pasien/service";
 import { profilPraktik } from "@/server/profil";
-import { ToolbarPasien } from "./toolbar";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +48,26 @@ export default async function PasienPage({ searchParams }: { searchParams: Param
           </Button>
         }
       />
-      <ToolbarPasien q={q} status={status} fokus={sp.cari === "1"} />
+      <FilterBar
+        q={q}
+        labelCari="Cari pasien"
+        placeholder="Cari nama, nomor RM, atau NIK (16 digit)"
+        fokus={sp.cari === "1"}
+        dengarShortcut
+        pilihan={[
+          {
+            param: "status",
+            label: "Status pasien",
+            nilai: status,
+            bawaan: "aktif",
+            opsi: [
+              { value: "aktif", label: "Pasien aktif" },
+              { value: "nonaktif", label: "Nonaktif" },
+              { value: "semua", label: "Semua pasien" },
+            ],
+          },
+        ]}
+      />
       <div className="rounded-panel border border-border bg-surface">
         {jumlah.total === 0 ? (
           <EmptyState

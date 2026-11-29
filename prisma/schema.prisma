@@ -131,6 +131,7 @@ model Pasien {
   createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   revisiData            PasienRevisi[]
+  pemeriksaan           Pemeriksaan[]
 
   @@index([aktif, nama])
   @@index([tanggalLahir])
@@ -150,4 +151,128 @@ model PasienRevisi {
 
   @@index([pasienId, createdAt])
   @@map("pasien_revisi")
+}
+
+enum StatusPemeriksaan {
+  DRAF
+  FINAL
+  BATAL
+}
+
+enum JenisVersi {
+  AWAL
+  KOREKSI
+}
+
+enum StatusVersi {
+  DRAF
+  DISAHKAN
+  DIGANTIKAN
+  DIBUANG
+}
+
+enum PeranDiagnosis {
+  UTAMA
+  SEKUNDER
+}
+
+model Icd10Sumber {
+  id            Int      @id @default(autoincrement())
+  nama          String
+  versi         String
+  checksum      String
+  jumlahKode    Int      @map("jumlah_kode")
+  sintetis      Boolean  @default(false)
+  aktif         Boolean  @default(true)
+  tanggalImport DateTime @default(now()) @map("tanggal_import") @db.Timestamptz(6)
+  kode          Icd10[]
+
+  @@map("icd10_sumber")
+}
+
+model Icd10 {
+  id       Int         @id @default(autoincrement())
+  sumberId Int         @map("sumber_id")
+  sumber   Icd10Sumber @relation(fields: [sumberId], references: [id])
+  kode     String
+  nama     String
+
+  @@unique([sumberId, kode])
+  @@map("icd10")
+}
+
+model Pemeriksaan {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  pasienId        String             @map("pasien_id") @db.Uuid
+  pasien          Pasien             @relation(fields: [pasienId], references: [id])
+  nomorKunjungan  Int                @map("nomor_kunjungan")
+  waktuKunjungan  DateTime           @default(now()) @map("waktu_kunjungan") @db.Timestamptz(6)
+  status          StatusPemeriksaan  @default(DRAF)
+  versiAktifId    String?            @unique @map("versi_aktif_id") @db.Uuid
+  versiAktif      PemeriksaanVersi?  @relation("VersiAktif", fields: [versiAktifId], references: [id], onDelete: Restrict)
+  batalAlasan     String?            @map("batal_alasan")
+  batalAt         DateTime?          @map("batal_at") @db.Timestamptz(6)
+  clientRequestId String             @unique @map("client_request_id")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  versi           PemeriksaanVersi[] @relation("VersiPemeriksaan")
+
+  @@unique([pasienId, nomorKunjungan])
+  @@index([status, waktuKunjungan])
+  @@index([pasienId, waktuKunjungan])
+  @@map("pemeriksaan")
+}
+
+model PemeriksaanVersi {
+  id                    String        @id @default(uuid(7)) @db.Uuid
+  pemeriksaanId         String        @map("pemeriksaan_id") @db.Uuid
+  pemeriksaan           Pemeriksaan   @relation("VersiPemeriksaan", fields: [pemeriksaanId], references: [id])
+  aktifUntuk            Pemeriksaan?  @relation("VersiAktif")
+  nomorVersi            Int           @map("nomor_versi")
+  jenis                 JenisVersi    @default(AWAL)
+  status                StatusVersi   @default(DRAF)
+  subjektif             String?
+  objektif              String?
+  rencanaPerawatan      String?       @map("rencana_perawatan")
+  riwayatDikonfirmasiAt DateTime?     @map("riwayat_dikonfirmasi_at") @db.Timestamptz(6)
+  snapshotIdentitas     Json?         @map("snapshot_identitas")
+  snapshotDokter        Json?         @map("snapshot_dokter")
+  koreksiDariVersiId    String?       @map("koreksi_dari_versi_id") @db.Uuid
+  koreksiAlasan         String?       @map("koreksi_alasan")
+  disahkanAt            DateTime?     @map("disahkan_at") @db.Timestamptz(6)
+  revisi                Int           @default(1)
+  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  diagnosis             Diagnosis[]
+  tindakLanjut          TindakLanjut?
+
+  @@unique([pemeriksaanId, nomorVersi])
+  @@map("pemeriksaan_versi")
+}
+
+model Diagnosis {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  versiId     String           @map("versi_id") @db.Uuid
+  versi       PemeriksaanVersi @relation(fields: [versiId], references: [id])
+  urutan      Int
+  peran       PeranDiagnosis
+  icdKode     String           @map("icd_kode")
+  icdNama     String           @map("icd_nama")
+  icdSumberId Int              @map("icd_sumber_id")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([versiId, icdKode])
+  @@map("diagnosis")
+}
+
+model TindakLanjut {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  versiId        String           @unique @map("versi_id") @db.Uuid
+  versi          PemeriksaanVersi @relation(fields: [versiId], references: [id])
+  tidakAda       Boolean          @default(false) @map("tidak_ada")
+  instruksi      String?
+  tanggalKontrol DateTime?        @map("tanggal_kontrol") @db.Date
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("tindak_lanjut")
 }

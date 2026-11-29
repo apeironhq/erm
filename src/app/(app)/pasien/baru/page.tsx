@@ -11,7 +11,8 @@ import { profilPraktik } from "@/server/profil";
 
 export const dynamic = "force-dynamic";
 
-export default async function PasienBaruPage() {
+export default async function PasienBaruPage({ searchParams }: { searchParams: Promise<{ lanjut?: string }> }) {
+  const { lanjut } = await searchParams;
   const [jenis, profil, format] = await Promise.all([
     daftarJenisPasien(),
     profilPraktik(),
@@ -34,6 +35,7 @@ export default async function PasienBaruPage() {
         jenisOpsi={jenis.map((j) => ({ value: String(j.id), label: j.nama }))}
         zona={profil?.zonaWaktu ?? ZONA_DEFAULT}
         tandaiMenunggu={devToolsEnabled()}
+        lanjutPemeriksaan={lanjut === "pemeriksaan"}
       />
     </>
   );

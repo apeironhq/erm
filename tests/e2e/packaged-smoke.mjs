@@ -94,6 +94,26 @@ try {
     if (baris !== 2) throw new Error(`hasil pencarian ${baris} baris`);
   });
 
+  await langkah("build terpasang: pemeriksaan baru dan autosave draf", async () => {
+    await page.locator("tbody tr").first().getByRole("link").first().click();
+    await page.waitForURL(/\/pasien\/[0-9a-f-]{36}$/);
+    await page.getByRole("link", { name: "Pemeriksaan baru" }).click();
+    await page.getByRole("button", { name: "Mulai pemeriksaan" }).click();
+    await page.waitForURL(/\/rekam-medis\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByLabel("Subjektif").fill("Keluhan build terpasang");
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll("[role=status]")].some((e) => /Tersimpan pukul [0-9]/.test(e.textContent ?? "")),
+      null,
+      { timeout: 20_000 },
+    );
+    await page.reload();
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    if ((await page.getByLabel("Subjektif").inputValue()) !== "Keluhan build terpasang")
+      throw new Error("draf tidak tersimpan");
+  });
+
   await langkah("build terpasang: katalog komponen tidak tersedia", async () => {
     const origin = new URL(page.url()).origin;
     await page.goto(`${origin}/dev/komponen`);

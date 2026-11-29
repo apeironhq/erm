@@ -1,4 +1,4 @@
-import { FileText, History, Pencil } from "lucide-react";
+import { FilePlus2, FileText, History, Pencil } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
@@ -11,6 +11,8 @@ import { formatJam, formatTanggal, formatTanggalIso, formatUmur, hitungUmur, ZON
 import { db } from "@/server/db";
 import { ambilPasien, catatAksesPasien, riwayatRevisi } from "@/server/pasien/service";
 import { profilPraktik } from "@/server/profil";
+import { StatusPemeriksaanBadge } from "@/components/rekam-medis/status-badge";
+import { riwayatPemeriksaanPasien } from "@/server/pemeriksaan/service";
 import { StatusPasien } from "./status-pasien";
 
 export const dynamic = "force-dynamic";
@@ -53,10 +55,11 @@ export default async function DetailPasienPage({ params }: { params: Promise<{ i
   const { id } = await params;
   const p = await ambilPasien(id);
   if (!p) notFound();
-  const [profil, revisi, jenis] = await Promise.all([
+  const [profil, revisi, jenis, kunjungan] = await Promise.all([
     profilPraktik(),
     riwayatRevisi(p.id),
     db.masterJenisPasien.findMany({ select: { id: true, nama: true } }),
+    riwayatPemeriksaanPasien(p.id),
   ]);
   await catatAksesPasien(p.id);
   const zona = profil?.zonaWaktu ?? ZONA_DEFAULT;
@@ -94,11 +97,18 @@ export default async function DetailPasienPage({ params }: { params: Promise<{ i
         actions={
           <>
             <StatusPasien id={p.id} aktif={p.aktif} nama={p.nama} />
-            <Button asChild variant="primary">
+            <Button asChild variant="outline">
               <Link href={`/pasien/${p.id}/ubah`}>
                 <Pencil /> Ubah data
               </Link>
             </Button>
+            {p.aktif && (
+              <Button asChild variant="primary">
+                <Link href={`/rekam-medis/baru?pasien=${p.id}`}>
+                  <FilePlus2 /> Pemeriksaan baru
+                </Link>
+              </Button>
+            )}
           </>
         }
       />
@@ -178,13 +188,53 @@ export default async function DetailPasienPage({ params }: { params: Promise<{ i
           </div>
         </TabsContent>
         <TabsContent value="pemeriksaan">
-          <div className="rounded-panel border border-border bg-surface">
-            <EmptyState
-              icon={FileText}
-              title="Belum ada pemeriksaan"
-              description="Pembuatan dan riwayat pemeriksaan tersedia setelah modul Rekam Medis dibangun pada tahap T4."
-            />
-          </div>
+          {kunjungan.length === 0 ? (
+            <div className="rounded-panel border border-border bg-surface">
+              <EmptyState
+                icon={FileText}
+                title="Belum ada pemeriksaan"
+                description="Pemeriksaan pasien ini akan tercatat di sini."
+              />
+            </div>
+          ) : (
+            <ol className="flex flex-col gap-2">
+              {kunjungan.map((k) => {
+                const dx = k.versiAktif?.diagnosis[0];
+                const tl = k.versiAktif?.tindakLanjut;
+                return (
+                  <li
+                    key={k.id}
+                    className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-panel border border-border bg-surface px-4 py-3"
+                  >
+                    <span className="w-44 tabular">
+                      {formatTanggal(k.waktuKunjungan, zona, "pendek")}{" "}
+                      <span className="text-muted-foreground">{formatJam(k.waktuKunjungan, zona)}</span>
+                    </span>
+                    <span className="text-caption text-muted-foreground">Kunjungan ke-{k.nomorKunjungan}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {dx ? (
+                        <>
+                          <span className="font-mono">{dx.icdKode}</span> {dx.icdNama}
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">Diagnosis belum diisi</span>
+                      )}
+                      {tl?.tanggalKontrol && (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · kontrol {formatTanggalIso(tl.tanggalKontrol.toISOString().slice(0, 10), "pendek")}
+                        </span>
+                      )}
+                    </span>
+                    <StatusPemeriksaanBadge status={k.status} />
+                    <Button asChild variant={k.status === "DRAF" ? "outline" : "ghost"} size="sm">
+                      <Link href={`/rekam-medis/${k.id}`}>{k.status === "DRAF" ? "Lanjutkan" : "Lihat"}</Link>
+                    </Button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </TabsContent>
         <TabsContent value="perubahan">
           {revisi.length === 0 ? (

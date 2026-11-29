@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { FOKUS_CARI } from "@/app/(app)/pasien/toolbar";
+import { FOKUS_CARI } from "./filter-bar";
 
 export function Shortcuts() {
   const router = useRouter();
