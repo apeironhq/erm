@@ -105,7 +105,7 @@ async function catatGagal(aksi: string) {
   });
 }
 
-async function resetGagal(tx: Prisma.TransactionClient) {
+export async function resetGagal(tx: Prisma.TransactionClient) {
   await tx.akunDokter.update({ where: { id: 1 }, data: { gagalLogin: 0, terkunciSampai: null } });
 }
 
@@ -144,17 +144,21 @@ export async function kunciSemuaSesi(alasan: "windows") {
   });
 }
 
-export async function bukaKunci(id: string, password: string) {
+export async function verifikasiPasswordDokter(password: string, aksiGagal: string) {
   const a = await pastikanTidakDibatasi();
   if (!(await cocokRahasia(a.passwordHash, password))) {
-    await catatGagal("sesi.buka_gagal");
-    throw new DomainError("KREDENSIAL", "Kata sandi tidak sesuai.");
+    await catatGagal(aksiGagal);
+    throw new DomainError("KREDENSIAL", "Kata sandi tidak sesuai.", { password: "Kata sandi tidak sesuai" });
   }
+}
+
+export async function bukaKunci(id: string, password: string) {
+  await verifikasiPasswordDokter(password, "sesi.buka_gagal");
   await db.$transaction(async (tx) => {
     await resetGagal(tx);
     const r = await tx.sesi.updateMany({
       where: { id, berakhirAt: null },
-      data: { dikunciAt: null, aktivitasTerakhirAt: new Date() },
+      data: { dikunciAt: null, aktivitasTerakhirAt: new Date(), modePasienConsentId: null },
     });
     if (!r.count) throw new DomainError("TIDAK_DIIZINKAN");
     await tulisAudit(tx, { aksi: "sesi.buka", entitas: "sesi", entitasId: id });

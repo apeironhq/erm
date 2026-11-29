@@ -235,6 +235,7 @@ try {
   });
 
   await step("keamanan: durasi kunci otomatis tersimpan", async () => {
+    await page.goto(`${origin}/pengaturan`);
     await page.locator("#idle").click();
     await page.locator("[data-radix-select-viewport]").getByRole("option", { name: "5 menit", exact: true }).click();
     await page.getByText("Sesi terkunci otomatis setelah 5 menit").waitFor();
@@ -860,6 +861,180 @@ try {
       keduaId,
     ]);
     assert(audit.length === 1, "salin titik awal tidak tercatat audit");
+  });
+
+  const kiosk = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isKiosk());
+
+  const tandaTangan = async () => {
+    await page.locator("[data-signature-pad]").scrollIntoViewIfNeeded();
+    const box = await page.locator("[data-signature-pad]").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * 0.6);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) {
+      await page.mouse.move(box.x + box.width * (0.15 + i * 0.05), box.y + box.height * (0.6 - Math.sin(i / 2) * 0.25));
+    }
+    await page.mouse.up();
+  };
+
+  const pilihDropdown = async (label, opsi) => {
+    await page.getByLabel(label, { exact: true }).click();
+    await page.getByRole("option", { name: opsi, exact: true }).click();
+  };
+
+  const keluarLayarPasien = async () => {
+    await page.getByRole("button", { name: "Kembalikan ke dokter" }).click();
+    await page.getByLabel("Kata sandi dokter").fill("salah-sekali");
+    await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
+    await page.getByText("Kata sandi tidak sesuai").first().waitFor();
+    assert(await kiosk(), "layar pasien tertutup dengan kata sandi salah");
+    await page.getByLabel("Kata sandi dokter").fill(rahasia.loginBaru);
+    await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
+    await page.waitForURL(new RegExp(`/rekam-medis/${pemeriksaanId}\\?tab=consent$`), { timeout: 20_000 });
+    await page.waitForFunction(() => !document.querySelector("[data-layar-pasien]"));
+    assert(!(await kiosk()), "jendela masih dalam mode layar pasien");
+  };
+
+  const consentDb = () =>
+    sql(
+      app,
+      `SELECT keputusan, dicatat_melalui, pemberi_nama, pemberi_hubungan, consent_sebelumnya_id, tanda_tangan_png IS NOT NULL AS ttd, hash_isi
+         FROM consent WHERE pemeriksaan_id = $1 ORDER BY dibuat_at`,
+      [pemeriksaanId],
+    );
+
+  await step("consent: persetujuan dengan tanda tangan di layar pasien (AC-09)", async () => {
+    await page.goto(`${origin}/rekam-medis/${pemeriksaanId}?tab=consent`);
+    await page.getByText("Template dan metode bukti menunggu validasi SOP").waitFor();
+    await page.getByText("Belum ada consent").waitFor();
+    await page.getByRole("button", { name: "Consent baru" }).click();
+    await page.getByLabel("Tindakan terkait", { exact: true }).fill("Tindakan sintetis A (data uji)");
+    await page.getByLabel("Tindakan terkait", { exact: true }).press("Enter");
+    await page.getByLabel("Indikasi dan tujuan").fill("Indikasi sintetis untuk uji");
+    await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat sintetis");
+    await page.getByLabel("Risiko", { exact: true }).fill("Risiko sintetis");
+    await page.getByLabel("Alternatif", { exact: true }).fill("Alternatif sintetis");
+    await pilihDropdown("Pemberi keputusan", "Pasien sendiri");
+    assert(
+      (await page.getByLabel("Nama pemberi keputusan").inputValue()) === "Rina Sintetis Uji",
+      "nama pasien tidak terisi otomatis",
+    );
+    await pilihDropdown("Metode bukti", "Tanda tangan di layar");
+    await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
+    await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    await page.locator("[data-layar-pasien]").waitFor();
+    assert(await kiosk(), "jendela tidak masuk mode layar pasien");
+    const teks = await page.locator("body").innerText();
+    for (const t of ["Data Pasien", "Rekam Medis", "RM-000001", "Penisilin"]) {
+      assert(!teks.includes(t), `layar pasien menampilkan "${t}"`);
+    }
+    const layarUrl = page.url();
+    await page.goto(`${origin}/dashboard`);
+    await page.waitForURL(layarUrl);
+    await page.goto(`${origin}/pasien`);
+    await page.waitForURL(layarUrl);
+    const tutup = await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].close();
+      return BrowserWindow.getAllWindows().length;
+    });
+    assert(tutup === 1, "jendela tertutup saat layar pasien aktif");
+
+    const konfirmasi = page.getByRole("button", { name: "Konfirmasi keputusan" });
+    assert(await konfirmasi.isDisabled(), "keputusan dapat dikonfirmasi tanpa pilihan");
+    assert((await page.getByRole("radio", { checked: true }).count()) === 0, "ada keputusan yang tercentang otomatis");
+    await page.getByRole("radio", { name: "Saya setuju dengan tindakan di atas" }).click();
+    assert(await konfirmasi.isDisabled(), "keputusan dapat dikonfirmasi tanpa tanda tangan");
+    await tandaTangan();
+    await page.screenshot({ path: path.join(evidence, "t6-layar-pasien.png") });
+    await konfirmasi.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Ya, konfirmasi" }).click();
+    await page.getByText("Keputusan telah dicatat").waitFor();
+    await keluarLayarPasien();
+
+    const kartu = page.locator("[data-consent]").first();
+    await kartu.getByText("Setuju", { exact: true }).waitFor();
+    await kartu.getByText("Dikonfirmasi di layar pasien", { exact: false }).waitFor();
+    await page.waitForFunction(() => {
+      const img = document.querySelector("[data-consent] img");
+      return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0;
+    });
+    const rows = await consentDb();
+    assert(
+      rows.length === 1 &&
+        rows[0].keputusan === "SETUJU" &&
+        rows[0].dicatat_melalui === "LAYAR_PASIEN" &&
+        rows[0].ttd &&
+        rows[0].hash_isi,
+      `consent tersimpan ${JSON.stringify(rows)}`,
+    );
+  });
+
+  await step("consent: penarikan tampil berurutan setelah persetujuan", async () => {
+    await page.getByRole("button", { name: "Catat penarikan" }).click();
+    await page.getByText("Penarikan persetujuan", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
+    await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    await page.getByRole("heading", { name: "Penarikan persetujuan tindakan" }).waitFor();
+    await page.getByRole("radio", { name: "Saya menarik persetujuan yang pernah saya berikan" }).click();
+    await tandaTangan();
+    await page.getByRole("button", { name: "Konfirmasi keputusan" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Ya, konfirmasi" }).click();
+    await page.getByText("Keputusan telah dicatat").waitFor();
+    await keluarLayarPasien();
+    const urut = await page
+      .locator("[data-consent] [data-keputusan]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("data-keputusan")));
+    assert(JSON.stringify(urut) === JSON.stringify(["SETUJU", "DITARIK"]), `urutan keputusan ${urut}`);
+    await page.locator("[data-consent]").first().getByText("Ditarik kembali", { exact: true }).first().waitFor();
+    const rows = await consentDb();
+    assert(rows[1]?.keputusan === "DITARIK" && rows[1].consent_sebelumnya_id, "penarikan tidak tertaut");
+  });
+
+  await step("consent: penolakan oleh wali dicatat dokter dan tidak dianggap persetujuan (AC-09)", async () => {
+    await page.getByRole("button", { name: "Consent baru" }).click();
+    await page.getByLabel("Tindakan terkait", { exact: true }).fill("Tindakan sintetis B (data uji)");
+    await page.getByLabel("Tindakan terkait", { exact: true }).press("Enter");
+    await page.getByLabel("Indikasi dan tujuan").fill("Indikasi sintetis B");
+    await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat sintetis B");
+    await page.getByLabel("Risiko", { exact: true }).fill("Risiko sintetis B");
+    await page.getByLabel("Alternatif", { exact: true }).fill("Alternatif sintetis B");
+    await pilihDropdown("Pemberi keputusan", "Wali atau keluarga");
+    await page.getByLabel("Nama pemberi keputusan").fill("Wali Sintetis");
+    await page.getByLabel("Hubungan dengan pasien").fill("Orang tua (data uji)");
+    await pilihDropdown("Metode bukti", "Formulir kertas bertanda tangan");
+    await page.getByRole("button", { name: "Catat keputusan" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByText("Keputusan yang sudah dicatat tidak dapat diubah", { exact: false }).waitFor();
+    assert(
+      await dialog.getByRole("button", { name: "Catat keputusan" }).isDisabled(),
+      "keputusan dapat dicatat tanpa pilihan",
+    );
+    await dialog.getByRole("radio", { name: "Menolak" }).click();
+    await dialog.getByLabel(/^Alasan/).fill("Ingin berdiskusi dengan keluarga (data uji)");
+    await dialog.getByRole("button", { name: "Catat keputusan" }).click();
+    await page.getByText("Keputusan consent dicatat").waitFor();
+    const kartu = page.locator("[data-consent]").nth(1);
+    await kartu.getByText("Menolak", { exact: true }).first().waitFor();
+    await kartu.getByText("Wali Sintetis (Wali atau keluarga, Orang tua (data uji))", { exact: false }).waitFor();
+    const rows = await consentDb();
+    assert(
+      rows[2]?.keputusan === "MENOLAK" && rows[2].pemberi_hubungan === "WALI",
+      `penolakan ${JSON.stringify(rows[2])}`,
+    );
+    let ditolak = false;
+    try {
+      await sql(app, "UPDATE consent SET keputusan = 'SETUJU' WHERE pemeriksaan_id = $1 AND keputusan = 'MENOLAK'", [
+        pemeriksaanId,
+      ]);
+    } catch {
+      ditolak = true;
+    }
+    assert(ditolak, "penolakan dapat diubah menjadi persetujuan lewat SQL");
+    const aksi = (await sql(app, "SELECT aksi FROM audit_log WHERE aksi LIKE 'consent.%' ORDER BY seq")).map(
+      (r) => r.aksi,
+    );
+    for (const x of ["consent.layar_pasien_mulai", "consent.keputusan", "consent.layar_pasien_selesai"])
+      assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
+    await page.screenshot({ path: path.join(evidence, "t6-consent.png") });
   });
 
   for (const size of SIZES) {

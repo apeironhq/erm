@@ -44,6 +44,7 @@ let booting = false;
 let dirty = false;
 let closeConfirmed = false;
 let quitting = false;
+let layarPasien = false;
 
 function isOwnOrigin(url: string) {
   return !!server && (url === server.origin || url.startsWith(`${server.origin}/`));
@@ -98,6 +99,10 @@ function createWindow() {
     win?.show();
   });
   win.on("close", (event) => {
+    if (layarPasien && !quitting) {
+      event.preventDefault();
+      return;
+    }
     if (!dirty || closeConfirmed) return;
     event.preventDefault();
     const target = win!;
@@ -182,7 +187,18 @@ async function boot() {
     await win?.loadURL(splashScreen("Membuka aplikasi…"));
     const token = randomBytes(32).toString("base64url");
     launchToken = token;
-    rpc ??= await startMainRpc((m) => log("rpc", m));
+    rpc ??= await startMainRpc((m) => log("rpc", m), {
+      "layar.pasien": ({ aktif }) => {
+        if (typeof aktif !== "boolean") throw new Error("Parameter tidak valid");
+        layarPasien = aktif;
+        if (win && !win.isDestroyed()) {
+          win.setKiosk(aktif);
+          if (aktif) win.focus();
+        }
+        log("main", aktif ? "layar pasien dimulai" : "layar pasien selesai");
+        return true;
+      },
+    });
     const port = await freePort();
     server = await startNextServer({
       mode: paths.nextMode,

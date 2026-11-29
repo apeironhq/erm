@@ -1,0 +1,452 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { Prisma } from "@/generated/prisma/client";
+import {
+  periksaKeputusan,
+  susunRantai,
+  syaratLayarPasien,
+  type IsiConsent,
+  type JalurConsent,
+  type KeputusanConsent,
+  type MetodeBukti,
+  type PemberiConsent,
+} from "@/lib/consent";
+import { DomainError } from "@/lib/errors";
+import type { DrafConsent } from "@/lib/schemas/consent";
+import { tulisAudit } from "../audit";
+import { db } from "../db";
+
+type Tx = Prisma.TransactionClient;
+
+export type TindakanTerkait = { nama: string; tindakanId: string | null };
+
+export type DokterPenjelas = { nama: string; str: string | null; sip: string | null };
+
+export type DataConsent = {
+  id: string;
+  pemeriksaanId: string;
+  consentSebelumnyaId: string | null;
+  isi: IsiConsent;
+  keputusan: KeputusanConsent | null;
+  alasan: string | null;
+  dokterPenjelas: DokterPenjelas | null;
+  diputuskanAt: string | null;
+  dicatatMelalui: JalurConsent | null;
+  adaTandaTangan: boolean;
+  hashIsi: string | null;
+  revisi: number;
+  dibuatAt: string;
+};
+
+export type TandaTangan = { png: Buffer; strokes: number[][][]; lebar: number; tinggi: number };
+
+const PILIH = {
+  id: true,
+  pemeriksaanId: true,
+  consentSebelumnyaId: true,
+  tindakanTerkait: true,
+  indikasi: true,
+  manfaat: true,
+  risiko: true,
+  alternatif: true,
+  pemberiHubungan: true,
+  pemberiNama: true,
+  waliKeterangan: true,
+  metodeBukti: true,
+  buktiKeterangan: true,
+  keputusan: true,
+  alasan: true,
+  dokterPenjelas: true,
+  diputuskanAt: true,
+  dicatatMelalui: true,
+  hashIsi: true,
+  revisi: true,
+  dibuatAt: true,
+} satisfies Prisma.ConsentSelect;
+
+type Baris = Prisma.ConsentGetPayload<{ select: typeof PILIH }>;
+
+function tindakanDari(json: Prisma.JsonValue): TindakanTerkait[] {
+  return Array.isArray(json) ? (json as TindakanTerkait[]) : [];
+}
+
+function keData(b: Baris, adaTandaTangan: boolean): DataConsent {
+  return {
+    id: b.id,
+    pemeriksaanId: b.pemeriksaanId,
+    consentSebelumnyaId: b.consentSebelumnyaId,
+    isi: {
+      tindakan: tindakanDari(b.tindakanTerkait).map((t) => t.nama),
+      indikasi: b.indikasi,
+      manfaat: b.manfaat,
+      risiko: b.risiko,
+      alternatif: b.alternatif,
+      pemberiHubungan: b.pemberiHubungan as PemberiConsent | null,
+      pemberiNama: b.pemberiNama,
+      waliKeterangan: b.waliKeterangan,
+      metodeBukti: b.metodeBukti as MetodeBukti | null,
+      buktiKeterangan: b.buktiKeterangan,
+    },
+    keputusan: b.keputusan,
+    alasan: b.alasan,
+    dokterPenjelas: b.dokterPenjelas as DokterPenjelas | null,
+    diputuskanAt: b.diputuskanAt?.toISOString() ?? null,
+    dicatatMelalui: b.dicatatMelalui,
+    adaTandaTangan,
+    hashIsi: b.hashIsi,
+    revisi: b.revisi,
+    dibuatAt: b.dibuatAt.toISOString(),
+  };
+}
+
+function kanonik(nilai: unknown): string {
+  if (Array.isArray(nilai)) return `[${nilai.map(kanonik).join(",")}]`;
+  if (nilai && typeof nilai === "object")
+    return `{${Object.keys(nilai)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${kanonik((nilai as Record<string, unknown>)[k])}`)
+      .join(",")}}`;
+  return JSON.stringify(nilai ?? null);
+}
+
+export function hitungHashConsent(c: {
+  id: string;
+  pemeriksaanId: string;
+  consentSebelumnyaId: string | null;
+  tindakanTerkait: unknown;
+  indikasi: string | null;
+  manfaat: string | null;
+  risiko: string | null;
+  alternatif: string | null;
+  pemberiHubungan: string | null;
+  pemberiNama: string | null;
+  waliKeterangan: string | null;
+  metodeBukti: string | null;
+  buktiKeterangan: string | null;
+  keputusan: string;
+  alasan: string | null;
+  dokterPenjelas: unknown;
+  diputuskanAt: Date;
+  dicatatMelalui: string;
+  tandaTanganPng: Uint8Array | null;
+}) {
+  const ttd = c.tandaTanganPng ? createHash("sha256").update(c.tandaTanganPng).digest("hex") : null;
+  return createHash("sha256")
+    .update(
+      kanonik({
+        id: c.id,
+        pemeriksaanId: c.pemeriksaanId,
+        consentSebelumnyaId: c.consentSebelumnyaId,
+        tindakanTerkait: c.tindakanTerkait,
+        indikasi: c.indikasi,
+        manfaat: c.manfaat,
+        risiko: c.risiko,
+        alternatif: c.alternatif,
+        pemberiHubungan: c.pemberiHubungan,
+        pemberiNama: c.pemberiNama,
+        waliKeterangan: c.waliKeterangan,
+        metodeBukti: c.metodeBukti,
+        buktiKeterangan: c.buktiKeterangan,
+        keputusan: c.keputusan,
+        alasan: c.alasan,
+        dokterPenjelas: c.dokterPenjelas,
+        diputuskanAt: c.diputuskanAt.toISOString(),
+        dicatatMelalui: c.dicatatMelalui,
+        tandaTanganPng: ttd,
+      }),
+    )
+    .digest("hex");
+}
+
+async function pemeriksaanUntuk(tx: Tx, pemeriksaanId: string) {
+  const p = await tx.pemeriksaan.findUnique({ where: { id: pemeriksaanId }, select: { id: true, status: true } });
+  if (!p) throw new DomainError("TIDAK_DITEMUKAN");
+  return p;
+}
+
+async function kunciConsent(tx: Tx, id: string) {
+  const [row] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM consent WHERE id = ${id}::uuid FOR UPDATE`;
+  if (!row) throw new DomainError("TIDAK_DITEMUKAN");
+  const c = await tx.consent.findUniqueOrThrow({
+    where: { id },
+    select: { ...PILIH, pemeriksaan: { select: { status: true } } },
+  });
+  return c;
+}
+
+function wajibDrafTerbuka(c: {
+  keputusan: unknown;
+  consentSebelumnyaId: string | null;
+  pemeriksaan: { status: string };
+}) {
+  if (c.keputusan) throw new DomainError("TIDAK_DIIZINKAN", "Consent ini sudah diputuskan dan tidak dapat diubah.");
+  if (c.pemeriksaan.status === "BATAL") throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini sudah dibatalkan.");
+  if (!c.consentSebelumnyaId && c.pemeriksaan.status !== "DRAF")
+    throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
+}
+
+async function adaTandaTanganSet(tx: Tx | typeof db, ids: string[]) {
+  if (ids.length === 0) return new Set<string>();
+  const rows = await tx.consent.findMany({
+    where: { id: { in: ids }, tandaTanganPng: { not: null } },
+    select: { id: true },
+  });
+  return new Set(rows.map((r) => r.id));
+}
+
+export async function daftarConsent(pemeriksaanId: string): Promise<DataConsent[]> {
+  const rows = await db.consent.findMany({
+    where: { pemeriksaanId },
+    orderBy: [{ dibuatAt: "asc" }, { id: "asc" }],
+    select: PILIH,
+  });
+  const ttd = await adaTandaTanganSet(
+    db,
+    rows.map((r) => r.id),
+  );
+  return rows.map((r) => keData(r, ttd.has(r.id)));
+}
+
+export async function ambilConsent(id: string): Promise<DataConsent | null> {
+  const r = await db.consent.findUnique({ where: { id }, select: PILIH });
+  if (!r) return null;
+  return keData(r, (await adaTandaTanganSet(db, [id])).has(id));
+}
+
+export async function ringkasanConsent(pemeriksaanId: string) {
+  return susunRantai(await daftarConsent(pemeriksaanId));
+}
+
+export async function tandaTanganConsent(id: string) {
+  const r = await db.consent.findUnique({ where: { id }, select: { tandaTanganPng: true } });
+  return r?.tandaTanganPng ?? null;
+}
+
+export async function buatDrafConsent(pemeriksaanId: string) {
+  return db.$transaction(async (tx) => {
+    const p = await pemeriksaanUntuk(tx, pemeriksaanId);
+    if (p.status !== "DRAF") throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
+    const c = await tx.consent.create({ data: { pemeriksaanId }, select: PILIH });
+    return keData(c, false);
+  });
+}
+
+export async function simpanDrafConsent(id: string, revisi: number, d: DrafConsent) {
+  return db.$transaction(async (tx) => {
+    const c = await kunciConsent(tx, id);
+    wajibDrafTerbuka(c);
+    if (c.revisi !== revisi) throw new DomainError("KONFLIK_REVISI");
+    const hasil = await tx.consent.update({
+      where: { id },
+      data: {
+        tindakanTerkait: d.tindakan.map((nama) => ({ nama, tindakanId: null })),
+        indikasi: d.indikasi,
+        manfaat: d.manfaat,
+        risiko: d.risiko,
+        alternatif: d.alternatif,
+        pemberiHubungan: d.pemberiHubungan,
+        pemberiNama: d.pemberiNama,
+        waliKeterangan: d.pemberiHubungan === "WALI" ? d.waliKeterangan : null,
+        metodeBukti: d.metodeBukti,
+        buktiKeterangan: d.buktiKeterangan,
+        revisi: { increment: 1 },
+      },
+      select: PILIH,
+    });
+    return keData(hasil, false);
+  });
+}
+
+export async function hapusDrafConsent(id: string) {
+  await db.$transaction(async (tx) => {
+    const c = await kunciConsent(tx, id);
+    if (c.keputusan) throw new DomainError("TIDAK_DIIZINKAN", "Consent yang sudah diputuskan tidak dapat dihapus.");
+    await tx.sesi.updateMany({ where: { modePasienConsentId: id }, data: { modePasienConsentId: null } });
+    await tx.consent.delete({ where: { id } });
+  });
+}
+
+export async function buatPenarikan(consentId: string) {
+  return db.$transaction(async (tx) => {
+    const c = await kunciConsent(tx, consentId);
+    if (c.keputusan !== "SETUJU") throw new DomainError("VALIDASI", "Penarikan hanya dapat dicatat untuk persetujuan.");
+    if (c.pemeriksaan.status === "BATAL") throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini sudah dibatalkan.");
+    const ada = await tx.consent.findUnique({ where: { consentSebelumnyaId: consentId }, select: { id: true } });
+    if (ada) throw new DomainError("DUPLIKAT", "Penarikan untuk persetujuan ini sudah dibuat.");
+    const baru = await tx.consent.create({
+      data: {
+        pemeriksaanId: c.pemeriksaanId,
+        consentSebelumnyaId: consentId,
+        tindakanTerkait: c.tindakanTerkait ?? [],
+        indikasi: c.indikasi,
+        manfaat: c.manfaat,
+        risiko: c.risiko,
+        alternatif: c.alternatif,
+        pemberiHubungan: c.pemberiHubungan,
+        pemberiNama: c.pemberiNama,
+        waliKeterangan: c.waliKeterangan,
+        metodeBukti: c.metodeBukti,
+        buktiKeterangan: c.buktiKeterangan,
+      },
+      select: PILIH,
+    });
+    return keData(baru, false);
+  });
+}
+
+export async function catatKeputusan(
+  id: string,
+  revisi: number,
+  input: { keputusan: KeputusanConsent; alasan: string | null },
+  jalur: JalurConsent,
+  tandaTangan: TandaTangan | null,
+) {
+  return db.$transaction(async (tx) => {
+    const c = await kunciConsent(tx, id);
+    wajibDrafTerbuka(c);
+    if (c.revisi !== revisi) throw new DomainError("KONFLIK_REVISI");
+    const isi = keData(c, false).isi;
+    const salah = periksaKeputusan(
+      isi,
+      { keputusan: input.keputusan, alasan: input.alasan, adaTandaTangan: !!tandaTangan },
+      { penarikan: !!c.consentSebelumnyaId, jalur },
+    );
+    if (Object.keys(salah).length) throw new DomainError("VALIDASI", Object.values(salah)[0], salah);
+    if (tandaTangan) {
+      const sig = tandaTangan.png.subarray(0, 8).toString("hex");
+      if (sig !== "89504e470d0a1a0a") throw new DomainError("VALIDASI", "Format tanda tangan tidak valid.");
+    }
+    const profil = await tx.profilPraktik.findUnique({
+      where: { id: 1 },
+      select: { namaDokter: true, str: true, sip: true },
+    });
+    if (!profil) throw new DomainError("TIDAK_DIIZINKAN");
+    const dokterPenjelas: DokterPenjelas = { nama: profil.namaDokter, str: profil.str, sip: profil.sip };
+    const diputuskanAt = new Date();
+    const png = tandaTangan ? new Uint8Array(tandaTangan.png) : null;
+    const hashIsi = hitungHashConsent({
+      id: c.id,
+      pemeriksaanId: c.pemeriksaanId,
+      consentSebelumnyaId: c.consentSebelumnyaId,
+      tindakanTerkait: c.tindakanTerkait,
+      indikasi: c.indikasi,
+      manfaat: c.manfaat,
+      risiko: c.risiko,
+      alternatif: c.alternatif,
+      pemberiHubungan: c.pemberiHubungan,
+      pemberiNama: c.pemberiNama,
+      waliKeterangan: c.waliKeterangan,
+      metodeBukti: c.metodeBukti,
+      buktiKeterangan: c.buktiKeterangan,
+      keputusan: input.keputusan,
+      alasan: input.alasan,
+      dokterPenjelas,
+      diputuskanAt,
+      dicatatMelalui: jalur,
+      tandaTanganPng: png,
+    });
+    const hasil = await tx.consent.update({
+      where: { id },
+      data: {
+        keputusan: input.keputusan,
+        alasan: input.alasan,
+        dokterPenjelas,
+        diputuskanAt,
+        dicatatMelalui: jalur,
+        tandaTanganPng: png,
+        tandaTanganStrokes: tandaTangan
+          ? { lebar: tandaTangan.lebar, tinggi: tandaTangan.tinggi, strokes: tandaTangan.strokes }
+          : undefined,
+        hashIsi,
+        revisi: { increment: 1 },
+      },
+      select: PILIH,
+    });
+    await tulisAudit(tx, {
+      aksi: "consent.keputusan",
+      entitas: "consent",
+      entitasId: id,
+      ringkasan: {
+        pemeriksaanId: c.pemeriksaanId,
+        keputusan: input.keputusan,
+        jalur,
+        penarikanDari: c.consentSebelumnyaId,
+        hashIsi,
+      },
+    });
+    return keData(hasil, !!png);
+  });
+}
+
+export async function verifikasiHashConsent(id: string) {
+  const c = await db.consent.findUnique({
+    where: { id },
+    select: { ...PILIH, tandaTanganPng: true },
+  });
+  if (!c?.keputusan || !c.diputuskanAt || !c.dicatatMelalui || !c.hashIsi) return null;
+  return (
+    hitungHashConsent({
+      ...c,
+      keputusan: c.keputusan,
+      diputuskanAt: c.diputuskanAt,
+      dicatatMelalui: c.dicatatMelalui,
+      tandaTanganPng: c.tandaTanganPng,
+    }) === c.hashIsi
+  );
+}
+
+export async function mulaiLayarPasien(sesiId: string, consentId: string) {
+  await db.$transaction(async (tx) => {
+    const c = await kunciConsent(tx, consentId);
+    wajibDrafTerbuka(c);
+    const salah = syaratLayarPasien(keData(c, false).isi, !!c.consentSebelumnyaId);
+    if (Object.keys(salah).length)
+      throw new DomainError("VALIDASI", "Lengkapi isian consent sebelum ditampilkan kepada pasien.", salah);
+    const r = await tx.sesi.updateMany({
+      where: { id: sesiId, berakhirAt: null, dikunciAt: null },
+      data: { modePasienConsentId: consentId },
+    });
+    if (!r.count) throw new DomainError("TIDAK_DIIZINKAN");
+    await tulisAudit(tx, {
+      aksi: "consent.layar_pasien_mulai",
+      entitas: "consent",
+      entitasId: consentId,
+      ringkasan: { pemeriksaanId: c.pemeriksaanId },
+    });
+  });
+}
+
+export async function selesaiLayarPasien(sesiId: string) {
+  return db.$transaction(async (tx) => {
+    const s = await tx.sesi.findUnique({ where: { id: sesiId }, select: { modePasienConsentId: true } });
+    const consentId = s?.modePasienConsentId ?? null;
+    await tx.sesi.update({ where: { id: sesiId }, data: { modePasienConsentId: null } });
+    if (consentId) {
+      await tulisAudit(tx, { aksi: "consent.layar_pasien_selesai", entitas: "consent", entitasId: consentId });
+    }
+    const c = consentId
+      ? await tx.consent.findUnique({ where: { id: consentId }, select: { pemeriksaanId: true } })
+      : null;
+    return c?.pemeriksaanId ?? null;
+  });
+}
+
+export async function dataLayarPasien(consentId: string) {
+  const c = await ambilConsent(consentId);
+  if (!c) return null;
+  const p = await db.pemeriksaan.findUnique({
+    where: { id: c.pemeriksaanId },
+    select: { pasien: { select: { nama: true } } },
+  });
+  const profil = await db.profilPraktik.findUnique({
+    where: { id: 1 },
+    select: { namaDokter: true, namaPraktik: true, zonaWaktu: true },
+  });
+  return {
+    consent: c,
+    namaPasien: p?.pasien.nama ?? "",
+    namaDokter: profil?.namaDokter ?? "",
+    namaPraktik: profil?.namaPraktik ?? "",
+    zona: profil?.zonaWaktu ?? null,
+  };
+}

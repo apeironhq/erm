@@ -2,7 +2,7 @@ import { safeStorage } from "electron";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 
-type Handler = (params: Record<string, unknown>) => unknown | Promise<unknown>;
+export type Handler = (params: Record<string, unknown>) => unknown | Promise<unknown>;
 
 const MAX_BODY = 64 * 1024;
 
@@ -44,7 +44,8 @@ function sameToken(a: string, b: string) {
 
 export type MainRpc = { url: string; token: string; close: () => Promise<void> };
 
-export function startMainRpc(log: (m: string) => void): Promise<MainRpc> {
+export function startMainRpc(log: (m: string) => void, tambahan: Record<string, Handler> = {}): Promise<MainRpc> {
+  const semua: Record<string, Handler> = { ...handlers, ...tambahan };
   const token = randomBytes(32).toString("base64url");
   const server: Server = createServer(async (req, res) => {
     const send = (status: number, body: unknown) => {
@@ -56,7 +57,7 @@ export function startMainRpc(log: (m: string) => void): Promise<MainRpc> {
     if (!sameToken(auth, `Bearer ${token}`)) return send(403, { error: "Akses ditolak" });
     try {
       const body = JSON.parse(await readBody(req)) as { method?: string; params?: Record<string, unknown> };
-      const handler = body.method ? handlers[body.method] : undefined;
+      const handler = body.method && Object.hasOwn(semua, body.method) ? semua[body.method] : undefined;
       if (!handler) return send(400, { error: "Metode tidak dikenal" });
       send(200, { result: await handler(body.params ?? {}) });
     } catch (err) {

@@ -4,13 +4,23 @@ import { Workspace } from "@/components/rekam-medis/workspace";
 import { ZONA_DEFAULT } from "@/lib/time";
 import { db } from "@/server/db";
 import { ambilWorkspace, catatBukaPemeriksaan, sumberIcdAktif } from "@/server/pemeriksaan/service";
+import { daftarConsent } from "@/server/consent/service";
 import { ambilOdontogram, kamusKondisi, riwayatOdontogram } from "@/server/pemeriksaan/odontogram";
 import { profilPraktik } from "@/server/profil";
 
 export const dynamic = "force-dynamic";
 
-export default async function WorkspacePage({ params }: { params: Promise<{ id: string }> }) {
+const TAB = ["identitas", "anamnesis", "odontogram", "consent", "tindak-lanjut", "tindakan"];
+
+export default async function WorkspacePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { id } = await params;
+  const { tab } = await searchParams;
   const w = await ambilWorkspace(id);
   if (!w) notFound();
   const [profil, sumber, odontogram, kamus, odontogramLalu] = await Promise.all([
@@ -20,6 +30,7 @@ export default async function WorkspacePage({ params }: { params: Promise<{ id: 
     kamusKondisi(),
     riwayatOdontogram(w.pasien.id, w.id),
   ]);
+  const consent = await daftarConsent(w.id);
   await catatBukaPemeriksaan(w.id);
   const v = w.versiAktif;
   const referensi = v.diagnosis.length
@@ -81,6 +92,8 @@ export default async function WorkspacePage({ params }: { params: Promise<{ id: 
     odontogram,
     kamusKondisi: kamus,
     odontogramLalu,
+    consent,
+    tabAwal: tab && TAB.includes(tab) ? tab : "identitas",
   };
 
   return <Workspace data={data} />;

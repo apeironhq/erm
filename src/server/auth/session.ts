@@ -10,7 +10,9 @@ const TOUCH_MS = 30_000;
 type Tx = Prisma.TransactionClient;
 
 export type StatusSesi =
-  { status: "tidak-ada" } | { status: "terkunci"; id: string } | { status: "aktif"; id: string; idleMenit: number };
+  | { status: "tidak-ada" }
+  | { status: "terkunci"; id: string }
+  | { status: "aktif"; id: string; idleMenit: number; modePasien: string | null };
 
 function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
@@ -53,7 +55,7 @@ export async function bacaSesi(): Promise<StatusSesi> {
   if (diam > TOUCH_MS) {
     await db.sesi.update({ where: { id: sesi.id }, data: { aktivitasTerakhirAt: new Date(now) } });
   }
-  return { status: "aktif", id: sesi.id, idleMenit };
+  return { status: "aktif", id: sesi.id, idleMenit, modePasien: sesi.modePasienConsentId };
 }
 
 export async function tandaiAktivitas(id: string) {

@@ -23,3 +23,7 @@ export function dpapiEncrypt(text: string) {
 export function dpapiDecrypt(data: string) {
   return call<string>("dpapi.decrypt", { data });
 }
+
+export function aturLayarPasien(aktif: boolean) {
+  return call<boolean>("layar.pasien", { aktif });
+}

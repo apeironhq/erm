@@ -126,6 +126,38 @@ try {
     await page.locator('[data-gigi="11"][aria-label="Gigi 11, normal"]').waitFor();
   });
 
+  await langkah("build terpasang: consent, layar pasien kiosk, dan keputusan", async () => {
+    await page.getByRole("tab", { name: "Informed Consent" }).click();
+    await page.getByRole("button", { name: "Consent baru" }).click();
+    await page.getByLabel("Tindakan terkait", { exact: true }).fill("Tindakan paket");
+    await page.getByLabel("Tindakan terkait", { exact: true }).press("Enter");
+    for (const [label, nilai] of [
+      ["Indikasi dan tujuan", "Indikasi paket"],
+      ["Manfaat", "Manfaat paket"],
+      ["Risiko", "Risiko paket"],
+      ["Alternatif", "Alternatif paket"],
+    ])
+      await page.getByLabel(label, { exact: true }).fill(nilai);
+    await page.getByLabel("Pemberi keputusan", { exact: true }).click();
+    await page.getByRole("option", { name: "Pasien sendiri" }).click();
+    await page.getByLabel("Metode bukti", { exact: true }).click();
+    await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
+    await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
+    await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+    const kiosk = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isKiosk());
+    if (!(await kiosk())) throw new Error("layar pasien tidak memakai mode kiosk");
+    await page.getByRole("button", { name: "Kembalikan ke dokter" }).click();
+    await page.getByLabel("Kata sandi dokter").fill(sandi);
+    await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
+    await page.waitForURL(/tab=consent$/, { timeout: 30_000 });
+    await page.waitForFunction(() => !document.querySelector("[data-layar-pasien]"));
+    if (await kiosk()) throw new Error("mode kiosk tidak berakhir");
+    await page.getByRole("button", { name: "Catat keputusan" }).click();
+    await page.getByRole("dialog").getByRole("radio", { name: "Setuju" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Catat keputusan" }).click();
+    await page.getByText("Keputusan consent dicatat").waitFor();
+  });
+
   await langkah("build terpasang: katalog komponen tidak tersedia", async () => {
     const origin = new URL(page.url()).origin;
     await page.goto(`${origin}/dev/komponen`);

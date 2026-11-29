@@ -9,6 +9,7 @@ import { kodePemulihanSchema, passwordBaruSchema, setupSchema } from "@/lib/sche
 import { bacaSesi, hapusCookieSesi, pasangCookieSesi } from "@/server/auth/session";
 import { akhiriSesi, bukaKunci, masuk, pulihkanAkses, selesaikanSetup, sudahSetup } from "@/server/auth/service";
 import { bacaLogo } from "@/server/logo";
+import { aturLayarPasien } from "@/server/main-bridge";
 
 export async function aksiSetup(_prev: ActionState, form: FormData): Promise<ActionState> {
   let token: string;
@@ -52,6 +53,7 @@ export async function aksiBukaKunci(_prev: ActionState, form: FormData): Promise
       if (!password)
         throw new DomainError("VALIDASI", "Kata sandi wajib diisi.", { password: "Kata sandi wajib diisi" });
       await bukaKunci(s.id, password);
+      await aturLayarPasien(false).catch(() => false);
     }
   } catch (err) {
     return gagal(err);
@@ -62,6 +64,7 @@ export async function aksiBukaKunci(_prev: ActionState, form: FormData): Promise
 export async function aksiKeluarDariKunci() {
   const s = await bacaSesi();
   if (s.status !== "tidak-ada") await akhiriSesi(s.id, "logout");
+  await aturLayarPasien(false).catch(() => false);
   await hapusCookieSesi();
   redirect("/login");
 }

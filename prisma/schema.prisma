@@ -57,6 +57,8 @@ model Sesi {
   dikunciAt           DateTime? @map("dikunci_at") @db.Timestamptz(6)
   berakhirAt          DateTime? @map("berakhir_at") @db.Timestamptz(6)
   alasanBerakhir      String?   @map("alasan_berakhir")
+  modePasienConsentId String?   @map("mode_pasien_consent_id") @db.Uuid
+  modePasienConsent   Consent?  @relation(fields: [modePasienConsentId], references: [id], onDelete: SetNull)
 
   @@index([berakhirAt])
   @@map("sesi")
@@ -216,6 +218,7 @@ model Pemeriksaan {
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   versi           PemeriksaanVersi[] @relation("VersiPemeriksaan")
+  consent         Consent[]
 
   @@unique([pasienId, nomorKunjungan])
   @@index([status, waktuKunjungan])
@@ -365,4 +368,61 @@ model OdontogramTemuan {
   @@unique([odontogramId, gigiFdi, permukaan, kondisiId])
   @@index([odontogramId, gigiFdi])
   @@map("odontogram_temuan")
+}
+
+enum KeputusanConsent {
+  SETUJU
+  MENOLAK
+  DITARIK
+  TIDAK_DIPERLUKAN
+}
+
+enum PemberiConsent {
+  PASIEN
+  WALI
+}
+
+enum MetodeBukti {
+  TANDA_TANGAN_LAYAR
+  FORMULIR_KERTAS
+  LAINNYA
+}
+
+enum JalurConsent {
+  WORKSPACE
+  LAYAR_PASIEN
+}
+
+model Consent {
+  id                  String            @id @default(uuid(7)) @db.Uuid
+  pemeriksaanId       String            @map("pemeriksaan_id") @db.Uuid
+  pemeriksaan         Pemeriksaan       @relation(fields: [pemeriksaanId], references: [id])
+  tindakanTerkait     Json              @default("[]") @map("tindakan_terkait")
+  indikasi            String?
+  manfaat             String?
+  risiko              String?
+  alternatif          String?
+  pemberiHubungan     PemberiConsent?   @map("pemberi_hubungan")
+  pemberiNama         String?           @map("pemberi_nama")
+  waliKeterangan      String?           @map("wali_keterangan")
+  metodeBukti         MetodeBukti?      @map("metode_bukti")
+  buktiKeterangan     String?           @map("bukti_keterangan")
+  keputusan           KeputusanConsent?
+  alasan              String?
+  dokterPenjelas      Json?             @map("dokter_penjelas")
+  diputuskanAt        DateTime?         @map("diputuskan_at") @db.Timestamptz(6)
+  dicatatMelalui      JalurConsent?     @map("dicatat_melalui")
+  tandaTanganPng      Bytes?            @map("tanda_tangan_png")
+  tandaTanganStrokes  Json?             @map("tanda_tangan_strokes")
+  hashIsi             String?           @map("hash_isi")
+  consentSebelumnyaId String?           @unique @map("consent_sebelumnya_id") @db.Uuid
+  consentSebelumnya   Consent?          @relation("RantaiConsent", fields: [consentSebelumnyaId], references: [id], onDelete: Restrict)
+  consentBerikutnya   Consent?          @relation("RantaiConsent")
+  revisi              Int               @default(1)
+  dibuatAt            DateTime          @default(now()) @map("dibuat_at") @db.Timestamptz(6)
+  diubahAt            DateTime          @updatedAt @map("diubah_at") @db.Timestamptz(6)
+  sesiModePasien      Sesi[]
+
+  @@index([pemeriksaanId, dibuatAt])
+  @@map("consent")
 }

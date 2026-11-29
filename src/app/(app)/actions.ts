@@ -21,6 +21,7 @@ export async function aksiKunci(alasan: "manual" | "idle") {
 
 export async function aksiKeluar() {
   const s = await bacaSesi();
+  if (s.status === "aktif" && s.modePasien) return;
   if (s.status !== "tidak-ada") await akhiriSesi(s.id, "logout");
   await hapusCookieSesi();
   redirect("/login");

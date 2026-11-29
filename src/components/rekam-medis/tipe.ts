@@ -1,6 +1,7 @@
 import type { StatusInfo } from "@/lib/schemas/pasien";
 import type { DrafInput, StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
 import type { ZonaPraktik } from "@/lib/time";
+import type { DataConsent } from "@/server/consent/service";
 import type { DataOdontogram, KondisiGigi, OdontogramLalu } from "@/server/pemeriksaan/odontogram";
 
 export type DiagnosisItem = { icdId: number; kode: string; nama: string; peran: "UTAMA" | "SEKUNDER" };
@@ -57,6 +58,8 @@ export type DataWorkspace = {
   odontogram: DataOdontogram;
   kamusKondisi: KondisiGigi[];
   odontogramLalu: OdontogramLalu[];
+  consent: DataConsent[];
+  tabAwal: string;
 };
 
 export function keInputDraf(isi: IsiWorkspace): DrafInput {

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertCircle, Check, ClipboardSignature, Loader2, Receipt, RotateCcw, Save, Smile } from "lucide-react";
+import { AlertCircle, Check, Loader2, Receipt, RotateCcw, Save, Smile } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { UnsavedGuard } from "@/components/shell/unsaved-guard";
@@ -12,6 +12,7 @@ import { JENIS_KELAMIN } from "@/lib/schemas/pasien";
 import { formatJam, formatTanggal, formatUmur, hitungUmur } from "@/lib/time";
 import { StatusPemeriksaanBadge } from "./status-badge";
 import { TabAnamnesis } from "./tab-anamnesis";
+import { TabConsent } from "./tab-consent";
 import { TabIdentitas } from "./tab-identitas";
 import { TabOdontogram } from "./tab-odontogram";
 import { TabTindakLanjut } from "./tab-tindak-lanjut";
@@ -84,7 +85,8 @@ export function Workspace({ data }: { data: DataWorkspace }) {
   const readOnly = data.status !== "DRAF";
   const [isi, setIsi] = React.useState<IsiWorkspace>(data.isi);
   const [pasien, setPasien] = React.useState<PasienWorkspace>(data.pasien);
-  const [tab, setTab] = React.useState<string>("identitas");
+  const [tab, setTab] = React.useState<string>(data.tabAwal);
+  const [consentKotor, setConsentKotor] = React.useState(false);
   const autosave = useAutosave(data.id, data.revisi, data.disimpanAt, !readOnly);
   const { daftarkan, simpan, ubah: kirim } = autosave;
 
@@ -120,7 +122,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
 
   return (
     <div className="flex min-h-full flex-col">
-      <UnsavedGuard aktif={!readOnly && belumAman} />
+      <UnsavedGuard aktif={(!readOnly && belumAman) || consentKotor} />
       <nav aria-label="Lokasi" className="mb-2 text-caption text-muted-foreground">
         <Link href="/rekam-medis" className="hover:text-foreground hover:underline">
           Rekam Medis
@@ -204,7 +206,14 @@ export function Workspace({ data }: { data: DataWorkspace }) {
             />
           </TabsContent>
           <TabsContent value="consent">
-            <Menyusul judul="Informed consent" tahap="T6" icon={ClipboardSignature} />
+            <TabConsent
+              pemeriksaanId={data.id}
+              awal={data.consent}
+              statusPemeriksaan={data.status}
+              namaPasien={pasien.nama}
+              zona={data.zona}
+              onKotor={setConsentKotor}
+            />
           </TabsContent>
           <TabsContent value="tindak-lanjut">
             <TabTindakLanjut
