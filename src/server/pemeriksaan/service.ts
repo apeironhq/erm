@@ -294,27 +294,6 @@ export async function cariPemeriksaan(f: FilterPemeriksaan) {
   return { data, berikutnya: lebih ? data[data.length - 1].id : null };
 }
 
-export async function riwayatPemeriksaanPasien(pasienId: string) {
-  return db.pemeriksaan.findMany({
-    where: { pasienId },
-    orderBy: { waktuKunjungan: "desc" },
-    take: 100,
-    select: {
-      id: true,
-      waktuKunjungan: true,
-      status: true,
-      nomorKunjungan: true,
-      versiAktif: {
-        select: {
-          diagnosis: { where: { peran: "UTAMA" }, select: { icdKode: true, icdNama: true } },
-          tindakLanjut: { select: { tanggalKontrol: true, tidakAda: true } },
-        },
-      },
-      versi: { where: { status: "DRAF", jenis: "KOREKSI" }, select: { id: true } },
-    },
-  });
-}
-
 export async function sumberIcdAktif() {
   return db.icd10Sumber.findFirst({
     where: { aktif: true },

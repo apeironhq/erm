@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -344,6 +344,22 @@ try {
   };
   const NIK = "9912345678901234";
   const pasienIds = [];
+
+  await step("dashboard: instalasi kosong menampilkan nol dan empty state (AC-16)", async () => {
+    await page.goto(`${origin}/dashboard`);
+    for (const [id, nilai] of [
+      ["pasien", "0"],
+      ["hari-ini", "0"],
+      ["draf", "0"],
+      ["pembayaran", "Rp0"],
+    ]) {
+      const teks = await page.locator(`[data-kpi="${id}"] [data-nilai]`).innerText();
+      assert(teks === nilai, `KPI ${id} = ${teks}`);
+    }
+    await page.getByText("Belum ada pemeriksaan untuk periode ini.").waitFor();
+    await page.getByText("Belum ada tanggal kontrol yang tercatat.").waitFor();
+    await page.getByText("Belum ada pemeriksaan", { exact: true }).waitFor();
+  });
 
   await step("pasien: daftar kosong menampilkan empty state", async () => {
     await page.goto(`${origin}/pasien`);
@@ -1264,6 +1280,126 @@ try {
     const [p] = await sql(app, "SELECT status::text, batal_alasan FROM pemeriksaan WHERE id = $1", [batalId]);
     assert(p.status === "BATAL" && p.batal_alasan === "Pasien tidak jadi diperiksa (data uji)", JSON.stringify(p));
     assert((await page.getByRole("button", { name: "Finalisasi" }).count()) === 0, "finalisasi tampil pada batal");
+  });
+
+  await step("dashboard: statistik cocok dengan data nyata (AC-16)", async () => {
+    await page.goto(`${origin}/dashboard`);
+    const [ref] = await sql(
+      app,
+      `SELECT
+         (SELECT count(*)::int FROM pasien WHERE aktif) AS pasien,
+         (SELECT count(*)::int FROM pemeriksaan WHERE status <> 'BATAL'
+            AND (waktu_kunjungan AT TIME ZONE 'Asia/Jakarta')::date = (now() AT TIME ZONE 'Asia/Jakarta')::date) AS hari_ini,
+         (SELECT count(*)::int FROM pemeriksaan WHERE status = 'DRAF') AS draf,
+         (SELECT coalesce(sum(b.nominal), 0)::bigint FROM pembayaran b JOIN pemeriksaan p ON p.id = b.pemeriksaan_id
+            WHERE p.status <> 'BATAL' AND b.tanggal_bayar = (now() AT TIME ZONE 'Asia/Jakarta')::date) AS bayar`,
+    );
+    const angka = async (id) =>
+      Number((await page.locator(`[data-kpi="${id}"] [data-nilai]`).innerText()).replace(/[^0-9]/g, ""));
+    assert((await angka("pasien")) === ref.pasien, `pasien ${await angka("pasien")} vs ${ref.pasien}`);
+    assert((await angka("hari-ini")) === ref.hari_ini, `hari ini ${await angka("hari-ini")} vs ${ref.hari_ini}`);
+    assert((await angka("draf")) === ref.draf, `draf ${await angka("draf")} vs ${ref.draf}`);
+    assert((await angka("pembayaran")) === Number(ref.bayar), `bayar ${await angka("pembayaran")} vs ${ref.bayar}`);
+    assert(Number(ref.bayar) === 175000, `pembayaran hari ini ${ref.bayar}`);
+    assert(
+      !(await page.getByText("Belum ada pemeriksaan untuk periode ini.").isVisible()),
+      "tren kosong padahal ada data",
+    );
+    await page.screenshot({ path: path.join(evidence, "t8-dashboard.png") });
+  });
+
+  await step("riwayat: daftar tanpa draf dan detail versi koreksi (AC-15)", async () => {
+    await page.goto(`${origin}/riwayat`);
+    const rows = page.locator("tbody tr[data-riwayat]");
+    const ids = await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-riwayat")));
+    const ref = (await sql(app, "SELECT id FROM pemeriksaan WHERE status IN ('FINAL','BATAL')")).map((r) => r.id);
+    assert(
+      ids.length === ref.length && new Set(ids).size === ids.length && ids.every((i) => ref.includes(i)),
+      `riwayat ${ids.length} baris, referensi ${ref.length}`,
+    );
+    assert(!ids.includes(pemeriksaanId), "draf ikut tampil di riwayat");
+    await page.locator(`tr[data-riwayat="${keduaPemeriksaanId}"]`).getByText("Dikoreksi · versi 2").waitFor();
+    await page.locator(`tr[data-riwayat="${keduaPemeriksaanId}"]`).getByRole("link", { name: "Lihat" }).click();
+    await page.waitForURL(new RegExp(`/riwayat/${keduaPemeriksaanId}$`));
+    await page.getByText("Versi 2 berlaku").waitFor();
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByText("Subjektif setelah koreksi (data uji)").waitFor();
+    await page.getByRole("link", { name: /Versi 1 · awal · digantikan/ }).click();
+    await page.getByText("Versi 1 telah digantikan").waitFor();
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByText("Subjektif kunjungan kedua (data uji)").waitFor();
+    await page.getByRole("tab", { name: "Identitas" }).click();
+    await page.getByText("Identitas saat disahkan").waitFor();
+    await page.getByRole("tab", { name: "Tindakan" }).click();
+    await page.getByText("Rp175.000").first().waitFor();
+    await page.screenshot({ path: path.join(evidence, "t8-riwayat-detail.png") });
+    await page.goto(`${origin}/riwayat?q=tidak-ada-pasien`);
+    await page.getByText("Tidak ada riwayat yang cocok").waitFor();
+  });
+
+  await step("master: tindakan, kondisi gigi, dan impor ICD-10 tanpa mengubah histori", async () => {
+    await page.goto(`${origin}/master?tab=tindakan`);
+    await page.getByRole("button", { name: "Tambah tindakan" }).click();
+    let dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Nama tindakan").fill("Tindakan master E2E (data uji)");
+    await dialog.getByRole("radio", { name: "Tidak perlu consent" }).click();
+    await dialog.getByRole("button", { name: "Simpan" }).click();
+    await page.locator('[data-master-tindakan="Tindakan master E2E (data uji)"]').waitFor();
+    await page.getByRole("button", { name: "Ubah Tindakan sintetis C (data uji)" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Aktif dan dapat dipilih").uncheck();
+    await dialog.getByRole("button", { name: "Simpan" }).click();
+    await page.locator('[data-master-tindakan="Tindakan sintetis C (data uji)"]').getByText("Nonaktif").waitFor();
+
+    await page.getByRole("tab", { name: "Kondisi gigi" }).click();
+    await page.getByRole("button", { name: "Tambah kondisi" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Kode").fill("SIN-E2E");
+    await dialog.getByLabel("Nama kondisi").fill("Kondisi E2E (data uji)");
+    await dialog.getByLabel("Cakupan").click();
+    await page.getByRole("option", { name: "Seluruh gigi" }).click();
+    await dialog.getByLabel("Simbol").click();
+    await page.getByRole("option", { name: "Segitiga" }).click();
+    await dialog.getByLabel("Warna").click();
+    await page.getByRole("option", { name: "Biru" }).click();
+    await dialog.getByLabel("Singkatan").fill("E");
+    await dialog.getByText("Pratinjau simbol").waitFor();
+    await dialog.getByRole("button", { name: "Simpan" }).click();
+    await page.locator('[data-master-kondisi="SIN-E2E"]').waitFor();
+
+    const sebelum = await sql(app, "SELECT nama FROM tindakan ORDER BY id");
+    await page.getByRole("tab", { name: "ICD-10" }).click();
+    await page.locator("[data-icd-aktif]").getByText("Data sintetis — bukan ICD-10 resmi").waitFor();
+    await page.locator("#cari-icd-master").fill("gingiva");
+    await page.locator("[data-hasil-icd] li").first().waitFor();
+    const csv = path.join(os.tmpdir(), `bd-icd-${Date.now()}.csv`);
+    await writeFile(
+      csv,
+      "kode;nama\nSIN.951;Kondisi impor E2E A (data uji)\nSIN.952;Kondisi impor E2E B (data uji)\nSIN.953;Kondisi impor E2E C (data uji)\n",
+    );
+    await page.getByLabel("Berkas CSV").setInputFiles(csv);
+    await page.getByLabel("Nama sumber").fill("Sintetis impor E2E (data uji)");
+    await page.getByLabel("Versi").fill("e2e-1");
+    await page.getByRole("button", { name: "Periksa berkas" }).click();
+    await page.locator("[data-pratinjau-icd]").getByText("3 kode").waitFor();
+    await page.getByRole("button", { name: "Impor sebagai referensi aktif" }).click();
+    await page.locator("[data-icd-aktif]").getByText("Sintetis impor E2E (data uji)").waitFor();
+    await rm(csv, { force: true });
+    const sumber = await sql(app, "SELECT nama, aktif FROM icd10_sumber ORDER BY id");
+    assert(sumber.length === 2 && !sumber[0].aktif && sumber[1].aktif, `sumber ${JSON.stringify(sumber)}`);
+    assert(
+      JSON.stringify(await sql(app, "SELECT nama FROM tindakan ORDER BY id")) === JSON.stringify(sebelum),
+      "histori tindakan berubah",
+    );
+    await page.screenshot({ path: path.join(evidence, "t8-master.png") });
+    await page.goto(`${origin}/riwayat/${keduaPemeriksaanId}`);
+    await page.getByRole("tab", { name: "Anamnesis" }).click();
+    await page.getByText("SIN.013").waitFor();
+    const aksi = (
+      await sql(app, "SELECT DISTINCT aksi FROM audit_log WHERE aksi LIKE 'master.%' OR aksi = 'icd10.impor'")
+    ).map((r) => r.aksi);
+    for (const x of ["master.tindakan_buat", "master.tindakan_ubah", "master.kondisi_buat", "icd10.impor"])
+      assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
   });
 
   for (const size of SIZES) {

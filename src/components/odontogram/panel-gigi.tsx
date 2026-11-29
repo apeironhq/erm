@@ -51,7 +51,7 @@ export function PanelGigi({
   onUbahCatatan,
 }: Props) {
   const cakupan = permukaan ? "PERMUKAAN" : "GIGI";
-  const pilihanKondisi = kamus.filter((k) => k.cakupan === cakupan);
+  const pilihanKondisi = kamus.filter((k) => k.aktif && k.cakupan === cakupan);
   const [kondisiId, setKondisiId] = React.useState<string>("");
   const [catatan, setCatatan] = React.useState("");
   const kondisiValid = pilihanKondisi.some((k) => String(k.id) === kondisiId) ? kondisiId : "";
@@ -136,7 +136,7 @@ export function PanelGigi({
         <div className="flex flex-col gap-3 border-t border-border pt-4">
           {pilihanKondisi.length === 0 ? (
             <p className="text-body text-muted-foreground">
-              {kamus.length === 0
+              {!kamus.some((k) => k.aktif)
                 ? "Kamus kondisi gigi belum tersedia."
                 : `Tidak ada kondisi untuk ${permukaan ? "permukaan" : "seluruh gigi"} di kamus. ${permukaan ? "Pilih “Seluruh gigi”" : "Pilih permukaan"} untuk kondisi lain.`}
             </p>

@@ -1,0 +1,249 @@
+import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
+import type { Periode } from "@/lib/schemas/pemeriksaan";
+import { awalHari, isZonaPraktik, tanggalKey, ZONA_DEFAULT, type ZonaPraktik } from "@/lib/time";
+import { daftarConsent } from "./consent/service";
+import { db } from "./db";
+import { dariTanggal } from "./pasien/service";
+import { ambilPembayaran } from "./pembayaran/service";
+import { ambilOdontogram } from "./pemeriksaan/odontogram";
+import { profilPraktik } from "./profil";
+
+export type StatusRiwayat = "FINAL" | "BATAL" | "DRAF" | "histori" | "semua";
+
+export type FilterRiwayat = {
+  q?: string;
+  status: StatusRiwayat;
+  periode: Periode;
+  pasienId?: string;
+  cursor?: string | null;
+  ukuran?: number;
+};
+
+export const UKURAN_RIWAYAT = 25;
+
+async function zonaPraktik(): Promise<ZonaPraktik> {
+  const z = (await profilPraktik())?.zonaWaktu;
+  return isZonaPraktik(z) ? z : ZONA_DEFAULT;
+}
+
+export async function batasPeriode(periode: Periode) {
+  if (periode === "semua") return null;
+  const zona = await zonaPraktik();
+  const mundur = { hari: 0, minggu: 6, bulan: 29 }[periode];
+  return new Date(awalHari(tanggalKey(new Date(), zona), zona).getTime() - mundur * 86_400_000);
+}
+
+export async function daftarRiwayat(f: FilterRiwayat) {
+  const ukuran = f.ukuran ?? UKURAN_RIWAYAT;
+  const where: Prisma.PemeriksaanWhereInput = {};
+  if (f.status === "histori") where.status = { in: ["FINAL", "BATAL"] };
+  else if (f.status !== "semua") where.status = f.status;
+  if (f.pasienId) where.pasienId = f.pasienId;
+  const sejak = await batasPeriode(f.periode);
+  if (sejak) where.waktuKunjungan = { gte: sejak };
+  const q = f.q?.trim();
+  if (q) {
+    where.pasien = {
+      OR: [{ nama: { contains: q, mode: "insensitive" } }, { nomorRm: { startsWith: q, mode: "insensitive" } }],
+    };
+  }
+  const rows = await db.pemeriksaan.findMany({
+    where,
+    orderBy: [{ waktuKunjungan: "desc" }, { id: "desc" }],
+    take: ukuran + 1,
+    ...(f.cursor ? { cursor: { id: f.cursor }, skip: 1 } : {}),
+    select: {
+      id: true,
+      waktuKunjungan: true,
+      status: true,
+      nomorKunjungan: true,
+      batalAlasan: true,
+      pasien: { select: { id: true, nama: true, nomorRm: true } },
+      versiAktif: {
+        select: {
+          nomorVersi: true,
+          jenis: true,
+          disahkanAt: true,
+          diagnosis: { where: { peran: "UTAMA" }, select: { icdKode: true, icdNama: true } },
+          tindakan: { orderBy: { urutan: "asc" }, select: { nama: true, jumlah: true } },
+          tindakLanjut: { select: { tanggalKontrol: true, tidakAda: true } },
+        },
+      },
+      versi: { where: { status: "DRAF", jenis: "KOREKSI" }, select: { id: true } },
+    },
+  });
+  const lebih = rows.length > ukuran;
+  const data = (lebih ? rows.slice(0, ukuran) : rows).map((r) => ({
+    id: r.id,
+    waktuKunjungan: r.waktuKunjungan,
+    status: r.status,
+    nomorKunjungan: r.nomorKunjungan,
+    batalAlasan: r.batalAlasan,
+    pasien: r.pasien,
+    nomorVersi: r.versiAktif?.nomorVersi ?? 1,
+    dikoreksi: r.versiAktif?.jenis === "KOREKSI",
+    disahkanAt: r.versiAktif?.disahkanAt ?? null,
+    koreksiDraf: r.versi.length > 0,
+    diagnosisUtama: r.versiAktif?.diagnosis[0] ?? null,
+    tindakan: r.versiAktif?.tindakan ?? [],
+    tanggalKontrol: r.versiAktif?.tindakLanjut?.tanggalKontrol
+      ? dariTanggal(r.versiAktif.tindakLanjut.tanggalKontrol)
+      : null,
+  }));
+  return { data, berikutnya: lebih ? data[data.length - 1].id : null };
+}
+
+export type BarisRiwayat = Awaited<ReturnType<typeof daftarRiwayat>>["data"][number];
+
+export type SnapshotIdentitas = {
+  nama: string;
+  nomorRm: string;
+  nik: string | null;
+  tempatLahir: string | null;
+  tanggalLahir: string;
+  jenisKelamin: string | null;
+  alamat: string | null;
+  kontak: string | null;
+  statusPernikahan: string | null;
+  jenisPasien: string;
+  alergiStatus: string;
+  alergi: string | null;
+  riwayatPenyakitStatus: string;
+  riwayatPenyakit: string | null;
+  umurSaatKunjungan: { tahun: number; bulan: number } | null;
+};
+
+export type SnapshotDokter = { nama: string; str: string | null; sip: string | null; namaPraktik: string };
+
+export async function detailRiwayat(pemeriksaanId: string, nomorVersi: number | null) {
+  const p = await db.pemeriksaan.findUnique({
+    where: { id: pemeriksaanId },
+    select: {
+      id: true,
+      status: true,
+      nomorKunjungan: true,
+      waktuKunjungan: true,
+      batalAlasan: true,
+      batalAt: true,
+      versiAktifId: true,
+      pasien: {
+        select: {
+          id: true,
+          nama: true,
+          nomorRm: true,
+          nik: true,
+          tempatLahir: true,
+          tanggalLahir: true,
+          jenisKelamin: true,
+          alamat: true,
+          kontak: true,
+          statusPernikahan: true,
+          alergiStatus: true,
+          alergi: true,
+          riwayatPenyakitStatus: true,
+          riwayatPenyakit: true,
+          jenisPasien: { select: { nama: true } },
+        },
+      },
+      versi: {
+        orderBy: { nomorVersi: "asc" },
+        select: {
+          id: true,
+          nomorVersi: true,
+          jenis: true,
+          status: true,
+          disahkanAt: true,
+          koreksiAlasan: true,
+          koreksiDariVersiId: true,
+        },
+      },
+    },
+  });
+  if (!p || p.status === "DRAF" || !p.versiAktifId) return null;
+  const sah = p.versi.filter(
+    (v) => v.status === "DISAHKAN" || v.status === "DIGANTIKAN" || (p.status === "BATAL" && v.id === p.versiAktifId),
+  );
+  const dipilih =
+    (nomorVersi !== null ? sah.find((v) => v.nomorVersi === nomorVersi) : undefined) ??
+    sah.find((v) => v.id === p.versiAktifId) ??
+    sah[sah.length - 1];
+  if (!dipilih) return null;
+  const isi = await db.pemeriksaanVersi.findUniqueOrThrow({
+    where: { id: dipilih.id },
+    select: {
+      subjektif: true,
+      objektif: true,
+      rencanaPerawatan: true,
+      riwayatDikonfirmasiAt: true,
+      snapshotIdentitas: true,
+      snapshotDokter: true,
+      diagnosis: { orderBy: { urutan: "asc" }, select: { icdKode: true, icdNama: true, peran: true } },
+      tindakLanjut: { select: { tidakAda: true, instruksi: true, tanggalKontrol: true } },
+      tindakan: {
+        orderBy: { urutan: "asc" },
+        select: { nama: true, jumlah: true, gigiFdi: true, memerlukanConsent: true, kodeIcd9cm: true },
+      },
+    },
+  });
+  const [odontogram, consent, bayar] = await Promise.all([
+    ambilOdontogram(dipilih.id),
+    daftarConsent(p.id),
+    ambilPembayaran(p.id),
+  ]);
+  const pengganti = p.versi.find((v) => v.koreksiDariVersiId === dipilih.id && v.status !== "DIBUANG");
+  return {
+    pemeriksaan: {
+      id: p.id,
+      status: p.status,
+      nomorKunjungan: p.nomorKunjungan,
+      waktuKunjungan: p.waktuKunjungan.toISOString(),
+      batalAlasan: p.batalAlasan,
+      batalAt: p.batalAt?.toISOString() ?? null,
+    },
+    pasienTerkini: {
+      ...p.pasien,
+      tanggalLahir: dariTanggal(p.pasien.tanggalLahir),
+      jenisPasien: p.pasien.jenisPasien.nama,
+    },
+    versiDaftar: sah.map((v) => ({
+      nomor: v.nomorVersi,
+      jenis: v.jenis,
+      status: v.status,
+      disahkanAt: v.disahkanAt?.toISOString() ?? null,
+      koreksiAlasan: v.koreksiAlasan,
+    })),
+    versi: {
+      nomor: dipilih.nomorVersi,
+      jenis: dipilih.jenis,
+      status: dipilih.status,
+      disahkanAt: dipilih.disahkanAt?.toISOString() ?? null,
+      koreksiAlasan: dipilih.koreksiAlasan,
+      digantikanOleh: pengganti
+        ? { nomor: pengganti.nomorVersi, disahkanAt: pengganti.disahkanAt?.toISOString() ?? null }
+        : null,
+    },
+    snapshotIdentitas: isi.snapshotIdentitas as SnapshotIdentitas | null,
+    snapshotDokter: isi.snapshotDokter as SnapshotDokter | null,
+    isi: {
+      subjektif: isi.subjektif,
+      objektif: isi.objektif,
+      rencanaPerawatan: isi.rencanaPerawatan,
+      riwayatDikonfirmasi: !!isi.riwayatDikonfirmasiAt,
+      diagnosis: isi.diagnosis,
+      tindakLanjut: isi.tindakLanjut
+        ? {
+            ...isi.tindakLanjut,
+            tanggalKontrol: isi.tindakLanjut.tanggalKontrol ? dariTanggal(isi.tindakLanjut.tanggalKontrol) : null,
+          }
+        : null,
+      tindakan: isi.tindakan,
+    },
+    odontogram,
+    consent,
+    pembayaran: bayar.pembayaran,
+    riwayatPembayaran: bayar.riwayat,
+  };
+}
+
+export type DetailRiwayat = NonNullable<Awaited<ReturnType<typeof detailRiwayat>>>;

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -182,6 +182,30 @@ try {
     if (!(await dialog.getByRole("button", { name: "Finalisasi" }).isDisabled()))
       throw new Error("finalisasi aktif tanpa diagnosis");
     await dialog.getByRole("button", { name: "Kembali ke draf" }).click();
+  });
+
+  await langkah("build terpasang: dashboard, riwayat, dan impor ICD-10", async () => {
+    const origin = new URL(page.url()).origin;
+    await page.goto(`${origin}/dashboard`);
+    const pasien = await page.locator('[data-kpi="pasien"] [data-nilai]').innerText();
+    if (pasien !== "2") throw new Error(`total pasien ${pasien}`);
+    await page.goto(`${origin}/riwayat`);
+    await page.getByText("Belum ada riwayat pemeriksaan", { exact: true }).waitFor();
+    await page.goto(`${origin}/master`);
+    await page.getByText("Referensi ICD-10 belum tersedia").waitFor();
+    const csv = path.join(os.tmpdir(), `bd-icd-paket-${Date.now()}.csv`);
+    await writeFile(csv, "SIN.981;Kondisi paket A (data uji)\nSIN.982;Kondisi paket B (data uji)\n");
+    try {
+      await page.getByLabel("Berkas CSV").setInputFiles(csv);
+      await page.getByLabel("Nama sumber").fill("Sintetis paket (data uji)");
+      await page.getByLabel("Versi").fill("paket-1");
+      await page.getByRole("button", { name: "Periksa berkas" }).click();
+      await page.locator("[data-pratinjau-icd]").getByText("2 kode").waitFor();
+      await page.getByRole("button", { name: "Impor sebagai referensi aktif" }).click();
+      await page.locator("[data-icd-aktif]").getByText("Sintetis paket (data uji)").waitFor({ timeout: 30_000 });
+    } finally {
+      await rm(csv, { force: true });
+    }
   });
 
   await langkah("build terpasang: katalog komponen tidak tersedia", async () => {

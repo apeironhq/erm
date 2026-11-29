@@ -135,3 +135,7 @@ export function parseJamInput(input: string): string | null {
   if (h > 23 || min > 59) return null;
   return `${String(h).padStart(2, "0")}:${m[2]}`;
 }
+
+export function addHari(tanggal: string, hari: number): string {
+  return new Date(Date.parse(`${tanggal}T00:00:00Z`) + hari * 86_400_000).toISOString().slice(0, 10);
+}

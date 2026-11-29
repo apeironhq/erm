@@ -35,13 +35,14 @@ export type KondisiGigi = {
   warna: string;
   singkatan: string;
   sintetis: boolean;
+  aktif: boolean;
 };
 
 export async function kamusKondisi(): Promise<KondisiGigi[]> {
   return db.masterKondisiGigi.findMany({
-    where: { aktif: true },
     orderBy: [{ urutan: "asc" }, { nama: "asc" }],
     select: {
+      aktif: true,
       id: true,
       kode: true,
       nama: true,

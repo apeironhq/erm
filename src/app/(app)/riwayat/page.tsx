@@ -1,11 +1,162 @@
+import { History, SearchX } from "lucide-react";
+import Link from "next/link";
+import { StatusPemeriksaanBadge } from "@/components/rekam-medis/status-badge";
+import { PenandaVersi, ringkasTindakan, tautanKunjungan } from "@/components/riwayat/label";
+import { FilterBar } from "@/components/shell/filter-bar";
 import { PageHeader } from "@/components/shell/page-header";
-import { ModulePending } from "@/components/shell/module-pending";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/feedback";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PERIODE, type Periode } from "@/lib/schemas/pemeriksaan";
+import { formatJam, formatTanggal, isZonaPraktik, ZONA_DEFAULT } from "@/lib/time";
+import { db } from "@/server/db";
+import { profilPraktik } from "@/server/profil";
+import { daftarRiwayat, type StatusRiwayat } from "@/server/riwayat";
 
-export default function RiwayatPage() {
+export const dynamic = "force-dynamic";
+
+const STATUS: Record<string, string> = { histori: "Final dan batal", FINAL: "Final", BATAL: "Batal" };
+
+type Params = Promise<{ q?: string; status?: string; periode?: string; setelah?: string }>;
+
+export default async function RiwayatPage({ searchParams }: { searchParams: Params }) {
+  const sp = await searchParams;
+  const q = (sp.q ?? "").slice(0, 100);
+  const status = (sp.status && sp.status in STATUS ? sp.status : "histori") as StatusRiwayat;
+  const periode = (sp.periode && sp.periode in PERIODE ? sp.periode : "semua") as Periode;
+  const cursor = sp.setelah && /^[0-9a-f-]{36}$/i.test(sp.setelah) ? sp.setelah : null;
+  const [hasil, total, profil] = await Promise.all([
+    daftarRiwayat({ q, status, periode, cursor }),
+    db.pemeriksaan.count({ where: { status: { in: ["FINAL", "BATAL"] } } }),
+    profilPraktik(),
+  ]);
+  const zona = isZonaPraktik(profil?.zonaWaktu) ? profil.zonaWaktu : ZONA_DEFAULT;
+  const parameter = (extra: Record<string, string>) => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (status !== "histori") p.set("status", status);
+    if (periode !== "semua") p.set("periode", periode);
+    for (const [k, v] of Object.entries(extra)) p.set(k, v);
+    return p.size ? `?${p}` : "";
+  };
+
   return (
     <>
-      <PageHeader title="Riwayat Pemeriksaan" description="Hasil pemeriksaan terdahulu dari seluruh pasien." />
-      <ModulePending modul="Riwayat Pemeriksaan" tahap="T8" />
+      <PageHeader
+        title="Riwayat Pemeriksaan"
+        description="Kunjungan yang sudah difinalisasi atau dibatalkan. Draf yang masih berjalan ada di Rekam Medis."
+      />
+      <FilterBar
+        q={q}
+        labelCari="Cari riwayat"
+        placeholder="Cari nama pasien atau nomor RM"
+        pilihan={[
+          {
+            param: "status",
+            label: "Status",
+            nilai: status,
+            bawaan: "histori",
+            opsi: Object.entries(STATUS).map(([value, label]) => ({ value, label })),
+            lebar: "w-44",
+          },
+          {
+            param: "periode",
+            label: "Periode",
+            nilai: periode,
+            bawaan: "semua",
+            opsi: Object.entries(PERIODE).map(([value, label]) => ({ value, label })),
+            lebar: "w-48",
+          },
+        ]}
+      />
+      <div className="rounded-panel border border-border bg-surface">
+        {total === 0 ? (
+          <EmptyState
+            icon={History}
+            title="Belum ada riwayat pemeriksaan"
+            description="Pemeriksaan yang sudah difinalisasi atau dibatalkan akan muncul di sini."
+          />
+        ) : hasil.data.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title="Tidak ada riwayat yang cocok"
+            description="Ubah kata kunci atau filter untuk melihat kunjungan lain."
+          />
+        ) : (
+          <Table>
+            <TableCaption>Riwayat pemeriksaan</TableCaption>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="w-44">Tanggal kunjungan</TableHead>
+                <TableHead>Pasien</TableHead>
+                <TableHead className="w-32">No. RM</TableHead>
+                <TableHead>Diagnosis utama</TableHead>
+                <TableHead>Tindakan</TableHead>
+                <TableHead className="w-40">Status</TableHead>
+                <TableHead className="w-20 text-right">
+                  <span className="sr-only">Aksi</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {hasil.data.map((r) => (
+                <TableRow key={r.id} data-riwayat={r.id}>
+                  <TableCell className="tabular">
+                    {formatTanggal(r.waktuKunjungan, zona, "pendek")}
+                    <span className="text-muted-foreground"> · {formatJam(r.waktuKunjungan, zona)}</span>
+                  </TableCell>
+                  <TableCell>
+                    <Link href={`/pasien/${r.pasien.id}`} className="hover:text-primary-text hover:underline">
+                      {r.pasien.nama}
+                    </Link>
+                    <span className="text-caption text-muted-foreground"> · kunjungan ke-{r.nomorKunjungan}</span>
+                  </TableCell>
+                  <TableCell className="font-mono tabular">{r.pasien.nomorRm}</TableCell>
+                  <TableCell className="max-w-64 truncate">
+                    {r.diagnosisUtama ? (
+                      <>
+                        <span className="font-mono">{r.diagnosisUtama.icdKode}</span> {r.diagnosisUtama.icdNama}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="max-w-56 truncate">
+                    {ringkasTindakan(r.tindakan) ?? <span className="text-muted-foreground">—</span>}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1">
+                      <StatusPemeriksaanBadge status={r.status} koreksi={r.koreksiDraf} />
+                      <PenandaVersi r={r} />
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button asChild variant="ghost" size="sm">
+                      <Link href={tautanKunjungan(r)}>Lihat</Link>
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+      {(cursor || hasil.berikutnya) && (
+        <div className="flex items-center justify-between pt-4 text-body">
+          {cursor ? (
+            <Link href={`/riwayat${parameter({})}`} className="text-primary-text hover:underline">
+              Kembali ke awal daftar
+            </Link>
+          ) : (
+            <span />
+          )}
+          {hasil.berikutnya && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/riwayat${parameter({ setelah: hasil.berikutnya })}`}>Halaman berikutnya</Link>
+            </Button>
+          )}
+        </div>
+      )}
     </>
   );
 }

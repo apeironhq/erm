@@ -271,7 +271,7 @@ export function TabOdontogram({ pemeriksaanId, awal, kamus, riwayat, umur, zona,
           pada kunjungan ini.
         </Alert>
       )}
-      {kamus.length === 0 && !readOnly && (
+      {!kamus.some((k) => k.aktif) && !readOnly && (
         <Alert tone="warning" title="Kamus kondisi gigi belum tersedia">
           Status gigi tetap dapat dicatat. Temuan dapat ditambahkan setelah kamus kondisi diisi di Master data.
         </Alert>
@@ -345,7 +345,7 @@ export function TabOdontogram({ pemeriksaanId, awal, kamus, riwayat, umur, zona,
               Temuan tersebut tetap tersimpan dan tercantum di ringkasan di bawah.
             </Alert>
           )}
-          <LegendaOdontogram kamus={kamus} />
+          <LegendaOdontogram kamus={kamus.filter((k) => k.aktif || odo.temuan.some((t) => t.kondisiId === k.id))} />
         </div>
 
         <div className="flex flex-col gap-4 @min-[960px]:sticky @min-[960px]:top-4">

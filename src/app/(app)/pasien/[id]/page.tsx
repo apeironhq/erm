@@ -12,7 +12,8 @@ import { db } from "@/server/db";
 import { ambilPasien, catatAksesPasien, riwayatRevisi } from "@/server/pasien/service";
 import { profilPraktik } from "@/server/profil";
 import { StatusPemeriksaanBadge } from "@/components/rekam-medis/status-badge";
-import { riwayatPemeriksaanPasien } from "@/server/pemeriksaan/service";
+import { daftarRiwayat } from "@/server/riwayat";
+import { PenandaVersi, ringkasTindakan, tautanKunjungan } from "@/components/riwayat/label";
 import { StatusPasien } from "./status-pasien";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export default async function DetailPasienPage({ params }: { params: Promise<{ i
     profilPraktik(),
     riwayatRevisi(p.id),
     db.masterJenisPasien.findMany({ select: { id: true, nama: true } }),
-    riwayatPemeriksaanPasien(p.id),
+    daftarRiwayat({ pasienId: p.id, status: "semua", periode: "semua", ukuran: 200 }).then((r) => r.data),
   ]);
   await catatAksesPasien(p.id);
   const zona = profil?.zonaWaktu ?? ZONA_DEFAULT;
@@ -199,11 +200,12 @@ export default async function DetailPasienPage({ params }: { params: Promise<{ i
           ) : (
             <ol className="flex flex-col gap-2">
               {kunjungan.map((k) => {
-                const dx = k.versiAktif?.diagnosis[0];
-                const tl = k.versiAktif?.tindakLanjut;
+                const dx = k.diagnosisUtama;
+                const tindakan = ringkasTindakan(k.tindakan);
                 return (
                   <li
                     key={k.id}
+                    data-kunjungan={k.id}
                     className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-panel border border-border bg-surface px-4 py-3"
                   >
                     <span className="w-44 tabular">
@@ -219,16 +221,18 @@ export default async function DetailPasienPage({ params }: { params: Promise<{ i
                       ) : (
                         <span className="text-muted-foreground">Diagnosis belum diisi</span>
                       )}
-                      {tl?.tanggalKontrol && (
+                      {tindakan && <span className="text-muted-foreground"> · {tindakan}</span>}
+                      {k.tanggalKontrol && (
                         <span className="text-muted-foreground">
                           {" "}
-                          · kontrol {formatTanggalIso(tl.tanggalKontrol.toISOString().slice(0, 10), "pendek")}
+                          · kontrol {formatTanggalIso(k.tanggalKontrol, "pendek")}
                         </span>
                       )}
                     </span>
-                    <StatusPemeriksaanBadge status={k.status} koreksi={k.versi.length > 0} />
+                    <StatusPemeriksaanBadge status={k.status} koreksi={k.koreksiDraf} />
+                    <PenandaVersi r={k} />
                     <Button asChild variant={k.status === "DRAF" ? "outline" : "ghost"} size="sm">
-                      <Link href={`/rekam-medis/${k.id}`}>{k.status === "DRAF" ? "Lanjutkan" : "Lihat"}</Link>
+                      <Link href={tautanKunjungan(k)}>{k.status === "DRAF" ? "Lanjutkan" : "Lihat"}</Link>
                     </Button>
                   </li>
                 );

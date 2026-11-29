@@ -1,0 +1,99 @@
+import "server-only";
+import { addHari, awalHari, isZonaPraktik, tanggalKey, ZONA_DEFAULT, type ZonaPraktik } from "@/lib/time";
+import { db } from "./db";
+import { dariTanggal, keTanggal } from "./pasien/service";
+import { profilPraktik } from "./profil";
+
+export const HARI_TREN = 14;
+export const HARI_KONTROL = 30;
+
+export async function ringkasanDashboard(sekarang = new Date()) {
+  const z = (await profilPraktik())?.zonaWaktu;
+  const zona: ZonaPraktik = isZonaPraktik(z) ? z : ZONA_DEFAULT;
+  const hari = tanggalKey(sekarang, zona);
+  const awal = awalHari(hari, zona);
+  const besok = awalHari(addHari(hari, 1), zona);
+  const awalTren = awalHari(addHari(hari, -(HARI_TREN - 1)), zona);
+
+  const [totalPasien, hariIni, draf, bayar, trenRows, terbaru, kontrol] = await Promise.all([
+    db.pasien.count({ where: { aktif: true } }),
+    db.pemeriksaan.count({ where: { status: { not: "BATAL" }, waktuKunjungan: { gte: awal, lt: besok } } }),
+    db.pemeriksaan.count({ where: { status: "DRAF" } }),
+    db.pembayaran.aggregate({
+      where: { tanggalBayar: keTanggal(hari), pemeriksaan: { status: { not: "BATAL" } } },
+      _sum: { nominal: true },
+      _count: true,
+    }),
+    db.$queryRaw<{ hari: string; jumlah: number }[]>`
+      SELECT to_char((waktu_kunjungan AT TIME ZONE ${zona})::date, 'YYYY-MM-DD') AS hari, count(*)::int AS jumlah
+      FROM pemeriksaan
+      WHERE status <> 'BATAL' AND waktu_kunjungan >= ${awalTren} AND waktu_kunjungan < ${besok}
+      GROUP BY 1`,
+    db.pemeriksaan.findMany({
+      orderBy: [{ waktuKunjungan: "desc" }, { id: "desc" }],
+      take: 8,
+      select: {
+        id: true,
+        waktuKunjungan: true,
+        status: true,
+        pasien: { select: { nama: true, nomorRm: true } },
+        versi: { where: { status: "DRAF", jenis: "KOREKSI" }, select: { id: true } },
+      },
+    }),
+    db.tindakLanjut.findMany({
+      where: {
+        tanggalKontrol: { gte: keTanggal(hari), lte: keTanggal(addHari(hari, HARI_KONTROL)) },
+        versi: { aktifUntuk: { status: { not: "BATAL" } } },
+      },
+      orderBy: [{ tanggalKontrol: "asc" }],
+      take: 8,
+      select: {
+        tanggalKontrol: true,
+        instruksi: true,
+        versi: {
+          select: {
+            aktifUntuk: { select: { id: true, pasien: { select: { id: true, nama: true, nomorRm: true } } } },
+          },
+        },
+      },
+    }),
+  ]);
+
+  const peta = new Map(trenRows.map((r) => [r.hari, r.jumlah]));
+  const tren = Array.from({ length: HARI_TREN }, (_, i) => {
+    const h = addHari(hari, i - (HARI_TREN - 1));
+    return { hari: h, jumlah: peta.get(h) ?? 0 };
+  });
+
+  return {
+    zona,
+    hari,
+    totalPasien,
+    pemeriksaanHariIni: hariIni,
+    draf,
+    pembayaranHariIni: Number(bayar._sum.nominal ?? 0),
+    jumlahPembayaranHariIni: bayar._count,
+    tren,
+    terbaru: terbaru.map((t) => ({
+      id: t.id,
+      waktuKunjungan: t.waktuKunjungan,
+      status: t.status,
+      koreksiDraf: t.versi.length > 0,
+      pasien: t.pasien,
+    })),
+    kontrol: kontrol.flatMap((k) =>
+      k.versi.aktifUntuk && k.tanggalKontrol
+        ? [
+            {
+              tanggal: dariTanggal(k.tanggalKontrol),
+              instruksi: k.instruksi,
+              pemeriksaanId: k.versi.aktifUntuk.id,
+              pasien: k.versi.aktifUntuk.pasien,
+            },
+          ]
+        : [],
+    ),
+  };
+}
+
+export type RingkasanDashboard = Awaited<ReturnType<typeof ringkasanDashboard>>;
