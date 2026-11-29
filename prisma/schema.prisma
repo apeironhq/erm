@@ -495,3 +495,43 @@ model PembayaranRevisi {
   @@index([pemeriksaanId, dibuatAt])
   @@map("pembayaran_revisi")
 }
+
+enum JenisBackup {
+  HARIAN
+  MANUAL
+  PRE_RESTORE
+  PRE_UPDATE
+}
+
+enum StatusBackup {
+  BERHASIL
+  GAGAL
+  DIHAPUS
+}
+
+model BackupRiwayat {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  jenis         JenisBackup
+  status        StatusBackup
+  lokasi        String?
+  ukuran        BigInt?
+  checksum      String?
+  schemaVersion String?      @map("schema_version")
+  pesan         String?
+  dimulaiAt     DateTime     @map("dimulai_at") @db.Timestamptz(6)
+  selesaiAt     DateTime     @default(now()) @map("selesai_at") @db.Timestamptz(6)
+
+  @@index([jenis, status, selesaiAt])
+  @@map("backup_riwayat")
+}
+
+model PengaturanBackup {
+  id              Int      @id @default(1) @db.SmallInt
+  lokasi          String?
+  otomatis        Boolean  @default(true)
+  retensiHarian   Int      @default(14) @map("retensi_harian") @db.SmallInt
+  retensiMingguan Int      @default(8) @map("retensi_mingguan") @db.SmallInt
+  diubahAt        DateTime @default(now()) @updatedAt @map("diubah_at") @db.Timestamptz(6)
+
+  @@map("pengaturan_backup")
+}

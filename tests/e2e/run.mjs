@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -110,6 +111,9 @@ const SIZES = [
   { label: "1920x1080-100", w: 1920, h: 1032 },
 ];
 
+let berkasBackupA = null;
+let isiBackupA = null;
+let keduaIdGlobal = null;
 const dirA = await mkdtemp(path.join(os.tmpdir(), "bd-e2e-a-"));
 const dirB = await mkdtemp(path.join(os.tmpdir(), "bd-e2e-b-"));
 let a = await launch(dirA);
@@ -1402,6 +1406,73 @@ try {
       assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
   });
 
+  const stubDialog = (nilai) =>
+    app.evaluate(({ dialog }, v) => {
+      dialog.showOpenDialog = async () => ({ canceled: !v, filePaths: v ? [v] : [] });
+    }, nilai);
+  const folderBackup = path.join(dirA, "..", `bd-e2e-backup-${Date.now()}`);
+
+  await step("backup: manual terenkripsi ke folder pilihan dengan peringatan drive sama", async () => {
+    await page.goto(`${origin}/pengaturan#backup`);
+    await page.locator("[data-status-backup]").waitFor();
+    await stubDialog(folderBackup);
+    await page.getByRole("button", { name: "Pilih folder" }).click();
+    await page.locator("[data-lokasi-backup]").getByText(folderBackup).waitFor();
+    await page.getByText("Backup berada di drive yang sama dengan data").waitFor();
+    await page.getByRole("button", { name: "Simpan pengaturan backup" }).click();
+    await page.getByText("Pengaturan backup disimpan").waitFor();
+    await page.getByRole("button", { name: "Cadangkan sekarang" }).click();
+    await page.getByText(/^Backup tersimpan: BrinaDental-manual-/).waitFor({ timeout: 60_000 });
+    await page.locator('[data-riwayat-backup="BERHASIL"]').first().waitFor();
+    const berkas = (await readdir(folderBackup)).filter((f) => f.endsWith(".bdbak"));
+    assert(berkas.length === 1, `berkas backup ${berkas.join(", ")}`);
+    berkasBackupA = path.join(folderBackup, berkas[0]);
+    keduaIdGlobal = keduaPemeriksaanId;
+    const isi = await readFile(berkasBackupA);
+    assert(!isi.includes(Buffer.from("Rina Sintetis Uji")), "nama pasien terbaca di berkas backup");
+    [isiBackupA] = await sql(
+      app,
+      `SELECT (SELECT count(*)::int FROM pasien) AS pasien, (SELECT count(*)::int FROM pemeriksaan) AS pemeriksaan,
+              (SELECT count(*)::int FROM consent WHERE tanda_tangan_png IS NOT NULL) AS ttd,
+              (SELECT count(*)::int FROM pembayaran) AS pembayaran`,
+    );
+    const [r] = await sql(app, "SELECT status::text, lokasi FROM backup_riwayat ORDER BY selesai_at DESC LIMIT 1");
+    assert(r.status === "BERHASIL" && r.lokasi === berkasBackupA, `riwayat ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(evidence, "t9-backup.png") });
+  });
+
+  await step("restore: berkas rusak ditolak tanpa menyentuh data aktif", async () => {
+    const rusak = path.join(folderBackup, "rusak.bdbak");
+    const isi = await readFile(berkasBackupA);
+    await writeFile(rusak, isi.subarray(0, isi.length - 4096));
+    await stubDialog(rusak);
+    const panel = page.locator("[data-panel-restore]");
+    await panel.getByRole("button", { name: "Pilih berkas backup" }).click();
+    await panel.locator("[data-berkas-restore]").getByText("rusak.bdbak").waitFor();
+    await panel.getByRole("button", { name: "Periksa backup" }).click();
+    await panel.getByText("Berkas backup rusak atau tidak lengkap.").waitFor({ timeout: 60_000 });
+    const [{ n }] = await sql(app, "SELECT count(*)::int AS n FROM pasien");
+    assert(n === isiBackupA.pasien, "data aktif berubah");
+    const dbs = await sql(app, "SELECT datname FROM pg_database WHERE datname = 'brinadental_restore'");
+    assert(dbs.length === 0, "database pemulihan sementara tertinggal");
+    await rm(rusak, { force: true });
+  });
+
+  await step("audit: daftar terfilter dan verifikasi rantai utuh (AC-26)", async () => {
+    await page.goto(`${origin}/pengaturan/audit?kategori=backup`);
+    await page.locator('[data-audit="backup.berhasil"]').first().waitFor();
+    const aksi = await page
+      .locator("tbody tr[data-audit]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("data-audit")));
+    assert(
+      aksi.every((a) => /^(backup|restore|audit)\./.test(a)),
+      `filter kategori ${aksi.join(", ")}`,
+    );
+    await page.getByRole("button", { name: "Verifikasi integritas" }).click();
+    await page.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
+    await page.screenshot({ path: path.join(evidence, "t9-audit.png") });
+  });
+
   for (const size of SIZES) {
     await step(`tata letak ${size.label} (${size.w}×${size.h} logis)`, async () => {
       await app.evaluate(({ BrowserWindow }, s) => {
@@ -1498,6 +1569,25 @@ try {
     assert((await page.locator("ol li").count()) === 2, "diagnosis hilang setelah mulai ulang");
     await tunggaTersimpan();
   });
+  await step("database: mati saat aplikasi berjalan lalu pulih dengan Coba lagi (AC-18)", async () => {
+    const [{ n: sebelum }] = await sql(app, "SELECT count(*)::int AS n FROM pasien");
+    execFileSync(
+      path.join(root, "vendor", "pgsql", "bin", "pg_ctl.exe"),
+      ["stop", "-D", path.join(dirA, "pgdata"), "-m", "immediate", "-w"],
+      {
+        stdio: "ignore",
+      },
+    );
+    await page.getByText("Database lokal tidak terhubung").waitFor({ timeout: 30_000 });
+    await page.getByText("tidak ada yang direset").waitFor();
+    await page.screenshot({ path: path.join(evidence, "t9-database-terputus.png") });
+    await page.getByRole("button", { name: "Coba lagi" }).click();
+    await page.waitForURL(/\/login$/, { timeout: 120_000 });
+    await masuk(page, "dokter.uji", rahasia.loginBaru);
+    await waitPath(page, "/dashboard");
+    const [{ n: sesudah }] = await sql(app, "SELECT count(*)::int AS n FROM pasien");
+    assert(sesudah === sebelum, `pasien ${sebelum} → ${sesudah}`);
+  });
   await app.close();
 } finally {
   await a.app.close().catch(() => {});
@@ -1509,6 +1599,57 @@ await step("instalasi B terpisah: tidak membawa akun A", async () => {
     assert(pathnameOf(b.page) === "/setup", `instalasi B membuka ${pathnameOf(b.page)}`);
     const rows = await sql(b.app, "SELECT count(*)::int AS n FROM akun_dokter");
     assert(rows[0].n === 0, "instalasi B sudah memiliki akun");
+  } finally {
+    await b.app.close();
+  }
+});
+
+await step("restore: backup instalasi A dipulihkan ke instalasi baru B dengan kata sandi backup (AC-19)", async () => {
+  assert(berkasBackupA, "berkas backup A tidak tersedia");
+  const b = await launch(dirB);
+  try {
+    const p = b.page;
+    await p.getByRole("link", { name: "Sudah punya backup? Pulihkan data dari backup" }).click();
+    await p.waitForURL(/\/setup\/pulihkan$/);
+    await b.app.evaluate(({ dialog }, v) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [v] });
+    }, berkasBackupA);
+    await p.getByRole("button", { name: "Pilih berkas backup" }).click();
+    await p.getByRole("button", { name: "Periksa backup" }).click();
+    await p.getByText("Masukkan kata sandi backup.").first().waitFor();
+    await p.getByLabel("Kata sandi backup").fill("sandi-yang-salah");
+    await p.getByRole("button", { name: "Periksa backup" }).click();
+    await p.getByText("Kata sandi backup tidak sesuai.").first().waitFor({ timeout: 60_000 });
+    await p.getByLabel("Kata sandi backup").fill(rahasia.backup);
+    await p.getByRole("button", { name: "Periksa backup" }).click();
+    await p.locator("[data-dampak-restore]").waitFor({ timeout: 120_000 });
+    const pasienBackup = Number(await p.locator('[data-isi-backup="pasien"]').innerText());
+    assert(pasienBackup === isiBackupA.pasien, `pasien di backup ${pasienBackup}`);
+    await p.getByLabel("Ketik PULIHKAN untuk mengonfirmasi").fill("PULIHKAN");
+    await p.screenshot({ path: path.join(evidence, "t9-restore.png") });
+    await p.getByRole("button", { name: "Pulihkan data" }).click();
+    await p.waitForURL(/\/login$/, { timeout: 180_000 });
+    await masuk(p, "dokter.uji", rahasia.loginBaru);
+    await waitPath(p, "/dashboard");
+    const [isi] = await sql(
+      b.app,
+      `SELECT (SELECT count(*)::int FROM pasien) AS pasien, (SELECT count(*)::int FROM pemeriksaan) AS pemeriksaan,
+              (SELECT count(*)::int FROM consent WHERE tanda_tangan_png IS NOT NULL) AS ttd,
+              (SELECT count(*)::int FROM pembayaran) AS pembayaran`,
+    );
+    assert(
+      JSON.stringify(isi) === JSON.stringify(isiBackupA),
+      `isi B ${JSON.stringify(isi)} vs A ${JSON.stringify(isiBackupA)}`,
+    );
+    assert(isi.ttd >= 2 && isi.pembayaran >= 1, `tanda tangan ${isi.ttd}, pembayaran ${isi.pembayaran}`);
+    const aksi = (await sql(b.app, "SELECT aksi FROM audit_log WHERE aksi = 'restore.selesai'")).length;
+    assert(aksi === 1, "pemulihan tidak tercatat di audit");
+    await p.goto(`${new URL(p.url()).origin}/pengaturan#audit`);
+    await p.getByRole("button", { name: "Verifikasi integritas" }).click();
+    await p.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
+    await p.goto(`${new URL(p.url()).origin}/riwayat/${keduaIdGlobal}`);
+    await p.getByRole("tab", { name: "Informed Consent" }).click();
+    await p.getByText("Setuju", { exact: false }).first().waitFor();
   } finally {
     await b.app.close();
   }

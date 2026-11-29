@@ -7,6 +7,7 @@ import { StatusBar } from "@/components/shell/status-bar";
 import { TitleBar } from "@/components/shell/title-bar";
 import { appVersion, devToolsEnabled } from "@/lib/env";
 import { wajibAktif } from "@/server/auth/guard";
+import { statusBackup } from "@/server/backup/service";
 import { profilPraktik } from "@/server/profil";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const sesi = await wajibAktif();
   const profil = await profilPraktik();
   if (!profil) redirect("/setup");
+  const backup = await statusBackup().catch(() => ({ terlambat: false }));
   const store = await cookies();
   const collapsed = store.get("bd_sidebar")?.value === "1";
   return (
@@ -31,7 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="mx-auto w-full max-w-[1440px] px-4 py-6 lg:px-6">{children}</div>
         </main>
       </div>
-      <StatusBar version={appVersion()} />
+      <StatusBar version={appVersion()} backupTerlambat={backup.terlambat} />
       <SessionGuard idleMenit={sesi.idleMenit} />
       <Shortcuts />
     </div>

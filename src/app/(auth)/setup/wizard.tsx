@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, ImagePlus, X } from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
 import { useActionState } from "react";
 import type { ZodType } from "zod";
@@ -169,7 +170,16 @@ export function WizardSetup() {
           Langkah {step + 1} dari {LANGKAH.length}
         </span>
       }
-      footer={<p>Dental Records, Simplified.</p>}
+      footer={
+        <div className="flex flex-col items-center gap-1">
+          {step === 0 && (
+            <Link href="/setup/pulihkan" className="font-medium text-primary-text hover:underline">
+              Sudah punya backup? Pulihkan data dari backup
+            </Link>
+          )}
+          <p>Dental Records, Simplified.</p>
+        </div>
+      }
     >
       <div className="-mt-2 mb-6 flex gap-1" aria-hidden>
         {LANGKAH.map((l, i) => (

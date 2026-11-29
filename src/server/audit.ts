@@ -68,12 +68,16 @@ export function catatAudit(c: CatatanAudit) {
   return db.$transaction((tx) => tulisAudit(tx, c));
 }
 
-export async function verifikasiRantaiAudit(): Promise<{ utuh: boolean; jumlah: number; rusakDiSeq?: string }> {
+type KlienAudit = Pick<typeof db, "auditLog">;
+
+export async function verifikasiRantaiAudit(
+  klien: KlienAudit = db,
+): Promise<{ utuh: boolean; jumlah: number; rusakDiSeq?: string }> {
   let prev: string | null = null;
   let jumlah = 0;
   let cursor: bigint | undefined;
   for (;;) {
-    const batch = await db.auditLog.findMany({
+    const batch = await klien.auditLog.findMany({
       orderBy: { seq: "asc" },
       take: 1000,
       ...(cursor !== undefined ? { cursor: { seq: cursor }, skip: 1 } : {}),

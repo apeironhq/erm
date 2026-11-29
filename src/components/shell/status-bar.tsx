@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleAlert, Database, Loader2, Wifi, WifiOff } from "lucide-react";
+import { CircleAlert, Database, DatabaseBackup, Loader2, Wifi, WifiOff } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import type { InternetState } from "@/types/brinadental";
@@ -9,7 +10,7 @@ type DbState = "checking" | "ok" | "error";
 
 const POLL_MS = 15_000;
 
-export function StatusBar({ version }: { version: string }) {
+export function StatusBar({ version, backupTerlambat = false }: { version: string; backupTerlambat?: boolean }) {
   const [db, setDb] = useState<DbState>("checking");
   const [internet, setInternet] = useState<InternetState>("checking");
 
@@ -55,6 +56,15 @@ export function StatusBar({ version }: { version: string }) {
             ? "Database terhubung"
             : "Database lokal tidak terhubung"}
       </span>
+      {backupTerlambat && (
+        <Link
+          href="/pengaturan#backup"
+          className="flex items-center gap-1.5 font-medium text-warning hover:underline"
+          data-backup-terlambat
+        >
+          <DatabaseBackup aria-hidden className="size-3.5" /> Backup harian terlewat
+        </Link>
+      )}
       <span className="flex items-center gap-1.5">
         {internet === "offline" ? (
           <WifiOff aria-hidden className="size-3.5" />

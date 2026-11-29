@@ -2,6 +2,15 @@ import { safeStorage } from "electron";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 
+export class RpcError extends Error {
+  constructor(
+    public kode: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export type Handler = (params: Record<string, unknown>) => unknown | Promise<unknown>;
 
 const MAX_BODY = 64 * 1024;
@@ -62,6 +71,7 @@ export function startMainRpc(log: (m: string) => void, tambahan: Record<string, 
       send(200, { result: await handler(body.params ?? {}) });
     } catch (err) {
       log(`rpc gagal: ${err instanceof Error ? err.message : String(err)}`);
+      if (err instanceof RpcError) return send(400, { error: err.message, kode: err.kode });
       send(500, { error: "Permintaan gagal diproses" });
     }
   });

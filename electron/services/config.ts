@@ -10,6 +10,7 @@ export type AppConfig = {
   theme: ThemePref;
   sidebarCollapsed: boolean;
   window?: WindowState;
+  instalasiId?: string;
 };
 
 const file = path.join(paths.config, "config.json");

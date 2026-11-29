@@ -25,9 +25,18 @@ type Props = {
   pilihan?: Pilihan[];
   fokus?: boolean;
   dengarShortcut?: boolean;
+  sembunyikanCari?: boolean;
 };
 
-export function FilterBar({ q, placeholder, labelCari, pilihan = [], fokus = false, dengarShortcut = false }: Props) {
+export function FilterBar({
+  q,
+  placeholder,
+  labelCari,
+  pilihan = [],
+  fokus = false,
+  dengarShortcut = false,
+  sembunyikanCari = false,
+}: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -43,6 +52,7 @@ export function FilterBar({ q, placeholder, labelCari, pilihan = [], fokus = fal
         else p.delete(k);
       }
       p.delete("setelah");
+      p.delete("sebelum");
       p.delete("cari");
       start(() => router.replace(`${pathname}${p.size ? `?${p}` : ""}`));
     },
@@ -68,7 +78,7 @@ export function FilterBar({ q, placeholder, labelCari, pilihan = [], fokus = fal
 
   return (
     <div className="flex flex-wrap items-center gap-3 pb-4">
-      <div className="relative min-w-64 flex-1">
+      <div className={cn("relative min-w-64 flex-1", sembunyikanCari && "hidden")}>
         <Search
           aria-hidden
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"

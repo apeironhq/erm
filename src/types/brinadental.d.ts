@@ -20,6 +20,8 @@ export type BrinaDentalBridge = {
   onSessionLocked: (cb: () => void) => () => void;
   print: () => Promise<boolean>;
   setDirty: (dirty: boolean) => Promise<void>;
+  pilihFolderBackup: () => Promise<string | null>;
+  pilihBerkasBackup: () => Promise<string | null>;
 };
 
 declare global {

@@ -5,19 +5,24 @@ import {
   ipcMain,
   nativeTheme,
   powerMonitor,
+  safeStorage,
   session,
   shell,
   type IpcMainInvokeEvent,
   type WebContents,
 } from "electron";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
 import path from "node:path";
+import { Client } from "pg";
 import { errorMessage, log } from "./log";
 import { paths } from "./paths";
 import { errorScreen, splashScreen } from "./screens";
+import { BackupError, layananBackup, type HasilBackup } from "./services/backup";
+import type { JenisBackup } from "./services/bdbak";
 import { readConfig, updateConfig, type ThemePref } from "./services/config";
 import { watchInternet, type Internet } from "./services/connectivity";
-import { startMainRpc, type MainRpc } from "./services/main-rpc";
+import { RpcError, startMainRpc, type Handler, type MainRpc } from "./services/main-rpc";
 import { MigrationError, applyMigrations } from "./services/migrations";
 import { freePort } from "./services/net";
 import { startNextServer, type NextServer } from "./services/next-server";
@@ -45,6 +50,119 @@ let dirty = false;
 let closeConfirmed = false;
 let quitting = false;
 let layarPasien = false;
+let backup: ReturnType<typeof layananBackup> | null = null;
+let memulihkan = false;
+let dbGagal = false;
+let gagalBeruntun = 0;
+let restoreSelesai: Record<string, unknown> | null = null;
+const JENIS_BACKUP: JenisBackup[] = ["HARIAN", "MANUAL", "PRE_RESTORE", "PRE_UPDATE"];
+
+function instalasiId() {
+  return readConfig().instalasiId ?? updateConfig({ instalasiId: randomUUID() }).instalasiId!;
+}
+
+function pathMutlak(v: unknown, akhiran?: string) {
+  if (typeof v !== "string" || !path.isAbsolute(v) || v.includes("\0")) return null;
+  if (akhiran && !v.toLowerCase().endsWith(akhiran)) return null;
+  return v;
+}
+
+function aman(fn: Handler): Handler {
+  return async (params) => {
+    try {
+      return await fn(params);
+    } catch (err) {
+      if (err instanceof BackupError) throw new RpcError(err.kode, err.message);
+      throw err;
+    }
+  };
+}
+
+function layanan() {
+  if (!backup) throw new RpcError("TIDAK_SIAP", "Layanan backup belum siap.");
+  return backup;
+}
+
+async function panggilInternal(jalur: string, body?: unknown) {
+  if (!server) return null;
+  return fetch(`${server.origin}${jalur}`, {
+    method: "POST",
+    headers: { "x-bd-launch": launchToken, "x-bd-internal": internalToken, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function jalankanPemulihan(pre: HasilBackup | null) {
+  memulihkan = true;
+  try {
+    await win?.loadURL(splashScreen("Memulihkan data…"));
+    const s = server;
+    server = null;
+    if (s) await s.stop();
+    const hasil = await layanan().tukarDatabase();
+    restoreSelesai = {
+      backup: {
+        appVersion: hasil.header.appVersion,
+        schemaVersion: hasil.header.schemaVersion,
+        createdAt: hasil.header.createdAt,
+        jenis: hasil.header.jenis,
+      },
+      databaseSebelumnya: hasil.databaseSebelumnya,
+      preRestore: pre,
+    };
+  } catch (err) {
+    log("backup", `pemulihan gagal, data aktif tidak diubah: ${errorMessage(err)}`);
+    restoreSelesai = null;
+  } finally {
+    memulihkan = false;
+    await boot();
+  }
+}
+
+async function cekDatabase(url: string) {
+  const c = new Client({ connectionString: url, connectionTimeoutMillis: 3000, query_timeout: 3000 });
+  c.on("error", () => {});
+  try {
+    await c.connect();
+    await c.query("SELECT 1");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await c.end().catch(() => {});
+  }
+}
+
+async function awasiDatabase() {
+  if (!server || !pg || booting || memulihkan || dbGagal) return;
+  if (await cekDatabase(pg.url("postgres"))) {
+    gagalBeruntun = 0;
+    return;
+  }
+  gagalBeruntun++;
+  if (gagalBeruntun < 2) return;
+  dbGagal = true;
+  log("postgres", "layanan database tidak merespons saat aplikasi berjalan");
+  const s = server;
+  server = null;
+  await s?.stop().catch(() => {});
+  await win?.loadURL(
+    errorScreen(
+      "Database lokal tidak terhubung",
+      "Layanan database berhenti saat aplikasi berjalan. Data yang sudah tersimpan tidak diubah dan tidak ada yang direset. Pilih Coba lagi untuk menyalakan ulang layanan database. Jika masih gagal, buka folder log untuk bantuan pemulihan.",
+    ),
+  );
+}
+
+async function cekBackupOtomatis() {
+  if (!server || booting || memulihkan || dbGagal) return;
+  try {
+    const res = await panggilInternal("/api/internal/backup-otomatis");
+    if (res && !res.ok) log("backup", `pemeriksaan backup otomatis: ${res.status}`);
+  } catch (err) {
+    log("backup", `pemeriksaan backup otomatis gagal: ${errorMessage(err)}`);
+  }
+}
 
 function isOwnOrigin(url: string) {
   return !!server && (url === server.origin || url.startsWith(`${server.origin}/`));
@@ -178,6 +296,18 @@ async function boot() {
     });
     await pg.start();
     await pg.ensureDatabase("brinadental");
+    backup = layananBackup({
+      pgBin: paths.pgBin,
+      dataRoot: paths.dataRoot,
+      migrationsDir: paths.migrations,
+      appVersion: app.getVersion(),
+      instalasiId,
+      urlDb: (nama) => pg!.url(nama),
+      dpapiEnkripsi: (teks) => safeStorage.encryptString(teks).toString("base64"),
+      dpapiDekripsi: (data) => safeStorage.decryptString(Buffer.from(data, "base64")),
+      log: (m) => log("backup", m),
+    });
+
     const databaseUrl = pg.url("brinadental");
     if (!paths.isPackaged) Object.assign(globalThis, { __bd: { databaseUrl } });
 
@@ -198,6 +328,35 @@ async function boot() {
         log("main", aktif ? "layar pasien dimulai" : "layar pasien selesai");
         return true;
       },
+      "backup.info": aman(({ folder }) => layanan().info(pathMutlak(folder) ?? undefined)),
+      "backup.buat": aman(({ jenis, folder }) => {
+        if (!JENIS_BACKUP.includes(jenis as JenisBackup)) throw new RpcError("VALIDASI", "Jenis backup tidak dikenal.");
+        return layanan().buat(jenis as JenisBackup, pathMutlak(folder) ?? undefined);
+      }),
+      "backup.hapus": aman(async ({ berkas }) => {
+        const p = pathMutlak(berkas, ".bdbak");
+        if (!p) throw new RpcError("VALIDASI", "Berkas backup tidak valid.");
+        await rm(p, { force: true });
+        return true;
+      }),
+      "restore.siapkan": aman(({ berkas, sandi }) => {
+        const p = pathMutlak(berkas);
+        if (!p) throw new RpcError("VALIDASI", "Pilih berkas backup.");
+        return layanan().siapkanRestore(p, typeof sandi === "string" && sandi ? sandi : null);
+      }),
+      "restore.batal": aman(async () => {
+        await layanan().batalRestore();
+        return true;
+      }),
+      "restore.terapkan": aman(async ({ preRestore }) => {
+        layanan().siapDipakai();
+        const pre =
+          preRestore === true
+            ? await layanan().buat("PRE_RESTORE", path.join(layanan().folderBawaan, "pre-restore"))
+            : null;
+        setTimeout(() => void jalankanPemulihan(pre), 300);
+        return { preRestore: pre };
+      }),
     });
     const port = await freePort();
     server = await startNextServer({
@@ -225,8 +384,17 @@ async function boot() {
       sameSite: "strict",
     });
     await setUiCookies(server.origin);
+    dbGagal = false;
+    gagalBeruntun = 0;
+    if (restoreSelesai) {
+      const info = restoreSelesai;
+      restoreSelesai = null;
+      const res = await panggilInternal("/api/internal/restore-selesai", info).catch(() => null);
+      log("backup", `pencatatan pemulihan: ${res?.status ?? "gagal"}`);
+    }
     await win?.loadURL(server.origin);
     log("main", "aplikasi siap");
+    setTimeout(() => void cekBackupOtomatis(), 120_000);
   } catch (err) {
     log("main", `gagal memulai: ${errorMessage(err)}`);
     const [title, detail] = describe(err);
@@ -237,6 +405,24 @@ async function boot() {
 }
 
 handle("app:retry", () => boot());
+handle("backup:pilih-folder", async () => {
+  if (!win) return null;
+  const r = await dialog.showOpenDialog(win, {
+    title: "Pilih folder backup",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+});
+handle("backup:pilih-berkas", async () => {
+  if (!win) return null;
+  const r = await dialog.showOpenDialog(win, {
+    title: "Pilih berkas backup",
+    properties: ["openFile"],
+    filters: [{ name: "Backup BrinaDental", extensions: ["bdbak"] }],
+  });
+  return r.canceled ? null : (r.filePaths[0] ?? null);
+});
+
 handle("app:open-logs", () => shell.openPath(paths.logs));
 handle("app:info", () => {
   const cfg = readConfig();
@@ -312,6 +498,8 @@ app.whenReady().then(() => {
   });
   powerMonitor.on("lock-screen", () => void lockAllSessions("lock-screen"));
   powerMonitor.on("suspend", () => void lockAllSessions("suspend"));
+  setInterval(() => void awasiDatabase(), 5000);
+  setInterval(() => void cekBackupOtomatis(), 10 * 60_000);
   internet = watchInternet((state: Internet) => {
     win?.webContents.send("status:internet", state);
   });

@@ -25,4 +25,6 @@ contextBridge.exposeInMainWorld("brinadental", {
   },
   print: () => ipcRenderer.invoke("app:print"),
   setDirty: (dirty: boolean) => ipcRenderer.invoke("guard:dirty", dirty),
+  pilihFolderBackup: () => ipcRenderer.invoke("backup:pilih-folder"),
+  pilihBerkasBackup: () => ipcRenderer.invoke("backup:pilih-berkas"),
 });

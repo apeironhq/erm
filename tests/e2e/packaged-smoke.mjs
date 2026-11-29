@@ -208,6 +208,22 @@ try {
     }
   });
 
+  await langkah("build terpasang: backup terenkripsi, status database, dan verifikasi audit", async () => {
+    const origin = new URL(page.url()).origin;
+    await page.goto(`${origin}/pengaturan#backup`);
+    await page.getByRole("button", { name: "Cadangkan sekarang" }).click();
+    await page.getByText(/^Backup tersimpan: BrinaDental-manual-/).waitFor({ timeout: 120_000 });
+    const folder = path.join(dataDir, "backups");
+    const berkas = (await readdir(folder)).filter((f) => f.endsWith(".bdbak"));
+    if (berkas.length !== 1) throw new Error(`berkas backup: ${berkas.join(", ")}`);
+    const isi = await readFile(path.join(folder, berkas[0]));
+    if (!isi.subarray(0, 6).equals(Buffer.from("BDBAK1"))) throw new Error("format backup tidak dikenali");
+    if (isi.includes(Buffer.from("Pasien Paket Satu"))) throw new Error("data pasien terbaca di backup");
+    await page.locator("[data-status-db]").getByText("Terhubung (lokal)").waitFor();
+    await page.getByRole("button", { name: "Verifikasi integritas" }).click();
+    await page.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
+  });
+
   await langkah("build terpasang: katalog komponen tidak tersedia", async () => {
     const origin = new URL(page.url()).origin;
     await page.goto(`${origin}/dev/komponen`);
