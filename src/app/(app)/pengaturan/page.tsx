@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PanelBackup } from "@/components/backup/panel-backup";
 import { VerifikasiAudit } from "@/components/backup/verifikasi-audit";
+import { PanelPembaruan } from "@/components/pembaruan/panel-pembaruan";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/feedback";
@@ -25,7 +26,7 @@ const KATEGORI = [
   { id: "backup", label: "Backup & pemulihan" },
   { id: "audit", label: "Audit" },
   { id: "database", label: "Status database" },
-  { id: "tentang", label: "Tentang aplikasi" },
+  { id: "tentang", label: "Tentang & pembaruan" },
 ];
 
 function Bagian({
@@ -177,7 +178,7 @@ export default async function PengaturanPage() {
               </Alert>
             )}
           </Bagian>
-          <Bagian id="tentang" judul="Tentang aplikasi">
+          <Bagian id="tentang" judul="Tentang & pembaruan">
             <dl className="grid max-w-md grid-cols-[max-content_1fr] gap-x-8 gap-y-2 text-body">
               <dt className="text-muted-foreground">Aplikasi</dt>
               <dd>BrinaDental ERM</dd>
@@ -189,6 +190,7 @@ export default async function PengaturanPage() {
               <dd>Rekam medis tersimpan secara lokal</dd>
             </dl>
             <p className="text-caption text-muted-foreground">Dental Records, Simplified.</p>
+            <PanelPembaruan />
           </Bagian>
         </div>
       </div>

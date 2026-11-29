@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm, statfs } from "node:fs/promises";
+import { mkdir, open, readdir, rm, statfs } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { Client } from "pg";
@@ -20,7 +20,6 @@ import { applyMigrations } from "./migrations";
 
 export const DB_AKTIF = "brinadental";
 export const DB_RESTORE = "brinadental_restore";
-const AWALAN_LAMA = "brinadental_sebelum_";
 const MB = 1024 * 1024;
 
 export type KodeBackup =
@@ -46,6 +45,7 @@ export type KonteksBackup = {
   dpapiEnkripsi: (teks: string) => string;
   dpapiDekripsi: (data: string) => string;
   log: (m: string) => void;
+  dbAktif?: string;
 };
 
 export type HasilBackup = {
@@ -108,6 +108,9 @@ export function satuDrive(a: string, b: string) {
 
 export function layananBackup(k: KonteksBackup) {
   const folderBawaan = path.join(k.dataRoot, "backups");
+  const dbAktif = k.dbAktif ?? DB_AKTIF;
+  const dbRestore = `${dbAktif}_restore`;
+  const awalanLama = `${dbAktif}_sebelum_`;
   let siap: { berkas: string; header: HeaderBdbak; dibuat: number } | null = null;
 
   async function adminSql(fn: (c: Client) => Promise<void>) {
@@ -123,8 +126,8 @@ export function layananBackup(k: KonteksBackup) {
 
   async function hapusDbRestore() {
     await adminSql(async (c) => {
-      await putusKoneksi(c, [DB_RESTORE]);
-      await c.query(`DROP DATABASE IF EXISTS "${DB_RESTORE}"`);
+      await putusKoneksi(c, [dbRestore]);
+      await c.query(`DROP DATABASE IF EXISTS "${dbRestore}"`);
     });
   }
 
@@ -138,7 +141,7 @@ export function layananBackup(k: KonteksBackup) {
 
   async function buat(jenis: JenisBackup, folder = folderBawaan): Promise<HasilBackup> {
     const dimulaiAt = new Date().toISOString();
-    const url = k.urlDb(DB_AKTIF);
+    const url = k.urlDb(dbAktif);
     const data = await denganKlien(url, async (c) => {
       const kunci = await c.query<{ dek_dpapi: string; dek_terbungkus: string; kdf: KdfInfo }>(
         `SELECT dek_dpapi, dek_terbungkus, kdf FROM kunci_backup WHERE id = 1`,
@@ -251,9 +254,9 @@ export function layananBackup(k: KonteksBackup) {
       }
       await hapusDbRestore();
       await adminSql(async (c) => {
-        await c.query(`CREATE DATABASE "${DB_RESTORE}" TEMPLATE template0 ENCODING 'UTF8'`);
+        await c.query(`CREATE DATABASE "${dbRestore}" TEMPLATE template0 ENCODING 'UTF8'`);
       });
-      const url = k.urlDb(DB_RESTORE);
+      const url = k.urlDb(dbRestore);
       const { dbname, sandi } = pecahUrl(url);
       const proses = jalankan(
         path.join(k.pgBin, "pg_restore.exe"),
@@ -273,7 +276,7 @@ export function layananBackup(k: KonteksBackup) {
       siap = { berkas, header: h, dibuat: Date.now() };
       k.log(`restore disiapkan dari ${path.basename(berkas)}`);
       return {
-        database: DB_RESTORE,
+        database: dbRestore,
         header: {
           appVersion: h.appVersion,
           schemaVersion: h.schemaVersion,
@@ -307,19 +310,19 @@ export function layananBackup(k: KonteksBackup) {
 
   async function tukarDatabase() {
     const s = siapDipakai();
-    const lama = `${AWALAN_LAMA}${stempel().replace("-", "_")}`;
+    const lama = `${awalanLama}${stempel().replace("-", "_")}`;
     await adminSql(async (c) => {
-      await putusKoneksi(c, [DB_AKTIF, DB_RESTORE]);
-      await c.query(`ALTER DATABASE "${DB_AKTIF}" RENAME TO "${lama}"`);
+      await putusKoneksi(c, [dbAktif, dbRestore]);
+      await c.query(`ALTER DATABASE "${dbAktif}" RENAME TO "${lama}"`);
       try {
-        await c.query(`ALTER DATABASE "${DB_RESTORE}" RENAME TO "${DB_AKTIF}"`);
+        await c.query(`ALTER DATABASE "${dbRestore}" RENAME TO "${dbAktif}"`);
       } catch (err) {
-        await c.query(`ALTER DATABASE "${lama}" RENAME TO "${DB_AKTIF}"`);
+        await c.query(`ALTER DATABASE "${lama}" RENAME TO "${dbAktif}"`);
         throw err;
       }
       const sisa = await c.query<{ datname: string }>(
         `SELECT datname FROM pg_database WHERE datname LIKE $1 ORDER BY datname DESC`,
-        [`${AWALAN_LAMA}%`],
+        [`${awalanLama}%`],
       );
       for (const r of sisa.rows.slice(1)) await c.query(`DROP DATABASE IF EXISTS "${r.datname}"`);
     });
@@ -328,5 +331,74 @@ export function layananBackup(k: KonteksBackup) {
     return { header: s.header, databaseSebelumnya: lama };
   }
 
-  return { folderBawaan, buat, info, siapkanRestore, batalRestore, tukarDatabase, siapDipakai };
+  async function verifikasiBerkas(berkas: string) {
+    const infoBerkas = await bacaHeaderBdbak(berkas);
+    const kunci = await denganKlien(k.urlDb(dbAktif), (c) =>
+      c.query<{ dek_dpapi: string }>(`SELECT dek_dpapi FROM kunci_backup WHERE id = 1`),
+    );
+    if (!kunci.rows[0]) throw new BackupError("BELUM_SETUP", "Setup awal belum selesai.");
+    const dek = Buffer.from(k.dpapiDekripsi(kunci.rows[0].dek_dpapi), "base64");
+    const tmp = path.join(k.dataRoot, "tmp");
+    await mkdir(tmp, { recursive: true });
+    const dump = path.join(tmp, `verifikasi-${randomBytes(6).toString("hex")}.dump`);
+    try {
+      await dekripsiBdbak(berkas, infoBerkas, dek, dump);
+      const fh = await open(dump, "r");
+      const awal = Buffer.alloc(5);
+      try {
+        await fh.read(awal, 0, 5, 0);
+      } finally {
+        await fh.close();
+      }
+      if (awal.toString("latin1") !== "PGDMP") throw new BackupError("RUSAK", "Isi backup tidak dikenali.");
+      return infoBerkas.header;
+    } catch (err) {
+      if (err instanceof BackupError) throw err;
+      throw new BackupError("RUSAK", "Backup tidak dapat dibaca kembali.");
+    } finally {
+      await rm(dump, { force: true });
+    }
+  }
+
+  async function cariPraUpdate(schemaVersion: string) {
+    const folder = path.join(folderBawaan, "pre-update");
+    if (!existsSync(folder)) return null;
+    const daftar = (await readdir(folder))
+      .filter((f) => f.endsWith(".bdbak"))
+      .sort()
+      .reverse();
+    for (const nama of daftar) {
+      try {
+        const h = (await bacaHeaderBdbak(path.join(folder, nama))).header;
+        if (h.schemaVersion === schemaVersion && h.instalasiId === k.instalasiId()) return path.join(folder, nama);
+      } catch {
+        continue;
+      }
+    }
+    return null;
+  }
+
+  async function backupPraUpdate() {
+    const hasil = await buat("PRE_UPDATE", path.join(folderBawaan, "pre-update"));
+    try {
+      await verifikasiBerkas(hasil.lokasi);
+    } catch (err) {
+      await rm(hasil.lokasi, { force: true });
+      throw err;
+    }
+    return hasil;
+  }
+
+  return {
+    folderBawaan,
+    buat,
+    info,
+    siapkanRestore,
+    batalRestore,
+    tukarDatabase,
+    siapDipakai,
+    verifikasiBerkas,
+    cariPraUpdate,
+    backupPraUpdate,
+  };
 }

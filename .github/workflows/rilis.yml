@@ -1,0 +1,55 @@
+name: Rilis
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  rilis:
+    runs-on: windows-latest
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Cocokkan tag dengan versi aplikasi
+        shell: bash
+        run: |
+          versi="v$(node -p "require('./package.json').version")"
+          test "$versi" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} tidak sama dengan versi $versi"; exit 1; }
+          test -f "docs/rilis/${GITHUB_REF_NAME}.md" || { echo "Catatan rilis docs/rilis/${GITHUB_REF_NAME}.md belum ada"; exit 1; }
+      - run: npm ci
+      - uses: actions/cache@v4
+        with:
+          path: vendor/pgsql
+          key: pgsql-${{ hashFiles('scripts/postgres.lock.json', 'scripts/fetch-postgres.mjs') }}
+      - run: npm run pg:fetch
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:next
+      - run: npm run build:electron
+      - run: npm run test:e2e
+      - name: Build, tanda tangani, dan terbitkan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: >
+          npx electron-builder --win nsis --publish always
+          -c.publish.provider=github
+          -c.publish.owner="${{ vars.RELEASES_OWNER }}"
+          -c.publish.repo=brinadental-releases
+          -c.publish.releaseType=release
+          -c.win.publisherName="${{ vars.WIN_PUBLISHER_NAME }}"
+          -c.releaseInfo.releaseNotesFile="docs/rilis/${GITHUB_REF_NAME}.md"
+      - name: Uji build terpasang
+        run: npm run test:pkg

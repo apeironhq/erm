@@ -75,7 +75,12 @@ export async function statusBackup(sekarang = new Date()) {
   };
 }
 
-async function catat(jenis: JenisBackup, dimulaiAt: Date, hasil: HasilBackupMain | null, pesan: string | null) {
+export async function catatBackup(
+  jenis: JenisBackup,
+  dimulaiAt: Date,
+  hasil: HasilBackupMain | null,
+  pesan: string | null,
+) {
   await db.$transaction(async (tx) => {
     const r = await tx.backupRiwayat.create({
       data: hasil
@@ -119,10 +124,10 @@ export async function jalankanBackup(
       err instanceof MainRpcError || err instanceof Error
         ? err.message
         : "Backup gagal dibuat karena kendala tak dikenal.";
-    await catat(jenis, dimulaiAt, null, pesan.slice(0, 500));
+    await catatBackup(jenis, dimulaiAt, null, pesan.slice(0, 500));
     throw new DomainError("VALIDASI", pesan);
   }
-  await catat(jenis, dimulaiAt, hasil, null);
+  await catatBackup(jenis, dimulaiAt, hasil, null);
   await terapkanRetensi(p.retensiHarian, p.retensiMingguan, penghapus);
   return hasil;
 }

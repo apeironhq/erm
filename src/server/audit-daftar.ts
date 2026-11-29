@@ -12,7 +12,7 @@ export const KATEGORI_AUDIT = {
   consent: { label: "Consent", awalan: ["consent."] },
   pembayaran: { label: "Pembayaran", awalan: ["pembayaran."] },
   master: { label: "Data master", awalan: ["master.", "icd10."] },
-  backup: { label: "Backup dan pemulihan", awalan: ["backup.", "restore.", "audit."] },
+  backup: { label: "Backup, pemulihan, dan pembaruan", awalan: ["backup.", "restore.", "audit.", "pembaruan."] },
   pengaturan: { label: "Profil dan pengaturan", awalan: ["profil.", "keamanan.", "setup."] },
 } as const;
 

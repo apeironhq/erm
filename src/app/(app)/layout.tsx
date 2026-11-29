@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { DialogPembaruan } from "@/components/pembaruan/dialog-pembaruan";
 import { SessionGuard } from "@/components/shell/session-guard";
 import { Shortcuts } from "@/components/shell/shortcuts";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -36,6 +37,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <StatusBar version={appVersion()} backupTerlambat={backup.terlambat} />
       <SessionGuard idleMenit={sesi.idleMenit} />
       <Shortcuts />
+      <DialogPembaruan />
     </div>
   );
 }

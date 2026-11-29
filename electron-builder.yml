@@ -1,6 +1,7 @@
 appId: id.brinadental.erm
 productName: BrinaDental ERM
 copyright: BrinaDental
+publish: null
 directories:
   output: release
   buildResources: build
@@ -29,8 +30,10 @@ extraResources:
       - "**/*"
 win:
   target: nsis
+  icon: build/icon.ico
   artifactName: BrinaDental-Setup-${version}.exe
-  signAndEditExecutable: false
+  signAndEditExecutable: true
+  verifyUpdateCodeSignature: true
 nsis:
   oneClick: false
   perMachine: false
@@ -40,3 +43,8 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: BrinaDental ERM
   uninstallDisplayName: BrinaDental ERM
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  runAfterFinish: true
+  differentialPackage: false

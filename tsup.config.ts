@@ -7,7 +7,7 @@ export default defineConfig({
   platform: "node",
   target: "node22",
   bundle: true,
-  noExternal: [/^pg(-.*)?$/, /^pgpass$/, /^postgres-/, /^split2$/],
+  noExternal: [/^(?!electron$|pg-native$).+/],
   external: ["electron", "pg-native"],
   clean: true,
   sourcemap: false,

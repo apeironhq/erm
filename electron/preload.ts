@@ -27,4 +27,19 @@ contextBridge.exposeInMainWorld("brinadental", {
   setDirty: (dirty: boolean) => ipcRenderer.invoke("guard:dirty", dirty),
   pilihFolderBackup: () => ipcRenderer.invoke("backup:pilih-folder"),
   pilihBerkasBackup: () => ipcRenderer.invoke("backup:pilih-berkas"),
+  pembaruan: {
+    status: () => ipcRenderer.invoke("update:status"),
+    periksa: () => ipcRenderer.invoke("update:check"),
+    unduh: () => ipcRenderer.invoke("update:download"),
+    siapkan: () => ipcRenderer.invoke("update:prepare"),
+    pasang: () => ipcRenderer.invoke("update:install"),
+    nanti: () => ipcRenderer.invoke("update:later"),
+    pantau: (cb: (s: unknown) => void) => {
+      const handler = (_e: IpcRendererEvent, s: unknown) => cb(s);
+      ipcRenderer.on("update:status", handler);
+      return () => {
+        ipcRenderer.removeListener("update:status", handler);
+      };
+    },
+  },
 });

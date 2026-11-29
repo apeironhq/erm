@@ -9,6 +9,34 @@ export type AppInfo = {
   internet: InternetState;
 };
 
+export type StatusPembaruan =
+  | { jenis: "idle"; terkonfigurasi: boolean; terakhirDiperiksa: string | null }
+  | { jenis: "memeriksa" }
+  | { jenis: "terbaru"; terakhirDiperiksa: string }
+  | { jenis: "offline" }
+  | { jenis: "periksa-gagal"; pesan: string }
+  | { jenis: "tersedia"; versi: string; catatan: string; ukuran: number | null; ditunda: boolean }
+  | { jenis: "mengunduh"; versi: string; persen: number; diterima: number; total: number; kecepatan: number }
+  | { jenis: "unduh-gagal"; versi: string; pesan: string }
+  | { jenis: "siap"; versi: string; catatan: string; ditunda: boolean }
+  | { jenis: "draf-aktif"; versi: string }
+  | { jenis: "verifikasi"; versi: string }
+  | { jenis: "backup"; versi: string }
+  | { jenis: "siap-pasang"; versi: string; backup: string }
+  | { jenis: "memasang"; versi: string }
+  | { jenis: "berhasil"; versi: string; catatan: string }
+  | { jenis: "gagal"; pesan: string; versi: string | null };
+
+export type JembatanPembaruan = {
+  status: () => Promise<StatusPembaruan | null>;
+  periksa: () => Promise<StatusPembaruan | null>;
+  unduh: () => Promise<StatusPembaruan | null>;
+  siapkan: () => Promise<StatusPembaruan | null>;
+  pasang: () => Promise<StatusPembaruan | null>;
+  nanti: () => Promise<StatusPembaruan | null>;
+  pantau: (cb: (s: StatusPembaruan) => void) => () => void;
+};
+
 export type BrinaDentalBridge = {
   retry: () => Promise<void>;
   openLogs: () => Promise<string>;
@@ -22,6 +50,7 @@ export type BrinaDentalBridge = {
   setDirty: (dirty: boolean) => Promise<void>;
   pilihFolderBackup: () => Promise<string | null>;
   pilihBerkasBackup: () => Promise<string | null>;
+  pembaruan: JembatanPembaruan;
 };
 
 declare global {

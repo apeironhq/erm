@@ -88,3 +88,27 @@ export async function applyMigrations(connectionString: string, dir: string, log
     await client.end();
   }
 }
+
+export async function statusMigrasi(connectionString: string, dir: string) {
+  const migrations = await readMigrations(dir);
+  const client = new Client({ connectionString });
+  await client.connect();
+  try {
+    const ada = await client.query<{ n: string | null }>(`SELECT to_regclass('"_prisma_migrations"')::text AS n`);
+    const applied = ada.rows[0]?.n
+      ? await client.query<{ migration_name: string }>(
+          `SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`,
+        )
+      : { rows: [] as { migration_name: string }[] };
+    const done = new Set(applied.rows.map((r) => r.migration_name));
+    const known = new Set(migrations.map((m) => m.name));
+    const terbaru = [...done].sort().at(-1) ?? null;
+    return {
+      terbaru,
+      tertunda: migrations.filter((m) => !done.has(m.name)).map((m) => m.name),
+      lebihBaru: [...done].some((n) => !known.has(n)),
+    };
+  } finally {
+    await client.end();
+  }
+}

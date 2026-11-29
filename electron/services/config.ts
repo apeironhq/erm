@@ -11,6 +11,7 @@ export type AppConfig = {
   sidebarCollapsed: boolean;
   window?: WindowState;
   instalasiId?: string;
+  pembaruan?: { dari: string; ke: string; catatan: string; backup: string; waktu: string };
 };
 
 const file = path.join(paths.config, "config.json");

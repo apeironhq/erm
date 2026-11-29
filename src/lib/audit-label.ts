@@ -46,6 +46,10 @@ const LABEL: Record<string, string> = {
   "restore.selesai": "Data dipulihkan dari backup",
   "restore.autentikasi_gagal": "Kata sandi salah saat pemulihan",
   "audit.verifikasi": "Integritas audit diverifikasi",
+  "pembaruan.siap": "Pembaruan disiapkan (backup sebelum pembaruan)",
+  "pembaruan.selesai": "Aplikasi diperbarui",
+  "pembaruan.gagal": "Pembaruan belum berhasil",
+  "migrasi.diterapkan": "Struktur data diperbarui",
 };
 
 export function labelAudit(aksi: string) {

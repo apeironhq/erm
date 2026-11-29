@@ -11,19 +11,23 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from "electron";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createReadStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
+import { autoUpdater, type ProgressInfo } from "electron-updater";
 import path from "node:path";
 import { Client } from "pg";
 import { errorMessage, log } from "./log";
 import { paths } from "./paths";
 import { errorScreen, splashScreen } from "./screens";
-import { BackupError, layananBackup, type HasilBackup } from "./services/backup";
+import { BackupError, layananBackup, ruangKosong, type HasilBackup } from "./services/backup";
 import type { JenisBackup } from "./services/bdbak";
 import { readConfig, updateConfig, type ThemePref } from "./services/config";
 import { watchInternet, type Internet } from "./services/connectivity";
 import { RpcError, startMainRpc, type Handler, type MainRpc } from "./services/main-rpc";
-import { MigrationError, applyMigrations } from "./services/migrations";
+import { MigrationError, applyMigrations, statusMigrasi } from "./services/migrations";
+import { Pembaruan } from "./services/pembaruan";
 import { freePort } from "./services/net";
 import { startNextServer, type NextServer } from "./services/next-server";
 import { PostgresError, PostgresService } from "./services/postgres";
@@ -55,6 +59,162 @@ let memulihkan = false;
 let dbGagal = false;
 let gagalBeruntun = 0;
 let restoreSelesai: Record<string, unknown> | null = null;
+let pembaruan: Pembaruan | null = null;
+let feedUji = false;
+let jadwalPembaruan = false;
+
+function urlUpdateUji() {
+  const u = process.env.BD_UPDATE_URL;
+  return u && /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(u) ? u : null;
+}
+
+function updaterTerkonfigurasi() {
+  if (!app.isPackaged) return false;
+  return feedUji || existsSync(path.join(process.resourcesPath, "app-update.yml"));
+}
+
+async function sha512Berkas(berkas: string) {
+  const h = createHash("sha512");
+  await pipeline(createReadStream(berkas), h);
+  return h.digest("base64");
+}
+
+function catatanRilis(n: unknown) {
+  const teks =
+    typeof n === "string"
+      ? n
+      : Array.isArray(n)
+        ? n.map((x: { note?: unknown }) => (typeof x?.note === "string" ? x.note : "")).join("\n")
+        : "";
+  return teks
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|li|h\d)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function siapkanPembaruan() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.logger = {
+    info: (m: unknown) => log("update", String(m)),
+    warn: (m: unknown) => log("update", String(m)),
+    error: (m: unknown) => log("update", String(m)),
+    debug: () => {},
+  };
+  const uji = urlUpdateUji();
+  if (uji && app.isPackaged) {
+    const konfig = path.join(paths.config, "app-update-uji.yml");
+    mkdirSync(paths.config, { recursive: true });
+    writeFileSync(konfig, `provider: generic\nurl: ${uji}\nupdaterCacheDirName: brinadental-updater\n`);
+    autoUpdater.updateConfigPath = konfig;
+    autoUpdater.setFeedURL({ provider: "generic", url: uji });
+    feedUji = true;
+  }
+  pembaruan = new Pembaruan({
+    terkonfigurasi: updaterTerkonfigurasi,
+    online: () => internet?.current() !== "offline",
+    periksa: async () => {
+      const r = await autoUpdater.checkForUpdates();
+      if (!r || !r.isUpdateAvailable) return null;
+      const f = r.updateInfo.files[0];
+      return {
+        versi: r.updateInfo.version,
+        catatan: catatanRilis(r.updateInfo.releaseNotes),
+        ukuran: f?.size ?? null,
+        sha512: f?.sha512 ?? r.updateInfo.sha512 ?? "",
+      };
+    },
+    unduh: async (progres) => {
+      const h = (p: ProgressInfo) =>
+        progres({ persen: p.percent, diterima: p.transferred, total: p.total, kecepatan: p.bytesPerSecond });
+      autoUpdater.on("download-progress", h);
+      try {
+        const berkas = await autoUpdater.downloadUpdate();
+        if (!berkas[0]) throw new Error("Berkas pembaruan tidak ditemukan");
+        return berkas[0];
+      } finally {
+        autoUpdater.off("download-progress", h);
+      }
+    },
+    adaPerubahan: () => dirty,
+    ruangKosong: () => ruangKosong(paths.dataRoot),
+    verifikasiBerkas: async (b, sha) => existsSync(b) && !!sha && (await sha512Berkas(b)) === sha,
+    hapusBerkas: (b) => rm(b, { force: true }),
+    backupPraUpdate: async () => {
+      const ke = pembaruan && "versi" in pembaruan.status ? String(pembaruan.status.versi) : "";
+      try {
+        const h = await layanan().backupPraUpdate();
+        await panggilInternal("/api/internal/pembaruan", { aksi: "backup", hasil: h, ke }).catch(() => null);
+        return h.lokasi;
+      } catch (err) {
+        throw new Error(err instanceof Error ? err.message : String(err));
+      }
+    },
+    pasang: async (info, backup) => {
+      updateConfig({
+        pembaruan: {
+          dari: app.getVersion(),
+          ke: info.versi,
+          catatan: info.catatan,
+          backup,
+          waktu: new Date().toISOString(),
+        },
+      });
+      quitting = true;
+      internet?.stop();
+      await stopServices();
+      await rpc?.close();
+      rpc = null;
+      log("update", `memasang versi ${info.versi}`);
+      autoUpdater.quitAndInstall(true, true);
+    },
+    kirim: (s) => {
+      if (win && !win.isDestroyed()) win.webContents.send("update:status", s);
+    },
+    sekarang: () => new Date(),
+  });
+}
+
+async function sudahSetupDb(url: string) {
+  const c = new Client({ connectionString: url });
+  await c.connect();
+  try {
+    const t = await c.query<{ n: string | null }>(`SELECT to_regclass('kunci_backup')::text AS n`);
+    if (!t.rows[0]?.n) return false;
+    return ((await c.query(`SELECT 1 FROM kunci_backup WHERE id = 1`)).rowCount ?? 0) > 0;
+  } finally {
+    await c.end();
+  }
+}
+
+async function laporkanPembaruan(diterapkan: string[]) {
+  const m = readConfig().pembaruan;
+  if (!m) return;
+  updateConfig({ pembaruan: undefined });
+  if (app.getVersion() === m.ke) {
+    await panggilInternal("/api/internal/pembaruan", {
+      aksi: "selesai",
+      dari: m.dari,
+      ke: m.ke,
+      migrasi: diterapkan,
+    }).catch(() => null);
+    pembaruan?.laporkan({ jenis: "berhasil", versi: m.ke, catatan: m.catatan });
+  } else {
+    await panggilInternal("/api/internal/pembaruan", {
+      aksi: "gagal",
+      dari: m.dari,
+      ke: m.ke,
+      versiTerpasang: app.getVersion(),
+    }).catch(() => null);
+    pembaruan?.laporkan({
+      jenis: "gagal",
+      versi: m.ke,
+      pesan: `Pembaruan ke versi ${m.ke} belum terpasang. Aplikasi masih versi ${app.getVersion()} dan data tidak berubah. Backup sebelum pembaruan tersimpan di ${m.backup}.`,
+    });
+  }
+}
 const JENIS_BACKUP: JenisBackup[] = ["HARIAN", "MANUAL", "PRE_RESTORE", "PRE_UPDATE"];
 
 function instalasiId() {
@@ -241,6 +401,9 @@ function createWindow() {
         target.close();
       });
   });
+  win.webContents.on("did-navigate", () => {
+    dirty = false;
+  });
   win.on("closed", () => (win = null));
   trackWindowState(win);
   harden(win.webContents);
@@ -254,9 +417,20 @@ function describe(err: unknown): [string, string] {
   }
   if (err instanceof MigrationError) {
     if (err.code === "SCHEMA_NEWER")
-      return ["Versi aplikasi lebih lama dari data", "Pasang versi aplikasi yang sesuai. Data tidak diubah."];
-    return ["Pembaruan data belum berhasil", "Perubahan dibatalkan dan data tetap pada kondisi sebelumnya."];
+      return [
+        "Versi aplikasi lebih lama dari data",
+        "Data dibuat oleh versi aplikasi yang lebih baru dan tidak diubah. Pasang installer versi yang sama atau lebih baru dari versi terakhir yang dipakai.",
+      ];
+    return [
+      "Pembaruan belum berhasil",
+      "Perubahan struktur data dibatalkan dan data tetap seperti sebelum pembaruan. Pasang kembali installer versi sebelumnya, atau pulihkan backup sebelum pembaruan dari folder backups\\pre-update melalui Pengaturan. Buka folder log untuk rincian.",
+    ];
   }
+  if (err instanceof BackupError)
+    return [
+      "Pembaruan ditunda",
+      `Backup sebelum pembaruan belum berhasil dibuat, sehingga struktur data belum diubah. ${err.message}`,
+    ];
   return ["Aplikasi belum dapat dibuka", "Terjadi kendala saat menyiapkan aplikasi. Data Anda tidak diubah."];
 }
 
@@ -312,7 +486,21 @@ async function boot() {
     if (!paths.isPackaged) Object.assign(globalThis, { __bd: { databaseUrl } });
 
     await win?.loadURL(splashScreen("Memeriksa struktur data…"));
-    await applyMigrations(databaseUrl, paths.migrations, (m) => log("migrasi", m));
+    const statusSkema = await statusMigrasi(databaseUrl, paths.migrations);
+    let backupMigrasi: HasilBackup | null = null;
+    if (
+      statusSkema.tertunda.length &&
+      statusSkema.terbaru &&
+      !statusSkema.lebihBaru &&
+      (await sudahSetupDb(databaseUrl))
+    ) {
+      if (!(await backup.cariPraUpdate(statusSkema.terbaru))) {
+        await win?.loadURL(splashScreen("Mencadangkan data sebelum pembaruan…"));
+        backupMigrasi = await backup.backupPraUpdate();
+      }
+      await win?.loadURL(splashScreen("Menyiapkan data dan membuka aplikasi…"));
+    }
+    const diterapkan = await applyMigrations(databaseUrl, paths.migrations, (m) => log("migrasi", m));
 
     await win?.loadURL(splashScreen("Membuka aplikasi…"));
     const token = randomBytes(32).toString("base64url");
@@ -392,8 +580,20 @@ async function boot() {
       const res = await panggilInternal("/api/internal/restore-selesai", info).catch(() => null);
       log("backup", `pencatatan pemulihan: ${res?.status ?? "gagal"}`);
     }
+    if (backupMigrasi)
+      await panggilInternal("/api/internal/pembaruan", {
+        aksi: "backup",
+        hasil: backupMigrasi,
+        ke: app.getVersion(),
+      }).catch(() => null);
+    await laporkanPembaruan(diterapkan);
     await win?.loadURL(server.origin);
     log("main", "aplikasi siap");
+    if (!jadwalPembaruan) {
+      jadwalPembaruan = true;
+      setTimeout(() => void pembaruan?.periksa(false), 30_000);
+      setInterval(() => void pembaruan?.periksa(false), 6 * 60 * 60_000);
+    }
     setTimeout(() => void cekBackupOtomatis(), 120_000);
   } catch (err) {
     log("main", `gagal memulai: ${errorMessage(err)}`);
@@ -405,6 +605,12 @@ async function boot() {
 }
 
 handle("app:retry", () => boot());
+handle("update:status", () => pembaruan?.status ?? null);
+handle("update:check", () => pembaruan?.periksa(true) ?? null);
+handle("update:download", () => pembaruan?.unduh() ?? null);
+handle("update:prepare", () => pembaruan?.siapkan() ?? null);
+handle("update:install", () => pembaruan?.pasang() ?? null);
+handle("update:later", () => pembaruan?.nanti() ?? null);
 handle("backup:pilih-folder", async () => {
   if (!win) return null;
   const r = await dialog.showOpenDialog(win, {
@@ -500,6 +706,7 @@ app.whenReady().then(() => {
   powerMonitor.on("suspend", () => void lockAllSessions("suspend"));
   setInterval(() => void awasiDatabase(), 5000);
   setInterval(() => void cekBackupOtomatis(), 10 * 60_000);
+  siapkanPembaruan();
   internet = watchInternet((state: Internet) => {
     win?.webContents.send("status:internet", state);
   });
