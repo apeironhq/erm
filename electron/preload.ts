@@ -16,4 +16,12 @@ contextBridge.exposeInMainWorld("brinadental", {
       ipcRenderer.removeListener("status:internet", handler);
     };
   },
+  onSessionLocked: (cb: () => void) => {
+    const handler = () => cb();
+    ipcRenderer.on("session:locked", handler);
+    return () => {
+      ipcRenderer.removeListener("session:locked", handler);
+    };
+  },
+  print: () => ipcRenderer.invoke("app:print"),
 });

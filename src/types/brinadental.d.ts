@@ -17,6 +17,8 @@ export type BrinaDentalBridge = {
   setSidebarCollapsed: (collapsed: boolean) => Promise<boolean>;
   recheckInternet: () => Promise<void>;
   onInternet: (cb: (state: InternetState) => void) => () => void;
+  onSessionLocked: (cb: () => void) => () => void;
+  print: () => Promise<boolean>;
 };
 
 declare global {

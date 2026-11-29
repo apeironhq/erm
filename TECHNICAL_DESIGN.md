@@ -95,7 +95,7 @@ brinadental/
 │  ├─ app/                  Next.js App Router (halaman per menu)
 │  ├─ server/
 │  │  ├─ domain/            pasien, pemeriksaan, odontogram, consent, pembayaran, master
-│  │  ├─ auth/              sesi, argon2, recovery code, lock
+│  │  ├─ auth/              sesi, scrypt, recovery code, lock
 │  │  ├─ audit/             hash chain
 │  │  ├─ satusehat/         mapper FHIR, outbox worker
 │  │  └─ db.ts              Prisma client
@@ -142,7 +142,7 @@ erDiagram
 | Tabel | Kolom penting | Catatan |
 |---|---|---|
 | `profil_praktik` | nama_dokter, str, sip, nama_praktik, alamat, telepon, logo (bytea), zona_waktu (`Asia/Jakarta`/`Asia/Makassar`/`Asia/Jayapura`), idle_menit (default 10) | Satu baris. Perubahan dicatat di audit. |
-| `akun_dokter` | username, password_hash (argon2id), recovery_hash (argon2id), gagal_login, terkunci_sampai, password_diubah_at | Constraint satu baris (`CHECK (singleton)` + unique). Tidak ada tabel role. |
+| `akun_dokter` | username, password_hash (scrypt), recovery_hash (scrypt), gagal_login, terkunci_sampai, password_diubah_at | Constraint satu baris (`CHECK (singleton)` + unique). Tidak ada tabel role. |
 | `sesi` | token_hash, dibuat_at, aktivitas_terakhir_at, dikunci_at, berakhir_at | Sesi server; lock juga dicatat di server. |
 | `format_rm` | prefix, panjang_angka, nomor_berikutnya | Diatur saat setup (KEPUTUSAN #15). |
 | `pengaturan` | key/value tipis: tema, kepadatan tabel, jadwal backup, lokasi backup | Tema juga disalin ke `config.json` agar tersedia sebelum login. |
@@ -212,7 +212,7 @@ Aturan:
 - Append-only (trigger menolak UPDATE/DELETE setelah `diputuskan_at`). Penarikan atau keputusan baru adalah baris baru yang menautkan `consent_sebelumnya_id` (PRD §6.4).
 - `hash_isi` = SHA-256 dari teks penjelasan + keputusan + tanda tangan, untuk menunjukkan isi tidak berubah sejak dicatat.
 - Validasi finalisasi: setiap tindakan dengan `memerlukan_consent` harus memiliki consent terakhir `SETUJU`, atau finalisasi ditolak dengan pesan yang menunjuk tindakan tersebut.
-- **Mode layar pasien** (KEPUTUSAN #11): window kedua atau overlay fullscreen dari main process yang hanya memuat route `/consent/[id]/pasien`. Keluar memerlukan password dokter (verifikasi argon2 di server). Tidak menampilkan data pasien lain atau navigasi.
+- **Mode layar pasien** (KEPUTUSAN #11): window kedua atau overlay fullscreen dari main process yang hanya memuat route `/consent/[id]/pasien`. Keluar memerlukan password dokter (verifikasi hash di server). Tidak menampilkan data pasien lain atau navigasi.
 
 ### 4.7 Pembayaran
 
@@ -300,9 +300,9 @@ Dirinci di §9.
 
 ### 6.2 Autentikasi
 
-- Password: argon2id (`@node-rs/argon2`), kebijakan minimal panjang 10 karakter.
+- Password: scrypt bawaan Node (N=2^17, r=8, p=1, format PHC), kebijakan minimal panjang 10 karakter. Argon2id tidak dipakai karena Electron memakai BoringSSL yang tidak mendukungnya; scrypt bawaan menghindari modul native tambahan.
 - Rate limit: penundaan eksponensial setelah 5 kali gagal, disimpan di `akun_dokter` sehingga bertahan setelah restart.
-- **Recovery code** (KEPUTUSAN #12): 128-bit acak, ditampilkan sekali saat setup dalam format kelompok huruf/angka dengan opsi cetak; disimpan hanya hash argon2id. Dipakai untuk reset password, lalu kode baru dibuat dan kode lama dibatalkan. Audit mencatat penggunaannya.
+- **Recovery code** (KEPUTUSAN #12): 128-bit acak, ditampilkan sekali saat setup dalam format kelompok huruf/angka dengan opsi cetak; disimpan hanya hash scrypt. Dipakai untuk reset password, lalu kode baru dibuat dan kode lama dibatalkan. Audit mencatat penggunaannya.
 - **Kunci sesi** (KEPUTUSAN #14): idle 10 menit (dapat diatur), juga saat Windows lock/suspend (`powerMonitor`). Lock ditandai di tabel `sesi`, sehingga server menolak request data medis sampai password dimasukkan ulang; overlay renderer menutup seluruh konten. Draf yang sudah tersimpan tetap aman.
 
 ### 6.3 Rahasia
@@ -329,7 +329,7 @@ File `.bdbak` (satu file):
 [trailer]      SHA-256 payload terenkripsi
 ```
 
-- **DEK** acak 256-bit dibuat saat setup. Untuk restore di komputer baru, DEK dibuka dengan password backup (argon2id → KEK). Password backup ditetapkan saat setup dan berbeda dari password login (KEPUTUSAN #13).
+- **DEK** acak 256-bit dibuat saat setup. Untuk restore di komputer baru, DEK dibuka dengan password backup (scrypt → KEK). Password backup ditetapkan saat setup dan berbeda dari password login (KEPUTUSAN #13).
 - Jika password backup hilang, backup lama tetap bisa dibuka di instalasi asli (DPAPI) selama akun Windows yang sama masih ada; aplikasi menyarankan pembuatan password backup baru dan backup ulang.
 
 ### 7.2 Jadwal dan status

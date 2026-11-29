@@ -6,3 +6,84 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+model ProfilPraktik {
+  id             Int      @id @default(1) @db.SmallInt
+  namaDokter     String   @map("nama_dokter")
+  str            String?
+  sip            String?
+  namaPraktik    String   @map("nama_praktik")
+  alamatPraktik  String   @map("alamat_praktik")
+  teleponPraktik String?  @map("telepon_praktik")
+  logo           Bytes?
+  logoMime       String?  @map("logo_mime")
+  zonaWaktu      String   @map("zona_waktu")
+  idleMenit      Int      @default(10) @map("idle_menit") @db.SmallInt
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("profil_praktik")
+}
+
+model AkunDokter {
+  id               Int       @id @default(1) @db.SmallInt
+  username         String    @unique
+  passwordHash     String    @map("password_hash")
+  recoveryHash     String    @map("recovery_hash")
+  gagalLogin       Int       @default(0) @map("gagal_login")
+  terkunciSampai   DateTime? @map("terkunci_sampai") @db.Timestamptz(6)
+  passwordDiubahAt DateTime  @default(now()) @map("password_diubah_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("akun_dokter")
+}
+
+model FormatRm {
+  id              Int      @id @default(1) @db.SmallInt
+  prefix          String   @default("")
+  panjangAngka    Int      @default(6) @map("panjang_angka") @db.SmallInt
+  nomorBerikutnya Int      @default(1) @map("nomor_berikutnya")
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("format_rm")
+}
+
+model Sesi {
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  tokenHash           String    @unique @map("token_hash")
+  dibuatAt            DateTime  @default(now()) @map("dibuat_at") @db.Timestamptz(6)
+  aktivitasTerakhirAt DateTime  @default(now()) @map("aktivitas_terakhir_at") @db.Timestamptz(6)
+  dikunciAt           DateTime? @map("dikunci_at") @db.Timestamptz(6)
+  berakhirAt          DateTime? @map("berakhir_at") @db.Timestamptz(6)
+  alasanBerakhir      String?   @map("alasan_berakhir")
+
+  @@index([berakhirAt])
+  @@map("sesi")
+}
+
+model KunciBackup {
+  id            Int      @id @default(1) @db.SmallInt
+  dekDpapi      String   @map("dek_dpapi")
+  dekTerbungkus String   @map("dek_terbungkus")
+  kdf           Json
+  dibuatAt      DateTime @default(now()) @map("dibuat_at") @db.Timestamptz(6)
+  diubahAt      DateTime @updatedAt @map("diubah_at") @db.Timestamptz(6)
+
+  @@map("kunci_backup")
+}
+
+model AuditLog {
+  seq       BigInt   @id @default(autoincrement())
+  waktu     DateTime @default(now()) @db.Timestamptz(6)
+  aksi      String
+  entitas   String?
+  entitasId String?  @map("entitas_id")
+  ringkasan Json     @default("{}")
+  prevHash  String?  @map("prev_hash")
+  hash      String
+
+  @@index([aksi])
+  @@index([waktu])
+  @@map("audit_log")
+}

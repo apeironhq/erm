@@ -153,6 +153,36 @@
   }
 }
 
+@media print {
+  body:has([data-print-only-target]) * {
+    visibility: hidden;
+  }
+
+  body:has([data-print-only-target]) [data-print-only-target],
+  body:has([data-print-only-target]) [data-print-only-target] * {
+    visibility: visible;
+  }
+
+  [data-print-only-target] {
+    position: fixed;
+    top: 24mm;
+    left: 20mm;
+    right: 20mm;
+    border: 1px solid #000 !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  [data-print-only-target]::before {
+    content: "Kode pemulihan BrinaDental ERM — simpan di tempat aman";
+    display: block;
+    margin-bottom: 8px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+}
+
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }

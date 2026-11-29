@@ -106,7 +106,7 @@ Definisi selesai:
 Pekerjaan:
 - Wizard setup (560 px): Profil dokter → Identitas praktik (termasuk zona waktu) → Format nomor RM → Akun lokal → Password backup → Recovery code (tampil sekali, opsi cetak, konfirmasi sudah disimpan) → Tinjau.
 - Tabel `profil_praktik`, `akun_dokter` (singleton), `sesi`, `format_rm`, `pengaturan`.
-- Login (argon2id, rate limit persisten), logout, pesan salah kredensial generik.
+- Login (scrypt, rate limit persisten), logout, pesan salah kredensial generik.
 - Kunci sesi idle 10 menit (dapat diatur), saat Windows lock/suspend; lock tercatat di server.
 - Reset password lewat recovery code → recovery code baru.
 - Pembuatan DEK backup saat setup, dibungkus DPAPI dan password backup.

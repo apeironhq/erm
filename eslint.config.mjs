@@ -16,6 +16,9 @@ const config = [
     ],
   },
   {
+    rules: { "@next/next/no-img-element": "off" },
+  },
+  {
     files: ["scripts/**/*.{js,mjs,cjs}"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },

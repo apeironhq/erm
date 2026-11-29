@@ -1,0 +1,98 @@
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const exe = path.join(root, "release", "win-unpacked", "BrinaDental ERM.exe");
+if (!existsSync(exe)) {
+  console.error("Build terpasang belum ada. Jalankan electron-builder terlebih dahulu.");
+  process.exit(1);
+}
+
+const dataDir = await mkdtemp(path.join(os.tmpdir(), "bd-pkg-"));
+const sandi = "Sandi-Paket-Uji-2026";
+const sandiBackup = "Backup-Paket-Uji-2026";
+const hasil = [];
+let gagal = 0;
+
+async function langkah(nama, fn) {
+  try {
+    await fn();
+    hasil.push(`  ok    ${nama}`);
+  } catch (err) {
+    gagal++;
+    hasil.push(`  GAGAL ${nama}: ${err instanceof Error ? err.message.split("\n")[0] : err}`);
+  }
+}
+
+const app = await electron.launch({
+  executablePath: exe,
+  timeout: 120_000,
+  env: { ...process.env, BD_DATA_DIR: dataDir },
+});
+try {
+  const page = await app.firstWindow();
+  await page.emulateMedia({ colorScheme: null });
+  await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/setup/, { timeout: 120_000 });
+
+  await langkah("build terpasang: setup memakai scrypt, DPAPI, dan RPC proses utama", async () => {
+    const lanjut = () => page.getByRole("button", { name: "Lanjut" }).click();
+    await page.getByLabel(/Nama lengkap dan gelar/).fill("drg. Dokter Paket");
+    await lanjut();
+    await page.getByLabel(/Nama tempat praktik/).fill("Praktik Paket");
+    await page.getByLabel(/Alamat praktik/).fill("Jalan Paket 1");
+    await lanjut();
+    await lanjut();
+    await page.getByLabel(/^Username/).fill("dokter.paket");
+    await page.locator("#passwordAkun").fill(sandi);
+    await page.locator("#konfirmasiAkun").fill(sandi);
+    await lanjut();
+    await page.locator("#passwordBackup").fill(sandiBackup);
+    await page.locator("#konfirmasiBackup").fill(sandiBackup);
+    await lanjut();
+    await page.getByRole("checkbox").check();
+    await lanjut();
+    await page.getByRole("button", { name: "Selesaikan setup" }).click();
+    await page.waitForURL(/\/dashboard$/, { timeout: 30_000 });
+  });
+
+  await langkah("build terpasang: kunci, buka kunci, keluar, masuk", async () => {
+    await page.getByRole("button", { name: /^Menu akun/ }).click();
+    await page.getByRole("button", { name: "Kunci sesi" }).click();
+    await page.waitForURL(/\/terkunci$/);
+    await page.getByLabel("Kata sandi", { exact: true }).fill(sandi);
+    await page.getByRole("button", { name: "Buka kunci" }).click();
+    await page.waitForURL(/\/dashboard$/);
+    await page.getByRole("button", { name: /^Menu akun/ }).click();
+    await page.getByRole("button", { name: "Keluar" }).click();
+    await page.waitForURL(/\/login$/);
+    await page.getByLabel("Username").fill("dokter.paket");
+    await page.getByLabel("Kata sandi", { exact: true }).fill(sandi);
+    await page.getByRole("button", { name: "Masuk" }).click();
+    await page.waitForURL(/\/dashboard$/);
+  });
+
+  await langkah("build terpasang: katalog komponen tidak tersedia", async () => {
+    const origin = new URL(page.url()).origin;
+    await page.goto(`${origin}/dev/komponen`);
+    const teks = await page.locator("body").innerText();
+    if (!/404|tidak ditemukan|could not be found/i.test(teks)) throw new Error("katalog masih dapat dibuka");
+  });
+} finally {
+  await app.close();
+}
+
+await langkah("build terpasang: log bebas kata sandi", async () => {
+  for (const f of await readdir(path.join(dataDir, "logs"))) {
+    const isi = await readFile(path.join(dataDir, "logs", f), "utf8");
+    if (isi.includes(sandi) || isi.includes(sandiBackup)) throw new Error(`kata sandi ditemukan di ${f}`);
+  }
+});
+
+await rm(dataDir, { recursive: true, force: true, maxRetries: 5 });
+console.log(hasil.join("\n"));
+console.log(gagal ? `\n${gagal} langkah GAGAL` : "\nSmoke test build terpasang lulus");
+process.exit(gagal ? 1 : 0);

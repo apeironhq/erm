@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   ipcMain,
   nativeTheme,
+  powerMonitor,
   session,
   shell,
   type IpcMainInvokeEvent,
@@ -15,6 +16,7 @@ import { paths } from "./paths";
 import { errorScreen, splashScreen } from "./screens";
 import { readConfig, updateConfig, type ThemePref } from "./services/config";
 import { watchInternet, type Internet } from "./services/connectivity";
+import { startMainRpc, type MainRpc } from "./services/main-rpc";
 import { MigrationError, applyMigrations } from "./services/migrations";
 import { freePort } from "./services/net";
 import { startNextServer, type NextServer } from "./services/next-server";
@@ -34,6 +36,9 @@ let win: BrowserWindow | null = null;
 let pg: PostgresService | null = null;
 let server: NextServer | null = null;
 let internet: ReturnType<typeof watchInternet> | null = null;
+let rpc: MainRpc | null = null;
+let launchToken = "";
+const internalToken = randomBytes(32).toString("base64url");
 let booting = false;
 let quitting = false;
 
@@ -145,12 +150,15 @@ async function boot() {
     await pg.start();
     await pg.ensureDatabase("brinadental");
     const databaseUrl = pg.url("brinadental");
+    if (!paths.isPackaged) Object.assign(globalThis, { __bd: { databaseUrl } });
 
     await win?.loadURL(splashScreen("Memeriksa struktur data…"));
     await applyMigrations(databaseUrl, paths.migrations, (m) => log("migrasi", m));
 
     await win?.loadURL(splashScreen("Membuka aplikasi…"));
     const token = randomBytes(32).toString("base64url");
+    launchToken = token;
+    rpc ??= await startMainRpc((m) => log("rpc", m));
     const port = await freePort();
     server = await startNextServer({
       mode: paths.nextMode,
@@ -162,9 +170,13 @@ async function boot() {
         BD_LAUNCH_TOKEN: token,
         BD_APP_VERSION: app.getVersion(),
         BD_DEV_TOOLS: paths.isPackaged ? "0" : "1",
+        BD_MAIN_RPC_URL: rpc.url,
+        BD_MAIN_RPC_TOKEN: rpc.token,
+        BD_INTERNAL_TOKEN: internalToken,
       },
       log: (m) => log("server", m),
     });
+    await session.defaultSession.cookies.remove(server.origin, "bd_sesi");
     await session.defaultSession.cookies.set({
       url: server.origin,
       name: "bd_launch",
@@ -206,6 +218,28 @@ handle("prefs:sidebar", async (collapsed: boolean) => {
   return !!collapsed;
 });
 handle("status:recheck", () => internet?.recheck());
+handle(
+  "app:print",
+  () =>
+    new Promise<boolean>((resolve) => {
+      if (!win) return resolve(false);
+      win.webContents.print({ silent: false, printBackground: false }, (ok) => resolve(ok));
+    }),
+);
+
+async function lockAllSessions(reason: string) {
+  if (!server) return;
+  try {
+    const res = await fetch(`${server.origin}/api/internal/kunci-semua`, {
+      method: "POST",
+      headers: { "x-bd-launch": launchToken, "x-bd-internal": internalToken },
+    });
+    log("sesi", `kunci (${reason}): ${res.status}`);
+  } catch (err) {
+    log("sesi", `gagal mengunci (${reason}): ${errorMessage(err)}`);
+  }
+  win?.webContents.send("session:locked");
+}
 
 app.on("second-instance", () => {
   if (!win) return;
@@ -220,6 +254,7 @@ app.on("before-quit", (event) => {
   event.preventDefault();
   quitting = true;
   internet?.stop();
+  void rpc?.close();
   stopServices()
     .catch((err) => log("main", `gagal menghentikan layanan: ${errorMessage(err)}`))
     .finally(() => app.exit(0));
@@ -232,6 +267,8 @@ app.whenReady().then(() => {
   nativeTheme.on("updated", () => {
     if (win) applyWindowColors(win);
   });
+  powerMonitor.on("lock-screen", () => void lockAllSessions("lock-screen"));
+  powerMonitor.on("suspend", () => void lockAllSessions("suspend"));
   internet = watchInternet((state: Internet) => {
     win?.webContents.send("status:internet", state);
   });

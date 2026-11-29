@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/cn";
+import { ProfileMenu } from "./profile-menu";
 import { NAV_ITEMS, type NavItem } from "@/lib/nav";
 
 const NARROW = "(max-width: 1023px)";
@@ -33,7 +34,9 @@ function NavLink({ item, active, compact }: { item: NavItem; active: boolean; co
   );
 }
 
-export function Sidebar({ initialCollapsed, devTools }: { initialCollapsed: boolean; devTools: boolean }) {
+type SidebarProps = { initialCollapsed: boolean; devTools: boolean; dokter: string; praktik: string };
+
+export function Sidebar({ initialCollapsed, devTools, dokter, praktik }: SidebarProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [narrow, setNarrow] = useState(false);
@@ -78,8 +81,11 @@ export function Sidebar({ initialCollapsed, devTools }: { initialCollapsed: bool
           {devTools && <NavLink item={devItem} active={isActive(devItem.href)} compact={compact} />}
         </div>
       </nav>
-      {!narrow && (
-        <div className={cn("border-t border-border p-3", compact && "flex justify-center")}>
+      <div className={cn("flex gap-1 border-t border-border p-3", compact ? "flex-col items-center" : "items-center")}>
+        <div className={cn("min-w-0", !compact && "flex-1")}>
+          <ProfileMenu nama={dokter} praktik={praktik} compact={compact} />
+        </div>
+        {!narrow && (
           <Tooltip label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"} side="right">
             <button
               type="button"
@@ -91,8 +97,8 @@ export function Sidebar({ initialCollapsed, devTools }: { initialCollapsed: bool
               {collapsed ? <PanelLeftOpen className="size-[18px]" /> : <PanelLeftClose className="size-[18px]" />}
             </button>
           </Tooltip>
-        </div>
-      )}
+        )}
+      </div>
     </aside>
   );
 }

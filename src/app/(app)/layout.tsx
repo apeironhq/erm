@@ -1,22 +1,37 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { SessionGuard } from "@/components/shell/session-guard";
 import { Sidebar } from "@/components/shell/sidebar";
 import { StatusBar } from "@/components/shell/status-bar";
 import { TitleBar } from "@/components/shell/title-bar";
 import { appVersion, devToolsEnabled } from "@/lib/env";
+import { wajibAktif } from "@/server/auth/guard";
+import { profilPraktik } from "@/server/profil";
+
+export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const sesi = await wajibAktif();
+  const profil = await profilPraktik();
+  if (!profil) redirect("/setup");
   const store = await cookies();
   const collapsed = store.get("bd_sidebar")?.value === "1";
   return (
     <div className="flex h-dvh flex-col">
       <TitleBar />
       <div className="flex min-h-0 flex-1">
-        <Sidebar initialCollapsed={collapsed} devTools={devToolsEnabled()} />
-        <main id="konten" className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <Sidebar
+          initialCollapsed={collapsed}
+          devTools={devToolsEnabled()}
+          dokter={profil.namaDokter}
+          praktik={profil.namaPraktik}
+        />
+        <main id="konten" className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
           <div className="mx-auto w-full max-w-[1440px] px-4 py-6 lg:px-6">{children}</div>
         </main>
       </div>
       <StatusBar version={appVersion()} />
+      <SessionGuard idleMenit={sesi.idleMenit} />
     </div>
   );
 }
