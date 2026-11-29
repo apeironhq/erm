@@ -75,6 +75,25 @@ try {
     await page.waitForURL(/\/dashboard$/);
   });
 
+  await langkah("build terpasang: pendaftaran dan pencarian pasien (pg_trgm)", async () => {
+    const origin = new URL(page.url()).origin;
+    for (const nama of ["Pasien Paket Satu", "Pasien Paket Satuu"]) {
+      await page.goto(`${origin}/pasien/baru`);
+      await page.getByLabel(/Nama lengkap/).fill(nama);
+      await page.locator("#tanggalLahir").fill("01/02/1990");
+      await page.locator("#tanggalLahir").press("Tab");
+      await page.getByRole("button", { name: "Simpan pasien" }).click();
+      if (nama.endsWith("Satuu")) {
+        await page.getByRole("heading", { name: "Kemungkinan pasien yang sama" }).waitFor();
+        await page.getByRole("button", { name: "Tetap simpan sebagai pasien baru" }).click();
+      }
+      await page.waitForURL(/\/pasien\/[0-9a-f-]{36}$/, { timeout: 30_000 });
+    }
+    await page.goto(`${origin}/pasien?q=paket`);
+    const baris = await page.locator("tbody tr").count();
+    if (baris !== 2) throw new Error(`hasil pencarian ${baris} baris`);
+  });
+
   await langkah("build terpasang: katalog komponen tidak tersedia", async () => {
     const origin = new URL(page.url()).origin;
     await page.goto(`${origin}/dev/komponen`);

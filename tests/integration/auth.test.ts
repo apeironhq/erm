@@ -1,5 +1,6 @@
 import { Client } from "pg";
-import { beforeAll, describe, expect, inject, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { siapkanDatabase } from "../support/db";
 
 vi.mock("@/server/main-bridge", () => ({
   dpapiEncrypt: async (text: string) => Buffer.from(`dpapi:${text}`).toString("base64"),
@@ -9,8 +10,7 @@ vi.mock("@/server/main-bridge", () => ({
       .replace(/^dpapi:/, ""),
 }));
 
-const url = inject("databaseUrl");
-process.env.DATABASE_URL = url;
+let url: string;
 
 type Svc = typeof import("@/server/auth/service");
 type Audit = typeof import("@/server/audit");
@@ -29,6 +29,7 @@ async function sql<T extends Record<string, unknown>>(text: string, params: unkn
 }
 
 beforeAll(async () => {
+  url = await siapkanDatabase("uji_auth");
   svc = await import("@/server/auth/service");
   audit = await import("@/server/audit");
   const { buatKodePemulihan } = await import("@/lib/recovery-code");

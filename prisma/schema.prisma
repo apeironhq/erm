@@ -87,3 +87,67 @@ model AuditLog {
   @@index([waktu])
   @@map("audit_log")
 }
+
+enum StatusInfo {
+  BELUM_DIKETAHUI
+  TIDAK_ADA_DILAPORKAN
+  ADA
+}
+
+model MasterJenisPasien {
+  id     Int      @id @default(autoincrement())
+  nama   String   @unique
+  aktif  Boolean  @default(true)
+  urutan Int      @default(0)
+  pasien Pasien[]
+
+  @@map("master_jenis_pasien")
+}
+
+model Pasien {
+  id                    String            @id @default(uuid(7)) @db.Uuid
+  nomorRm               String            @unique @map("nomor_rm")
+  nama                  String
+  tempatLahir           String?           @map("tempat_lahir")
+  tanggalLahir          DateTime          @map("tanggal_lahir") @db.Date
+  jenisKelamin          String?           @map("jenis_kelamin")
+  nik                   String?           @unique
+  alamat                String?
+  agama                 String?
+  pekerjaan             String?
+  statusPernikahan      String?           @map("status_pernikahan")
+  jenisPasienId         Int               @map("jenis_pasien_id")
+  jenisPasien           MasterJenisPasien @relation(fields: [jenisPasienId], references: [id])
+  kontak                String?
+  riwayatPenyakit       String?           @map("riwayat_penyakit")
+  riwayatPenyakitStatus StatusInfo        @default(BELUM_DIKETAHUI) @map("riwayat_penyakit_status")
+  alergi                String?
+  alergiStatus          StatusInfo        @default(BELUM_DIKETAHUI) @map("alergi_status")
+  aktif                 Boolean           @default(true)
+  dinonaktifkanAlasan   String?           @map("dinonaktifkan_alasan")
+  dinonaktifkanAt       DateTime?         @map("dinonaktifkan_at") @db.Timestamptz(6)
+  ihsNumber             String?           @map("ihs_number")
+  revisi                Int               @default(1)
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  revisiData            PasienRevisi[]
+
+  @@index([aktif, nama])
+  @@index([tanggalLahir])
+  @@map("pasien")
+}
+
+model PasienRevisi {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  pasienId      String   @map("pasien_id") @db.Uuid
+  pasien        Pasien   @relation(fields: [pasienId], references: [id])
+  nilaiSebelum  Json     @map("nilai_sebelum")
+  nilaiSesudah  Json     @map("nilai_sesudah")
+  alasan        String?
+  sumber        String
+  pemeriksaanId String?  @map("pemeriksaan_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([pasienId, createdAt])
+  @@map("pasien_revisi")
+}

@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   nativeTheme,
   powerMonitor,
@@ -40,6 +41,8 @@ let rpc: MainRpc | null = null;
 let launchToken = "";
 const internalToken = randomBytes(32).toString("base64url");
 let booting = false;
+let dirty = false;
+let closeConfirmed = false;
 let quitting = false;
 
 function isOwnOrigin(url: string) {
@@ -93,6 +96,27 @@ function createWindow() {
   win.once("ready-to-show", () => {
     if (maximized) win?.maximize();
     win?.show();
+  });
+  win.on("close", (event) => {
+    if (!dirty || closeConfirmed) return;
+    event.preventDefault();
+    const target = win!;
+    void dialog
+      .showMessageBox(target, {
+        type: "question",
+        buttons: ["Tetap di aplikasi", "Tutup tanpa menyimpan"],
+        defaultId: 0,
+        cancelId: 0,
+        title: "Perubahan belum disimpan",
+        message: "Ada perubahan yang belum disimpan.",
+        detail: "Jika aplikasi ditutup sekarang, perubahan pada formulir tidak akan tersimpan.",
+        noLink: true,
+      })
+      .then(({ response }) => {
+        if (response !== 1) return;
+        closeConfirmed = true;
+        target.close();
+      });
   });
   win.on("closed", () => (win = null));
   trackWindowState(win);
@@ -218,6 +242,9 @@ handle("prefs:sidebar", async (collapsed: boolean) => {
   return !!collapsed;
 });
 handle("status:recheck", () => internet?.recheck());
+handle("guard:dirty", (value: boolean) => {
+  dirty = !!value;
+});
 handle(
   "app:print",
   () =>

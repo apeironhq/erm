@@ -4,7 +4,6 @@ import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import type { TestProject } from "vitest/node";
-import { applyMigrations } from "../../electron/services/migrations";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 const bin = path.join(root, "vendor", "pgsql", "bin");
@@ -50,7 +49,6 @@ export default async function setup(project: TestProject) {
   });
   if (start.status !== 0) throw new Error("PostgreSQL uji gagal dijalankan");
   const url = `postgresql://uji:rahasia-uji@127.0.0.1:${port}/postgres`;
-  await applyMigrations(url, path.join(root, "prisma", "migrations"), () => {});
   project.provide("databaseUrl", url);
   return () => {
     spawnSync(exe("pg_ctl"), ["stop", "-D", data, "-m", "fast", "-w"], { stdio: "ignore" });

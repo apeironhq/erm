@@ -88,6 +88,7 @@
   html,
   body {
     height: 100%;
+    overflow: clip;
   }
 
   body {
@@ -98,7 +99,6 @@
     font-size: 14px;
     line-height: 21px;
     -webkit-font-smoothing: antialiased;
-    overflow: hidden;
   }
 
   :focus-visible {

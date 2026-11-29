@@ -19,6 +19,7 @@ export type BrinaDentalBridge = {
   onInternet: (cb: (state: InternetState) => void) => () => void;
   onSessionLocked: (cb: () => void) => () => void;
   print: () => Promise<boolean>;
+  setDirty: (dirty: boolean) => Promise<void>;
 };
 
 declare global {

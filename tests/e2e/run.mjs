@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import electronPath from "electron";
 import pg from "pg";
 import { _electron as electron } from "playwright";
+import { seedPasien } from "../../scripts/seed-pasien.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const evidence = path.join(root, "tests", "evidence");
@@ -19,6 +20,9 @@ const rahasia = {
   kode: [],
 };
 
+let halamanAktif = null;
+const folderGagal = path.join(os.tmpdir(), "bd-e2e-gagal");
+
 async function step(name, fn) {
   const t0 = Date.now();
   try {
@@ -26,6 +30,10 @@ async function step(name, fn) {
     results.push(`  ok    ${name} (${Date.now() - t0} ms)`);
   } catch (err) {
     failed++;
+    if (halamanAktif) {
+      await mkdir(folderGagal, { recursive: true });
+      await halamanAktif.screenshot({ path: path.join(folderGagal, `${failed}.png`) }).catch(() => {});
+    }
     results.push(`  GAGAL ${name}: ${err instanceof Error ? err.message.split("\n")[0] : err}`);
   }
 }
@@ -43,10 +51,22 @@ async function launch(dataDir) {
     timeout: 120_000,
     env: { ...process.env, BD_DATA_DIR: dataDir, BD_NEXT_MODE: "standalone", BD_NODE: process.execPath },
   });
+  await app.evaluate(({ dialog }) => {
+    globalThis.__dialog = { panggilan: 0, jawaban: 1 };
+    dialog.showMessageBoxSync = () => {
+      globalThis.__dialog.panggilan++;
+      return globalThis.__dialog.jawaban;
+    };
+    dialog.showMessageBox = async () => {
+      globalThis.__dialog.panggilan++;
+      return { response: globalThis.__dialog.jawaban, checkboxChecked: false };
+    };
+  });
   const page = await app.firstWindow();
   await page.emulateMedia({ colorScheme: null });
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120_000 });
   await page.waitForLoadState("domcontentloaded");
+  halamanAktif = page;
   return { app, page, origin: new URL(page.url()).origin, bootMs: Date.now() - t0 };
 }
 
@@ -314,6 +334,207 @@ try {
     await waitPath(page, "/dashboard");
   });
 
+  const pilihOpsi = async (labelRe, opsi) => {
+    await page.getByLabel(labelRe).click();
+    await page.locator("[data-radix-select-viewport]").getByRole("option", { name: opsi, exact: true }).click();
+  };
+  const NIK = "9912345678901234";
+  const pasienIds = [];
+
+  await step("pasien: daftar kosong menampilkan empty state", async () => {
+    await page.goto(`${origin}/pasien`);
+    await page.getByText("Belum ada pasien").waitFor();
+  });
+
+  await step("pasien: validasi tidak menghapus isian", async () => {
+    await page.goto(`${origin}/pasien/baru`);
+    await page.getByLabel(/Nama lengkap/).fill("Isian Bertahan");
+    await page.getByRole("button", { name: "Simpan pasien" }).click();
+    await page.getByText("Tanggal lahir wajib diisi dengan tanggal yang valid").waitFor();
+    assert(
+      (await page.getByLabel(/Nama lengkap/).inputValue()) === "Isian Bertahan",
+      "isian nama hilang setelah error",
+    );
+  });
+
+  await step("pasien: perubahan belum disimpan dijaga saat pindah halaman dan menutup aplikasi", async () => {
+    const nav = page.locator('nav[aria-label="Navigasi utama"]');
+    await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await page.getByRole("heading", { name: "Perubahan belum disimpan" }).waitFor();
+    await page.getByRole("button", { name: "Tetap di halaman" }).click();
+    assert(pathnameOf(page) === "/pasien/baru", `berpindah ke ${pathnameOf(page)}`);
+    assert((await page.getByLabel(/Nama lengkap/).inputValue()) === "Isian Bertahan", "isian hilang");
+    await app.evaluate(() => {
+      globalThis.__dialog.panggilan = 0;
+      globalThis.__dialog.jawaban = 0;
+    });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    await page.waitForTimeout(500);
+    const info = await app.evaluate(({ BrowserWindow }) => ({
+      jendela: BrowserWindow.getAllWindows().length,
+      panggilan: globalThis.__dialog.panggilan,
+    }));
+    assert(info.panggilan === 1 && info.jendela === 1, `penutupan tidak dijaga: ${JSON.stringify(info)}`);
+    await app.evaluate(() => {
+      globalThis.__dialog.jawaban = 1;
+    });
+    await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await page.getByRole("button", { name: "Tinggalkan tanpa menyimpan" }).click();
+    await waitPath(page, "/dashboard");
+  });
+
+  await step("pasien: registrasi lengkap dengan alergi (AC-04)", async () => {
+    await page.goto(`${origin}/pasien/baru`);
+    await page.getByLabel(/Nama lengkap/).fill("Rina Sintetis Uji");
+    await page.getByLabel(/^NIK/).fill(NIK);
+    await page.getByLabel(/Tempat lahir/).fill("Bandung");
+    await page.locator("#tanggalLahir").fill("17/05/1990");
+    await page.locator("#tanggalLahir").press("Tab");
+    await page.getByText("umur hari ini 36 tahun 6 bulan").waitFor();
+    await pilihOpsi(/^Jenis kelamin/, "Perempuan");
+    await page.getByLabel(/^Alamat/).fill("Jalan Sintetis No. 7, Bandung");
+    await pilihOpsi(/^Agama/, "Islam");
+    await page.getByLabel(/^Pekerjaan/).fill("Guru");
+    await pilihOpsi(/^Status/, "Kawin");
+    await page
+      .getByRole("radiogroup", { name: "Riwayat alergi" })
+      .getByRole("radio", { name: "Ada", exact: true })
+      .click();
+    await page.getByLabel("Riwayat alergi: rincian").fill("Penisilin (data sintetis)");
+    await page
+      .getByRole("radiogroup", { name: "Riwayat penyakit" })
+      .getByRole("radio", { name: "Tidak ada yang dilaporkan" })
+      .click();
+    const geser = await page.evaluate(() => document.documentElement.scrollTop + document.body.scrollTop);
+    assert(geser === 0, `shell aplikasi ikut tergulir ${geser}px`);
+    const footer = await page.locator("footer[role=status]").boundingBox();
+    const tinggi = await page.evaluate(() => window.innerHeight);
+    assert(footer && Math.abs(footer.y + footer.height - tinggi) <= 1, "status bar tidak berada di dasar jendela");
+    await page.screenshot({ path: path.join(evidence, "t3-form-pasien.png") });
+    await page.getByRole("button", { name: "Simpan pasien" }).click();
+    await page.waitForURL(/\/pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    pasienIds.push(pathnameOf(page).split("/").pop());
+    await page.getByRole("heading", { level: 1, name: "Rina Sintetis Uji" }).waitFor();
+    const teks = await page.locator("main").innerText();
+    assert(teks.includes("RM-000001"), "nomor RM pertama tidak sesuai");
+    assert(teks.includes("36 tahun 6 bulan"), "umur tidak sesuai");
+    assert(teks.includes("Penisilin (data sintetis)"), "alergi tidak tampil");
+    assert(teks.includes(NIK), "NIK lengkap tidak tampil di detail");
+    await page.screenshot({ path: path.join(evidence, "t3-detail-pasien.png") });
+  });
+
+  await step("pasien: kemungkinan duplikat ditinjau sebelum disimpan", async () => {
+    await page.goto(`${origin}/pasien/baru`);
+    await page.getByLabel(/Nama lengkap/).fill("Rina Sintetis Uyi");
+    await page.locator("#tanggalLahir").fill("17/05/1990");
+    await page.locator("#tanggalLahir").press("Tab");
+    await page.getByRole("button", { name: "Simpan pasien" }).click();
+    await page.getByRole("heading", { name: "Kemungkinan pasien yang sama" }).waitFor();
+    assert(await page.getByRole("dialog").getByText("RM-000001").isVisible(), "kandidat duplikat tidak tampil");
+    await page.getByRole("button", { name: "Tetap simpan sebagai pasien baru" }).click();
+    await page.waitForURL(/\/pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    pasienIds.push(pathnameOf(page).split("/").pop());
+    assert((await page.locator("main").innerText()).includes("RM-000002"), "nomor RM kedua tidak sesuai");
+  });
+
+  await step("pasien: NIK yang sama tidak dapat disimpan", async () => {
+    await page.goto(`${origin}/pasien/baru`);
+    await page.getByLabel(/Nama lengkap/).fill("Orang Berbeda Total");
+    await page.getByLabel(/^NIK/).fill(NIK);
+    await page.locator("#tanggalLahir").fill("01/01/2001");
+    await page.locator("#tanggalLahir").press("Tab");
+    await page.getByRole("button", { name: "Simpan pasien" }).click();
+    await page.getByRole("heading", { name: "NIK sudah terdaftar" }).waitFor();
+    assert((await page.getByRole("button", { name: /Tetap simpan/ }).count()) === 0, "NIK ganda masih bisa dipaksakan");
+    await page.keyboard.press("Escape");
+  });
+
+  await step("pasien: perubahan tercatat di riwayat perubahan", async () => {
+    await page.goto(`${origin}/pasien/${pasienIds[0]}/ubah`);
+    await page.getByLabel(/^Pekerjaan/).fill("Dosen");
+    await page.getByLabel(/^Alasan/).fill("pembaruan data sintetis");
+    await page.getByRole("button", { name: "Simpan perubahan" }).click();
+    await page.waitForURL(new RegExp(`/pasien/${pasienIds[0]}$`));
+    await page.getByRole("tab", { name: "Riwayat perubahan" }).click();
+    const panel = page.getByRole("tabpanel");
+    await panel.getByText("pembaruan data sintetis", { exact: false }).waitFor();
+    assert((await panel.innerText()).includes("Pekerjaan"), "field pekerjaan tidak tercatat");
+  });
+
+  await step("pasien: daftar tidak menampilkan NIK, alamat, atau rincian alergi", async () => {
+    await page.goto(`${origin}/pasien`);
+    await page.getByRole("table").waitFor();
+    const teks = await page.locator("main").innerText();
+    assert(
+      !teks.includes(NIK) && !teks.includes("Jalan Sintetis No. 7") && !teks.includes("Penisilin"),
+      "data sensitif tampil di tabel",
+    );
+    assert(teks.includes("Ada alergi"), "penanda alergi tidak tampil");
+  });
+
+  await step("pasien: Ctrl+K dan pencarian nama, nomor RM, NIK", async () => {
+    await page.goto(`${origin}/dashboard`);
+    await page.waitForLoadState("load");
+    for (let i = 0; i < 10 && pathnameOf(page) !== "/pasien"; i++) {
+      await page.keyboard.press("Control+K");
+      await page.waitForURL(/\/pasien/, { timeout: 1_000 }).catch(() => {});
+    }
+    assert(pathnameOf(page) === "/pasien", "Ctrl+K tidak membuka pencarian pasien");
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Cari pasien");
+    await page.keyboard.type("rm-000002");
+    await page.waitForURL(/q=rm-000002/);
+    await page.getByRole("link", { name: "Rina Sintetis Uyi", exact: true }).waitFor();
+    assert((await page.locator("tbody tr").count()) === 1, "pencarian nomor RM tidak tepat");
+    await page.getByRole("searchbox").fill(NIK);
+    await page.getByText("Hasil berdasarkan NIK yang sama persis.").waitFor();
+    await page.getByRole("searchbox").fill("tidak-ada-pasien-ini");
+    await page.getByText("Tidak ada pasien yang cocok").waitFor();
+  });
+
+  await step("pasien: nonaktifkan wajib alasan, riwayat tetap ada", async () => {
+    await page.goto(`${origin}/pasien/${pasienIds[1]}`);
+    await page.getByRole("button", { name: "Nonaktifkan" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Nonaktifkan" }).click();
+    await page.getByText("Alasan wajib diisi").waitFor();
+    await page.getByLabel(/^Alasan/).fill("data ganda (sintetis)");
+    await page.getByRole("dialog").getByRole("button", { name: "Nonaktifkan" }).click();
+    await page.getByText("Pasien nonaktif").waitFor();
+    await page.goto(`${origin}/pasien`);
+    await page.getByRole("table").waitFor();
+    assert(
+      !(await page.locator("main").innerText()).includes("Rina Sintetis Uyi"),
+      "pasien nonaktif tampil di daftar aktif",
+    );
+    await page.goto(`${origin}/pasien?status=nonaktif`);
+    await page.getByRole("link", { name: "Rina Sintetis Uyi", exact: true }).waitFor();
+  });
+
+  await step("pasien: paginasi 60 pasien sintetis", async () => {
+    const url = await app.evaluate(() => globalThis.__bd?.databaseUrl);
+    const c = new pg.Client({ connectionString: url });
+    await c.connect();
+    try {
+      await seedPasien(c, 60);
+    } finally {
+      await c.end();
+    }
+    await page.goto(`${origin}/pasien`);
+    const pertama = await page.locator("tbody tr td:first-child").allInnerTexts();
+    assert(pertama.length === 25, `halaman pertama ${pertama.length} baris`);
+    await page.getByRole("link", { name: "Halaman berikutnya" }).click();
+    await page.waitForURL(/setelah=/);
+    const kedua = await page.locator("tbody tr td:first-child").allInnerTexts();
+    assert(kedua.length === 25 && !kedua.some((r) => pertama.includes(r)), "halaman kedua tumpang tindih");
+    await page.screenshot({ path: path.join(evidence, "t3-daftar-pasien.png") });
+  });
+
+  await step("pasien: audit pendaftaran, perubahan, akses, penonaktifan", async () => {
+    const aksi = (await sql(app, "SELECT DISTINCT aksi FROM audit_log WHERE aksi LIKE 'pasien.%'")).map((r) => r.aksi);
+    for (const x of ["pasien.buat", "pasien.ubah", "pasien.lihat", "pasien.nonaktifkan"]) {
+      assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
+    }
+  });
+
   for (const size of SIZES) {
     await step(`tata letak ${size.label} (${size.w}×${size.h} logis)`, async () => {
       await app.evaluate(({ BrowserWindow }, s) => {
@@ -322,7 +543,7 @@ try {
         w.setMinimumSize(400, 300);
         w.setContentSize(s.w, s.h);
       }, size);
-      for (const route of ["/dashboard", "/pengaturan", "/dev/komponen"]) {
+      for (const route of ["/dashboard", "/pasien", "/pasien/baru", "/pengaturan", "/dev/komponen"]) {
         await page.goto(`${origin}${route}`);
         await page.waitForFunction(
           (s) => Math.abs(window.innerWidth - s.w) <= 2 && Math.abs(window.innerHeight - s.h) <= 2,

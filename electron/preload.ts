@@ -24,4 +24,5 @@ contextBridge.exposeInMainWorld("brinadental", {
     };
   },
   print: () => ipcRenderer.invoke("app:print"),
+  setDirty: (dirty: boolean) => ipcRenderer.invoke("guard:dirty", dirty),
 });
