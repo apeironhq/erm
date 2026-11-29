@@ -59,7 +59,10 @@ export class PostgresService {
   private async init() {
     const { dataDir } = this.opts;
     if (existsSync(dataDir) && readdirSync(dataDir).length > 0) {
-      throw new PostgresError("DATA_DIR_INVALID", "Folder data berisi file tetapi bukan database BrinaDental yang valid");
+      throw new PostgresError(
+        "DATA_DIR_INVALID",
+        "Folder data berisi file tetapi bukan database BrinaDental yang valid",
+      );
     }
     await mkdir(path.dirname(dataDir), { recursive: true });
     const pwFile = path.join(os.tmpdir(), `bd-${randomBytes(8).toString("hex")}`);
@@ -113,7 +116,8 @@ export class PostgresService {
   }
 
   async start() {
-    if (!existsSync(this.exe("postgres"))) throw new PostgresError("BIN_MISSING", "Komponen PostgreSQL tidak ditemukan");
+    if (!existsSync(this.exe("postgres")))
+      throw new PostgresError("BIN_MISSING", "Komponen PostgreSQL tidak ditemukan");
     if (!this.initialized) await this.init();
     if (await this.isRunning()) {
       this.opts.log("instance lama masih berjalan, dihentikan dulu");

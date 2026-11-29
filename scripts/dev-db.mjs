@@ -31,9 +31,13 @@ if (!existsSync(path.join(data, "PG_VERSION"))) {
   const pw = path.join(root, ".devdata", "pw.tmp");
   await writeFile(pw, password);
   try {
-    execFileSync(exe("initdb"), ["-D", data, "-U", user, "--auth=scram-sha-256", `--pwfile=${pw}`, "--encoding=UTF8", "--no-locale"], {
-      stdio: "inherit",
-    });
+    execFileSync(
+      exe("initdb"),
+      ["-D", data, "-U", user, "--auth=scram-sha-256", `--pwfile=${pw}`, "--encoding=UTF8", "--no-locale"],
+      {
+        stdio: "inherit",
+      },
+    );
   } finally {
     await rm(pw, { force: true });
   }
@@ -46,7 +50,9 @@ if (!existsSync(path.join(data, "PG_VERSION"))) {
 
 const status = spawnSync(exe("pg_ctl"), ["status", "-D", data], { stdio: "ignore" });
 if (status.status !== 0) {
-  const res = spawnSync(exe("pg_ctl"), ["start", "-D", data, "-l", logFile, "-w", "-o", `-p ${port}`], { stdio: "ignore" });
+  const res = spawnSync(exe("pg_ctl"), ["start", "-D", data, "-l", logFile, "-w", "-o", `-p ${port}`], {
+    stdio: "ignore",
+  });
   if (res.status !== 0) {
     console.error(`Gagal menjalankan database dev, lihat ${logFile}`);
     process.exit(1);
@@ -56,17 +62,35 @@ if (status.status !== 0) {
 const env = { ...process.env, PGPASSWORD: password };
 const exists = execFileSync(
   exe("psql"),
-  ["-h", "127.0.0.1", "-p", String(port), "-U", user, "-d", "postgres", "-tAc", "SELECT 1 FROM pg_database WHERE datname='brinadental'"],
+  [
+    "-h",
+    "127.0.0.1",
+    "-p",
+    String(port),
+    "-U",
+    user,
+    "-d",
+    "postgres",
+    "-tAc",
+    "SELECT 1 FROM pg_database WHERE datname='brinadental'",
+  ],
   { env },
 )
   .toString()
   .trim();
 if (exists !== "1") {
-  execFileSync(exe("psql"), ["-h", "127.0.0.1", "-p", String(port), "-U", user, "-d", "postgres", "-c", "CREATE DATABASE brinadental"], {
-    env,
-    stdio: "inherit",
-  });
+  execFileSync(
+    exe("psql"),
+    ["-h", "127.0.0.1", "-p", String(port), "-U", user, "-d", "postgres", "-c", "CREATE DATABASE brinadental"],
+    {
+      env,
+      stdio: "inherit",
+    },
+  );
 }
 
-await writeFile(path.join(root, ".env"), `DATABASE_URL="postgresql://${user}:${password}@127.0.0.1:${port}/brinadental"\n`);
+await writeFile(
+  path.join(root, ".env"),
+  `DATABASE_URL="postgresql://${user}:${password}@127.0.0.1:${port}/brinadental"\n`,
+);
 console.log(`Database dev berjalan di 127.0.0.1:${port} (DATABASE_URL ditulis ke .env)`);

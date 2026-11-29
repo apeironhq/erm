@@ -72,7 +72,8 @@ async function trim(dir) {
   const system32 = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
   for (const dll of vcRuntime) {
     const src = path.join(system32, dll);
-    if (!existsSync(src)) throw new Error(`${dll} tidak ditemukan. Pasang Microsoft Visual C++ Redistributable x64 di mesin build.`);
+    if (!existsSync(src))
+      throw new Error(`${dll} tidak ditemukan. Pasang Microsoft Visual C++ Redistributable x64 di mesin build.`);
     await copyFile(src, path.join(dir, "bin", dll));
   }
   for (const f of await readdir(path.join(dir, "lib"))) {
@@ -91,7 +92,9 @@ async function dirSize(dir) {
 }
 
 if (existsSync(path.join(targetDir, "bin", "postgres.exe"))) {
-  const installed = existsSync(path.join(targetDir, "VERSION")) ? (await readFile(path.join(targetDir, "VERSION"), "utf8")).trim() : "";
+  const installed = existsSync(path.join(targetDir, "VERSION"))
+    ? (await readFile(path.join(targetDir, "VERSION"), "utf8")).trim()
+    : "";
   if (installed === lock.version) {
     console.log(`PostgreSQL ${lock.version} sudah tersedia di vendor/pgsql`);
     process.exit(0);
@@ -130,4 +133,6 @@ await rm(extractDir, { recursive: true, force: true });
 await writeFile(path.join(targetDir, "VERSION"), `${lock.version}\n`);
 if (!keepZip) await rm(zipPath, { force: true });
 
-console.log(`PostgreSQL ${lock.version} siap di vendor/pgsql (${(await dirSize(targetDir) / 1024 / 1024).toFixed(1)} MB)`);
+console.log(
+  `PostgreSQL ${lock.version} siap di vendor/pgsql (${((await dirSize(targetDir)) / 1024 / 1024).toFixed(1)} MB)`,
+);

@@ -12,6 +12,7 @@ p{margin:0;color:var(--muted)}
 @keyframes move{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
 @media (prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
 .err{color:var(--danger)}
+.drag{position:fixed;top:0;left:0;right:144px;height:40px;-webkit-app-region:drag}
 .actions{display:flex;gap:8px;justify-content:center;margin-top:24px}
 button{font:inherit;font-weight:500;height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:transparent;color:var(--fg);cursor:pointer}
 button.primary{background:var(--primary);border-color:var(--primary);color:var(--on)}
@@ -23,7 +24,7 @@ function escape(s: string) {
 }
 
 function page(body: string) {
-  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>BrinaDental ERM</title><style>${style}</style></head><body>${body}</body></html>`;
+  const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>BrinaDental ERM</title><style>${style}</style></head><body><div class="drag"></div>${body}</body></html>`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 

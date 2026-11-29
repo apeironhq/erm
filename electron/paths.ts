@@ -6,8 +6,7 @@ const appRoot = app.getAppPath();
 const resources = isPackaged ? process.resourcesPath : appRoot;
 
 const dataRoot =
-  process.env.BD_DATA_DIR ??
-  path.join(process.env.LOCALAPPDATA ?? app.getPath("appData"), "BrinaDental");
+  process.env.BD_DATA_DIR ?? path.join(process.env.LOCALAPPDATA ?? app.getPath("appData"), "BrinaDental");
 
 export const paths = {
   isPackaged,

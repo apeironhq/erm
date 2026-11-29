@@ -68,7 +68,7 @@ Palet menggabungkan Clean Medical White pada Light Mode dan Premium Charcoal pad
 | `foreground` | #172526 | #F0F5F5 | Teks utama |
 | `muted-foreground` | #536568 | #A0ADAE | Teks sekunder, placeholder |
 | `border` | #DDE5E5 | #343A3B | Divider, batas panel dekoratif |
-| `control-border` | #829293 | #7C898A | Batas field saat diperlukan untuk identifikasi |
+| `control-border` | #7E8E8F | #7C898A | Batas field saat diperlukan untuk identifikasi |
 | `primary` | #087E80 | #65D6CC | Dental Teal; aksen, link, pilihan aktif |
 | `primary-text` | #08696B | #65D6CC | Teks aksen kecil pada permukaan netral atau mint |
 | `primary-fill` | #087E80 | #65D6CC | Latar tombol utama |

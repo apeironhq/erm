@@ -86,7 +86,10 @@ export async function startNextServer(opts: Options): Promise<NextServer> {
     stopFn = () =>
       new Promise((resolve) => {
         if (exited || !child.pid) return resolve();
-        const killer = spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" });
+        const killer = spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
+          windowsHide: true,
+          stdio: "ignore",
+        });
         killer.on("exit", () => resolve());
       });
   }

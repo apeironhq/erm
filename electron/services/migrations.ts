@@ -28,7 +28,10 @@ type Migration = { name: string; sql: string; checksum: string };
 
 async function readMigrations(dir: string): Promise<Migration[]> {
   if (!existsSync(dir)) return [];
-  const entries = (await readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  const entries = (await readdir(dir, { withFileTypes: true }))
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort();
   const result: Migration[] = [];
   for (const name of entries) {
     const file = path.join(dir, name, "migration.sql");
@@ -53,7 +56,10 @@ export async function applyMigrations(connectionString: string, dir: string, log
       const local = known.get(row.migration_name);
       if (!local) throw new MigrationError("SCHEMA_NEWER", "Database berasal dari versi aplikasi yang lebih baru");
       if (local.checksum !== row.checksum) {
-        throw new MigrationError("CHECKSUM_MISMATCH", `Migrasi ${row.migration_name} berbeda dari yang pernah diterapkan`);
+        throw new MigrationError(
+          "CHECKSUM_MISMATCH",
+          `Migrasi ${row.migration_name} berbeda dari yang pernah diterapkan`,
+        );
       }
     }
     const done = new Set(applied.rows.map((r) => r.migration_name));
@@ -71,7 +77,10 @@ export async function applyMigrations(connectionString: string, dir: string, log
       await client.query("COMMIT");
     } catch (err) {
       await client.query("ROLLBACK");
-      throw new MigrationError("FAILED", `Migrasi gagal dan dibatalkan: ${err instanceof Error ? err.message : String(err)}`);
+      throw new MigrationError(
+        "FAILED",
+        `Migrasi gagal dan dibatalkan: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
     log(`migrasi diterapkan: ${pending.map((m) => m.name).join(", ")}`);
     return pending.map((m) => m.name);

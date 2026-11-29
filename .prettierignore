@@ -1,0 +1,8 @@
+.next
+dist-electron
+release
+vendor
+.devdata
+src/generated
+package-lock.json
+*.md
