@@ -19,6 +19,8 @@ import { StatusPemeriksaanBadge } from "@/components/rekam-medis/status-badge";
 import { StatusSatusehatPemeriksaan } from "@/components/satusehat/status-satusehat";
 import { statusPemeriksaan } from "@/server/satusehat/service";
 import { DetailRiwayatTabs } from "@/components/riwayat/detail";
+import { MenuDokumen } from "@/components/dokumen/menu-dokumen";
+import { menuDokumenPemeriksaan } from "@/server/dokumen";
 import { Button } from "@/components/ui/button";
 import { formatJam, formatTanggal, formatUmur, isZonaPraktik, ZONA_DEFAULT } from "@/lib/time";
 import { db } from "@/server/db";
@@ -106,6 +108,16 @@ export default async function DetailRiwayatPage({
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
+            <MenuDokumen
+              item={menuDokumenPemeriksaan(d, n ?? (d.versi.status === "DIGANTIKAN" ? d.versi.nomor : null))}
+              catatan={
+                d.pemeriksaan.status === "BATAL"
+                  ? "Dokumen ditandai dibatalkan"
+                  : d.versi.status === "DIGANTIKAN"
+                    ? `Versi ${d.versi.nomor} ditandai sudah digantikan`
+                    : `Versi ${d.versi.nomor} yang berlaku`
+              }
+            />
             <Button asChild variant="outline">
               <Link href={`/pasien/${d.pasienTerkini.id}`}>
                 <UserRound /> Profil pasien

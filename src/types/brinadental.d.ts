@@ -37,6 +37,14 @@ export type JembatanPembaruan = {
   pantau: (cb: (s: StatusPembaruan) => void) => () => void;
 };
 
+export type JembatanDokumen = {
+  buat: (jalur: string, nama: string) => Promise<{ id: string; pdf: Uint8Array; halaman: number }>;
+  cetak: (id: string) => Promise<{ ok: boolean; alasan: string | null }>;
+  simpan: (id: string) => Promise<string | null>;
+  tutup: (id: string) => Promise<void>;
+  bukaFolder: (berkas: string) => Promise<boolean>;
+};
+
 export type BrinaDentalBridge = {
   retry: () => Promise<void>;
   openLogs: () => Promise<string>;
@@ -47,6 +55,7 @@ export type BrinaDentalBridge = {
   onInternet: (cb: (state: InternetState) => void) => () => void;
   onSessionLocked: (cb: () => void) => () => void;
   print: () => Promise<boolean>;
+  dokumen: JembatanDokumen;
   setDirty: (dirty: boolean) => Promise<void>;
   pilihFolderBackup: () => Promise<string | null>;
   pilihBerkasBackup: () => Promise<string | null>;

@@ -151,7 +151,12 @@ try {
     await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
     await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-    const kiosk = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isKiosk());
+    const kiosk = () =>
+      app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()
+          .find((w) => w.isVisible())
+          .isKiosk(),
+      );
     if (!(await kiosk())) throw new Error("layar pasien tidak memakai mode kiosk");
     await page.getByRole("button", { name: "Kembalikan ke dokter" }).click();
     await page.getByLabel("Kata sandi dokter").fill(sandi);

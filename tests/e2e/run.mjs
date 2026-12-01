@@ -198,7 +198,11 @@ try {
   });
 
   await step("judul jendela tetap generik", async () => {
-    const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle());
+    const title = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.isVisible())
+        .getTitle(),
+    );
     assert(title === "BrinaDental ERM", `judul jendela: ${title}`);
   });
 
@@ -401,7 +405,11 @@ try {
       globalThis.__dialog.panggilan = 0;
       globalThis.__dialog.jawaban = 0;
     });
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.isVisible())
+        .close(),
+    );
     await page.waitForTimeout(500);
     const info = await app.evaluate(({ BrowserWindow }) => ({
       jendela: BrowserWindow.getAllWindows().length,
@@ -847,7 +855,11 @@ try {
     await page.getByRole("radiogroup", { name: "Status gigi" }).getByRole("radio", { name: "Normal" }).click();
     await page.locator('[data-gigi="42"][aria-label="Gigi 42, normal"]').waitFor();
     assert(await orientasiBenar(), "orientasi kanan/kiri pasien salah");
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1100, 720));
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.isVisible())
+        .setSize(1100, 720),
+    );
     await page.waitForTimeout(400);
     assert(await orientasiBenar(), "orientasi berubah setelah ukuran jendela berubah");
     await page.getByRole("button", { name: "Kontras tinggi" }).click();
@@ -857,7 +869,11 @@ try {
     await page.screenshot({ path: path.join(evidence, "t5-kontras-zoom.png") });
     await page.getByRole("button", { name: "Kontras tinggi" }).click();
     await page.getByRole("button", { name: "Perkecil diagram" }).click();
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1440, 900));
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.isVisible())
+        .setSize(1440, 900),
+    );
   });
 
   await step("odontogram: kunjungan berikutnya memakai titik awal setelah konfirmasi (AC-08)", async () => {
@@ -902,7 +918,12 @@ try {
     assert(audit.length === 1, "salin titik awal tidak tercatat audit");
   });
 
-  const kiosk = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isKiosk());
+  const kiosk = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.isVisible())
+        .isKiosk(),
+    );
 
   const tandaTangan = async () => {
     await page.locator("[data-signature-pad]").scrollIntoViewIfNeeded();
@@ -972,7 +993,9 @@ try {
     await page.goto(`${origin}/pasien`);
     await page.waitForURL(layarUrl);
     const tutup = await app.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0].close();
+      BrowserWindow.getAllWindows()
+        .find((w) => w.isVisible())
+        .close();
       return BrowserWindow.getAllWindows().length;
     });
     assert(tutup === 1, "jendela tertutup saat layar pasien aktif");
@@ -1366,6 +1389,110 @@ try {
     await page.getByText("Tidak ada riwayat yang cocok").waitFor();
   });
 
+  await step("dokumen: pratinjau, PDF A4, cetak, draf, dan audit", async () => {
+    const folderDok = path.join(evidence, "dokumen");
+    await mkdir(folderDok, { recursive: true });
+    const berkasPdf = path.join(os.tmpdir(), `bd-e2e-dokumen-${Date.now()}.pdf`);
+    const cekPdf = (buf, label) => {
+      assert(buf.subarray(0, 5).toString() === "%PDF-", `${label}: bukan PDF`);
+      const teks = buf.toString("latin1");
+      assert(/\/MediaBox\s*\[\s*0 0 59[45](\.\d+)? 84[12](\.\d+)?\s*\]/.test(teks), `${label}: ukuran bukan A4`);
+      const n = (teks.match(/\/Type\s*\/Page(?!s)/g) ?? []).length;
+      assert(n >= 1, `${label}: tidak ada halaman`);
+      return n;
+    };
+
+    await page.goto(`${origin}/riwayat/${keduaPemeriksaanId}`);
+    await page.getByRole("button", { name: "Dokumen" }).click();
+    await page.getByRole("menuitem", { name: /^Rekam medis/ }).click();
+    await page.waitForURL(/\/cetak\?jenis=rekam-medis/);
+    await page.locator('[data-pratinjau-dokumen="siap"]').waitFor({ timeout: 60_000 });
+    await page.getByText(/halaman A4/).waitFor();
+    await page.locator('canvas[data-halaman="1"][data-siap="1"]').waitFor({ timeout: 30_000 });
+    const kanvas = await page.locator("canvas[data-halaman]").count();
+    assert(kanvas >= 1, "halaman pratinjau tidak tergambar");
+    const tangkap = await app.evaluate(async ({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.isVisible());
+      return (await w.webContents.capturePage()).toPNG().toString("base64");
+    });
+    await writeFile(path.join(evidence, "dokumen-pratinjau.png"), Buffer.from(tangkap, "base64"));
+
+    await app.evaluate(({ dialog }, f) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
+    }, berkasPdf);
+    await page.getByRole("button", { name: "Simpan PDF" }).click();
+    await page.getByText("PDF tersimpan").first().waitFor();
+    cekPdf(await readFile(berkasPdf), "rekam medis");
+    await rm(berkasPdf, { force: true });
+
+    await app.evaluate(({ BrowserWindow }) => {
+      for (const w of BrowserWindow.getAllWindows())
+        if (!w.isVisible()) w.webContents.print = (_opsi, cb) => cb?.(true, "");
+    });
+    await page.getByRole("button", { name: "Cetak", exact: true }).click();
+    await page.getByText("Dokumen dikirim ke printer").first().waitFor();
+    const aksi = (
+      await sql(app, "SELECT aksi FROM audit_log WHERE entitas_id = $1 AND aksi LIKE 'dokumen.%' ORDER BY seq", [
+        keduaPemeriksaanId,
+      ])
+    ).map((r) => r.aksi);
+    for (const x of ["dokumen.pratinjau", "dokumen.pdf", "dokumen.cetak"])
+      assert(aksi.includes(x), `audit ${x} tidak tercatat (${aksi.join(", ")})`);
+
+    const [{ pasien_id: pasienId }] = await sql(app, "SELECT pasien_id FROM pemeriksaan WHERE id = $1", [
+      keduaPemeriksaanId,
+    ]);
+    const [consentDraf] = await sql(
+      app,
+      "SELECT id FROM consent WHERE pemeriksaan_id = $1 AND consent_sebelumnya_id IS NULL AND tanda_tangan_png IS NOT NULL LIMIT 1",
+      [pemeriksaanId],
+    );
+    const daftar = [
+      ...["rekam-medis", "resume", "odontogram", "rencana", "tindak-lanjut", "tindakan", "pembayaran"].map((j) => [
+        j,
+        keduaPemeriksaanId,
+        "",
+      ]),
+      ["rekam-medis", keduaPemeriksaanId, "?versi=1", "rekam-medis-versi-1"],
+      ["rekam-medis", pemeriksaanId, "", "rekam-medis-draf"],
+      ["identitas", pasienId, ""],
+      ["riwayat", pasienId, ""],
+      ...(consentDraf ? [["consent", consentDraf.id, ""]] : []),
+    ];
+    for (const [jenis, id, q, nama] of daftar) {
+      const hasil = await page.evaluate(
+        async ([jalur]) => {
+          const r = await window.brinadental.dokumen.buat(jalur, "uji.pdf");
+          await window.brinadental.dokumen.tutup(r.id);
+          return { pdf: Array.from(r.pdf), halaman: r.halaman };
+        },
+        [`/dokumen/${jenis}/${id}${q}`],
+      );
+      const buf = Buffer.from(hasil.pdf);
+      const n = cekPdf(buf, nama ?? jenis);
+      assert(n === hasil.halaman, `${jenis}: jumlah halaman tidak cocok`);
+      await writeFile(path.join(folderDok, `${nama ?? jenis}.pdf`), buf);
+    }
+
+    const ditolak = await page.evaluate(() =>
+      window.brinadental.dokumen.buat("/dashboard", "x.pdf").then(
+        () => false,
+        () => true,
+      ),
+    );
+    assert(ditolak, "jalur selain dokumen tidak ditolak");
+
+    await page.goto(`${origin}/dokumen/rekam-medis/${pemeriksaanId}`);
+    await page.locator('[data-dokumen-status="DRAF"]').waitFor();
+    await page.getByText("Draf — belum disahkan").waitFor();
+    await page.goto(`${origin}/dokumen/rekam-medis/${keduaPemeriksaanId}?versi=1`);
+    await page.locator('[data-dokumen-status="DIGANTIKAN"]').waitFor();
+    await page.goto(`${origin}/dokumen/rekam-medis/${keduaPemeriksaanId}`);
+    await page.locator('[data-dokumen-status="FINAL"]').waitFor();
+    await page.getByText(/Disahkan secara elektronik di BrinaDental ERM/).waitFor();
+    await page.goto(`${origin}/dashboard`);
+  });
+
   await step("master: tindakan, kondisi gigi, dan impor ICD-10 tanpa mengubah histori", async () => {
     await page.goto(`${origin}/master?tab=tindakan`);
     await page.getByRole("button", { name: "Tambah tindakan" }).click();
@@ -1557,7 +1684,7 @@ try {
   for (const size of SIZES) {
     await step(`tata letak ${size.label} (${size.w}×${size.h} logis)`, async () => {
       await app.evaluate(({ BrowserWindow }, s) => {
-        const w = BrowserWindow.getAllWindows()[0];
+        const w = BrowserWindow.getAllWindows().find((w) => w.isVisible());
         if (w.isMaximized()) w.unmaximize();
         w.setMinimumSize(400, 300);
         w.setContentSize(s.w, s.h);

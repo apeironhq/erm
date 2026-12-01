@@ -286,6 +286,17 @@ Dirinci di §9.
 - Font Inter dikemas lokal (`next/font/local`). Tidak ada CDN.
 - Judul window selalu `BrinaDental ERM`, tidak memuat nama pasien (DESIGN_SYSTEM §1 prinsip 8).
 
+### 5.5 Dokumen, cetak, dan PDF
+
+- **Satu sumber data.** Dokumen memakai loader yang sama dengan halaman Riwayat (`detailRiwayat`, dengan opsi `draf` untuk versi kerja), `ambilOdontogram`, `daftarConsent`, dan `ambilPembayaran`. Tidak ada salinan data atau isi yang dihitung ulang khusus cetak. Loader dokumen ada di `src/server/dokumen.ts`; daftar jenis dokumen dan pola jalurnya di `src/lib/dokumen.ts` dan dipakai bersama oleh Next dan main process.
+- **Halaman sumber.** `/dokumen/<jenis>/<id>[?versi=n]` (route group `(dokumen)`, tanpa shell aplikasi, tetap wajib sesi aktif) merender HTML A4 dari database lokal. Logo praktik dan tanda tangan consent disisipkan sebagai data URL sehingga dokumen tidak bergantung pada permintaan gambar terpisah dan tetap berjalan offline.
+- **Template.** `src/components/dokumen/kerangka.tsx` (kop praktik, judul, nomor dokumen, tanda air, keterangan status, teks kaki per halaman lewat `@page` margin box) dan `bagian-medis.tsx` (bagian klinis yang dipakai ulang oleh semua jenis dokumen). Gaya di `src/app/(dokumen)/dokumen.css` memakai warna terang tetap, terlepas dari tema aplikasi.
+- **Pembuatan PDF di main process** (`electron/services/dokumen.ts`): jalur divalidasi dengan pola ketat, dimuat di `BrowserWindow` tersembunyi (sandbox, tanpa preload), dicek tidak dialihkan ke halaman kunci/login, menunggu font dan gambar, lalu `printToPDF({ preferCSSPageSize: true, printBackground: true, generateTaggedPDF: true })`. Maksimal empat dokumen terbuka; ditutup saat pratinjau ditinggalkan atau aplikasi keluar.
+- **Pratinjau.** `/cetak?jenis=&id=` menggambar setiap halaman PDF yang sama ke kanvas dengan pdf.js (`pdfjs-dist`, dipaku versinya, worker dijalankan di thread utama, tanpa jaringan), sehingga pratinjau, berkas PDF, dan hasil cetak identik termasuk pemenggalan halaman, tanpa memakai penampil PDF bawaan Chromium dan tanpa `plugins` pada jendela utama.
+- **Cetak** memanggil `webContents.print` pada jendela dokumen yang sama (dialog printer Windows). **Simpan PDF** memakai `showSaveDialog` ke folder Dokumen dengan nama `Jenis_NomorRM_Tanggal.pdf` (tanpa nama pasien di nama berkas) dan menulis buffer PDF yang sudah dipratinjau.
+- **Status dokumen.** Draf: tanda air DRAF, keterangan "belum disahkan", identitas dari data pasien terkini. Final: identitas dan dokter dari snapshot saat disahkan, pernyataan pengesahan elektronik dengan waktu dan versi. Dibatalkan dan versi yang digantikan diberi tanda air dan keterangan. Tanda tangan hanya dari rekaman consent; ruang tanda tangan dokter dibiarkan kosong untuk tanda tangan basah.
+- **Audit.** `dokumen.pratinjau`, `dokumen.cetak`, dan `dokumen.pdf` (jenis, entitas, versi) melalui hash chain; kategori "Dokumen dan cetak" di halaman Audit.
+
 ## 6. Keamanan
 
 ### 6.1 Permukaan serangan lokal

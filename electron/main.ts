@@ -25,6 +25,7 @@ import { BackupError, layananBackup, ruangKosong, type HasilBackup } from "./ser
 import type { JenisBackup } from "./services/bdbak";
 import { readConfig, updateConfig, type ThemePref } from "./services/config";
 import { watchInternet, type Internet } from "./services/connectivity";
+import { DokumenError, layananDokumen } from "./services/dokumen";
 import { RpcError, startMainRpc, type Handler, type MainRpc } from "./services/main-rpc";
 import { MigrationError, applyMigrations, statusMigrasi } from "./services/migrations";
 import { Pembaruan } from "./services/pembaruan";
@@ -419,6 +420,7 @@ function createWindow() {
   });
   win.webContents.on("did-navigate", () => {
     dirty = false;
+    dokumen.tutupSemua();
   });
   win.on("closed", () => (win = null));
   trackWindowState(win);
@@ -670,6 +672,20 @@ handle("status:recheck", () => internet?.recheck());
 handle("guard:dirty", (value: boolean) => {
   dirty = !!value;
 });
+const dokumen = layananDokumen({ origin: () => server?.origin ?? null, induk: () => win });
+
+function pesanDokumen(err: unknown): never {
+  if (err instanceof DokumenError) throw new Error(err.message);
+  log("dokumen", errorMessage(err));
+  throw new Error("Dokumen gagal diproses.");
+}
+
+handle("dokumen:buat", (jalur: string, nama: string) => dokumen.buat(String(jalur), String(nama)).catch(pesanDokumen));
+handle("dokumen:cetak", (id: string) => dokumen.cetak(String(id)).catch(pesanDokumen));
+handle("dokumen:simpan", (id: string) => dokumen.simpan(String(id)).catch(pesanDokumen));
+handle("dokumen:tutup", (id: string) => dokumen.tutup(String(id)));
+handle("dokumen:buka-folder", (berkas: string) => dokumen.bukaFolder(String(berkas)));
+
 handle(
   "app:print",
   () =>
@@ -705,6 +721,7 @@ app.on("before-quit", (event) => {
   if (quitting) return;
   event.preventDefault();
   quitting = true;
+  dokumen.tutupSemua();
   internet?.stop();
   void rpc?.close();
   stopServices()

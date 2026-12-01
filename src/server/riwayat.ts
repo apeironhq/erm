@@ -116,7 +116,7 @@ export type SnapshotIdentitas = {
 
 export type SnapshotDokter = { nama: string; str: string | null; sip: string | null; namaPraktik: string };
 
-export async function detailRiwayat(pemeriksaanId: string, nomorVersi: number | null) {
+export async function detailRiwayat(pemeriksaanId: string, nomorVersi: number | null, opsi?: { draf?: boolean }) {
   const p = await db.pemeriksaan.findUnique({
     where: { id: pemeriksaanId },
     select: {
@@ -160,10 +160,15 @@ export async function detailRiwayat(pemeriksaanId: string, nomorVersi: number | 
       },
     },
   });
-  if (!p || p.status === "DRAF" || !p.versiAktifId) return null;
-  const sah = p.versi.filter(
-    (v) => v.status === "DISAHKAN" || v.status === "DIGANTIKAN" || (p.status === "BATAL" && v.id === p.versiAktifId),
-  );
+  if (!p) return null;
+  const draf = p.status === "DRAF";
+  if (draf ? !opsi?.draf : !p.versiAktifId) return null;
+  const sah = draf
+    ? p.versi.filter((v) => v.status === "DRAF").slice(-1)
+    : p.versi.filter(
+        (v) =>
+          v.status === "DISAHKAN" || v.status === "DIGANTIKAN" || (p.status === "BATAL" && v.id === p.versiAktifId),
+      );
   const dipilih =
     (nomorVersi !== null ? sah.find((v) => v.nomorVersi === nomorVersi) : undefined) ??
     sah.find((v) => v.id === p.versiAktifId) ??

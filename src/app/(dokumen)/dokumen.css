@@ -1,0 +1,413 @@
+@page {
+  size: A4;
+  margin: 16mm 16mm 18mm;
+}
+
+html:has(.dk-dokumen),
+body:has(.dk-dokumen) {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  background: #ffffff !important;
+  background-image: none !important;
+  color-scheme: light;
+}
+
+body:has(.dk-dokumen) > :not(.dk-dokumen):not(:has(.dk-dokumen)) {
+  display: none !important;
+}
+
+body:has(.dk-dokumen) nextjs-portal,
+body:has(.dk-dokumen) [data-sonner-toaster] {
+  display: none !important;
+}
+
+.dk-dokumen {
+  color-scheme: light;
+  --surface: #ffffff;
+  --surface-subtle: #f4f7f8;
+  --surface-selected: #ddf1ee;
+  --foreground: #0d1f22;
+  --muted-foreground: #526266;
+  --border: #d5dfe0;
+  --control-border: #7a8b8e;
+  --primary: #087e80;
+  --primary-text: #08696b;
+  --tile-aqua: #e6f3fa;
+  --tile-mint: #e3f5ef;
+  --success: #166534;
+  --warning: #92400e;
+  --danger: #b91c1c;
+  --info: #1d4ed8;
+  --neutral: #5a6b6f;
+  --dk-garis: #d5dfe0;
+  --dk-garis-tipis: #e6ecec;
+  --dk-latar: #f4f7f7;
+  --dk-aksen: #087e80;
+  max-width: 178mm;
+  margin: 0 auto;
+  background: #ffffff;
+  color: var(--foreground);
+  font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.5;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media screen {
+  .dk-dokumen {
+    padding: 16mm;
+    max-width: 210mm;
+  }
+}
+
+.dk-dokumen *,
+.dk-dokumen *::before,
+.dk-dokumen *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+.dk-tanda-air {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.dk-tanda-air span {
+  transform: rotate(-32deg);
+  font-size: 88pt;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(13, 31, 34, 0.06);
+  white-space: nowrap;
+}
+
+.dk-isi {
+  position: relative;
+  z-index: 1;
+}
+
+.dk-isi > * + * {
+  margin-top: 5mm;
+}
+
+.dk-kop {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4mm;
+  align-items: center;
+  padding-bottom: 3mm;
+  border-bottom: 0.6mm solid var(--dk-aksen);
+}
+
+.dk-logo {
+  width: 14mm;
+  height: 14mm;
+  border-radius: 3mm;
+  object-fit: contain;
+}
+
+.dk-logo-tanda {
+  display: flex;
+  width: 14mm;
+  height: 14mm;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3mm;
+  background: var(--dk-aksen);
+  color: #ffffff;
+}
+
+.dk-logo-tanda svg {
+  width: 8mm;
+  height: 8mm;
+}
+
+.dk-praktik {
+  font-size: 12pt;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.dk-alamat {
+  color: var(--muted-foreground);
+  font-size: 8.5pt;
+}
+
+.dk-judul-dok {
+  text-align: right;
+}
+
+.dk-judul-dok h1 {
+  margin: 0;
+  font-size: 13pt;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.dk-meta {
+  color: var(--muted-foreground);
+  font-size: 8.5pt;
+}
+
+.dk-mono {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-status {
+  display: flex;
+  gap: 3mm;
+  align-items: flex-start;
+  padding: 3mm 4mm;
+  border: 0.3mm solid var(--dk-garis);
+  border-left: 1mm solid var(--warning);
+  border-radius: 2mm;
+  font-size: 9pt;
+  break-inside: avoid;
+}
+
+.dk-status[data-nada="batal"] {
+  border-left-color: var(--danger);
+}
+
+.dk-status[data-nada="riwayat"] {
+  border-left-color: var(--neutral);
+}
+
+.dk-status strong {
+  font-weight: 600;
+}
+
+.dk-bagian > * + * {
+  margin-top: 2.5mm;
+}
+
+.dk-bagian[data-utuh] {
+  break-inside: avoid;
+}
+
+.dk-bagian h2 {
+  margin: 0;
+  padding-bottom: 1.5mm;
+  border-bottom: 0.3mm solid var(--dk-garis);
+  font-size: 10.5pt;
+  font-weight: 600;
+  break-after: avoid;
+}
+
+.dk-bagian h3 {
+  margin: 0;
+  font-size: 9.5pt;
+  font-weight: 600;
+  break-after: avoid;
+}
+
+.dk-rincian {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.6mm 8mm;
+  margin: 0;
+}
+
+.dk-rincian[data-kolom="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dk-rincian[data-kolom="3"] {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.dk-rincian > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  break-inside: avoid;
+}
+
+.dk-rincian dt {
+  color: var(--muted-foreground);
+  font-size: 8pt;
+}
+
+.dk-rincian dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.dk-kosong {
+  color: var(--muted-foreground);
+}
+
+.dk-teks {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.dk-tabel {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9pt;
+}
+
+.dk-tabel th {
+  padding: 1.6mm 2.4mm;
+  background: var(--dk-latar);
+  color: var(--muted-foreground);
+  font-size: 8pt;
+  font-weight: 500;
+  text-align: left;
+  border-bottom: 0.3mm solid var(--dk-garis);
+}
+
+.dk-tabel td {
+  padding: 1.5mm 2.4mm;
+  vertical-align: top;
+  border-bottom: 0.2mm solid var(--dk-garis-tipis);
+  overflow-wrap: anywhere;
+}
+
+.dk-tabel tr {
+  break-inside: avoid;
+}
+
+.dk-tabel thead {
+  display: table-header-group;
+}
+
+.dk-angka {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dk-kode {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 8.5pt;
+  white-space: nowrap;
+}
+
+.dk-label {
+  display: inline-block;
+  padding: 0 1.6mm;
+  border: 0.25mm solid var(--dk-garis);
+  border-radius: 1.2mm;
+  font-size: 7.5pt;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.dk-gambar-odontogram {
+  break-inside: avoid;
+}
+
+.dk-gambar-odontogram > * + * {
+  margin-top: 2.5mm;
+}
+
+.dk-odontogram {
+  padding: 2mm 0;
+}
+
+.dk-odontogram svg {
+  display: block;
+  margin: 0 auto;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 178mm !important;
+}
+
+.dk-legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5mm 5mm;
+  font-size: 8pt;
+  color: var(--muted-foreground);
+}
+
+.dk-legenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
+}
+
+.dk-nominal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6mm;
+  padding: 4mm 5mm;
+  border: 0.3mm solid var(--dk-garis);
+  border-radius: 2mm;
+  break-inside: avoid;
+}
+
+.dk-nominal strong {
+  font-size: 16pt;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-ttd-blok {
+  break-inside: avoid;
+}
+
+.dk-ttd-blok > * + * {
+  margin-top: 2.5mm;
+}
+
+.dk-ttd-baris {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10mm;
+  break-inside: avoid;
+}
+
+.dk-ttd {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5mm;
+  font-size: 9pt;
+}
+
+.dk-ttd-ruang {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 24mm;
+  border-bottom: 0.3mm solid var(--foreground);
+}
+
+.dk-ttd-ruang img {
+  max-height: 22mm;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.dk-ttd-ruang em {
+  align-self: center;
+  color: var(--muted-foreground);
+  font-size: 8pt;
+  font-style: normal;
+  text-align: center;
+}
+
+.dk-pengesahan {
+  padding-top: 3mm;
+  border-top: 0.3mm solid var(--dk-garis);
+  color: var(--muted-foreground);
+  font-size: 8pt;
+  break-inside: avoid;
+}
+
+.dk-pengesahan p {
+  margin: 0;
+}

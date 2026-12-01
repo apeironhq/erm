@@ -27,6 +27,7 @@ import {
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
+import { MenuDokumen } from "@/components/dokumen/menu-dokumen";
 import { Button } from "@/components/ui/button";
 import { Alert, EmptyState } from "@/components/ui/feedback";
 import { BarisRingkasan } from "@/components/ui/ringkasan";
@@ -202,6 +203,17 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <StatusPasien id={p.id} aktif={p.aktif} nama={p.nama} />
+            <MenuDokumen
+              item={[
+                { jenis: "identitas", id: p.id, keterangan: "Identitas dan riwayat kesehatan" },
+                {
+                  jenis: "riwayat",
+                  id: p.id,
+                  keterangan: "Daftar seluruh kunjungan",
+                  nonaktif: kunjungan.length ? undefined : "Belum ada kunjungan",
+                },
+              ]}
+            />
             <Button asChild variant="outline">
               <Link href={`/pasien/${p.id}/ubah`}>
                 <Pencil /> Ubah data

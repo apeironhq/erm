@@ -56,6 +56,9 @@ const LABEL: Record<string, string> = {
   "satusehat.terkirim": "Pemeriksaan terkirim ke SATUSEHAT",
   "satusehat.bermasalah": "Pengiriman SATUSEHAT perlu perhatian",
   "satusehat.kirim_ulang": "Pengiriman SATUSEHAT diulang",
+  "dokumen.pratinjau": "Dokumen dipratinjau",
+  "dokumen.cetak": "Dokumen dicetak",
+  "dokumen.pdf": "Dokumen disimpan sebagai PDF",
 };
 
 export function labelAudit(aksi: string) {

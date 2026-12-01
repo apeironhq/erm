@@ -14,6 +14,7 @@ export const KATEGORI_AUDIT = {
   master: { label: "Data master", awalan: ["master.", "icd10."] },
   backup: { label: "Backup, pemulihan, dan pembaruan", awalan: ["backup.", "restore.", "audit.", "pembaruan."] },
   satusehat: { label: "SATUSEHAT", awalan: ["satusehat."] },
+  dokumen: { label: "Dokumen dan cetak", awalan: ["dokumen."] },
   pengaturan: { label: "Profil dan pengaturan", awalan: ["profil.", "keamanan.", "setup."] },
 } as const;
 

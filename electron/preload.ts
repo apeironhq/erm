@@ -24,6 +24,13 @@ contextBridge.exposeInMainWorld("brinadental", {
     };
   },
   print: () => ipcRenderer.invoke("app:print"),
+  dokumen: {
+    buat: (jalur: string, nama: string) => ipcRenderer.invoke("dokumen:buat", jalur, nama),
+    cetak: (id: string) => ipcRenderer.invoke("dokumen:cetak", id),
+    simpan: (id: string) => ipcRenderer.invoke("dokumen:simpan", id),
+    tutup: (id: string) => ipcRenderer.invoke("dokumen:tutup", id),
+    bukaFolder: (berkas: string) => ipcRenderer.invoke("dokumen:buka-folder", berkas),
+  },
   setDirty: (dirty: boolean) => ipcRenderer.invoke("guard:dirty", dirty),
   pilihFolderBackup: () => ipcRenderer.invoke("backup:pilih-folder"),
   pilihBerkasBackup: () => ipcRenderer.invoke("backup:pilih-berkas"),

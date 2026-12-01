@@ -1,0 +1,38 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { DokumenConsent, DokumenPasien, DokumenPemeriksaan } from "@/components/dokumen/dokumen";
+import { isIdDokumen, isJenisDokumen, JENIS_DOKUMEN } from "@/lib/dokumen";
+import { muatDokumenConsent, muatDokumenPasien, muatDokumenPemeriksaan } from "@/server/dokumen";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Dokumen BrinaDental ERM" };
+
+export default async function HalamanDokumen({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ jenis: string; id: string }>;
+  searchParams: Promise<{ versi?: string }>;
+}) {
+  const { jenis, id } = await params;
+  const { versi } = await searchParams;
+  if (!isJenisDokumen(jenis) || !isIdDokumen(id)) notFound();
+  const nomorVersi = versi && /^[0-9]{1,3}$/.test(versi) ? Number(versi) : null;
+  const dicetak = new Date();
+  const cakupan = JENIS_DOKUMEN[jenis].cakupan;
+
+  if (cakupan === "pasien") {
+    const data = await muatDokumenPasien(id);
+    if (!data) notFound();
+    return <DokumenPasien jenis={jenis as "identitas" | "riwayat"} data={data} dicetak={dicetak} />;
+  }
+  if (cakupan === "consent") {
+    const data = await muatDokumenConsent(id);
+    if (!data) notFound();
+    return <DokumenConsent data={data} consentId={id} dicetak={dicetak} />;
+  }
+  const data = await muatDokumenPemeriksaan(id, nomorVersi);
+  if (!data) notFound();
+  return <DokumenPemeriksaan jenis={jenis} data={data} dicetak={dicetak} />;
+}

@@ -359,6 +359,16 @@ Jangan menampilkan token, password, private key, NIK pasien atau data teknis rah
 - Dipakai hanya pada kartu Aktivitas klinis di Dashboard di atas dua lingkaran solid (`surface-subtle`, `surface-hover`, tanpa gradasi), dimuat lokal (WebP ±20 KB), `alt` kosong karena dekoratif.
 - Odontogram tetap 2D. Odontogram 3D interaktif dikembangkan terpisah setelah validasi klinis (skill `dental-3d-engineer`).
 
+### 8.9 Dokumen cetak dan PDF
+
+- **Kertas A4**, margin 16 mm (bawah 18 mm), satu kolom isi selebar 178 mm. Tipografi Plus Jakarta Sans 9,5 pt untuk isi, judul bagian 10,5 pt semibold, nomor RM dan kode ICD dalam monospace.
+- **Kop** di halaman pertama: logo praktik (atau tanda gigi bila belum ada logo), nama, alamat, telepon; di kanan judul dokumen, nomor dokumen `RM / K<kunjungan> / V<versi>`, dan waktu cetak. Satu garis Dental Teal di bawah kop menjadi satu-satunya aksen warna.
+- **Kaki setiap halaman**: nama praktik · jenis dokumen · nomor dokumen (· status bila bukan final) di kiri, `Halaman X dari Y` di kanan.
+- **Isi** berupa bagian berjudul dengan garis rambut, pasangan label–nilai dua atau tiga kolom, dan tabel dengan header abu-abu tipis yang berulang di setiap halaman. Nilai kosong ditulis "Tidak diisi", bukan dikosongkan diam-diam. Bagian pendek tidak dipotong antarhalaman; baris tabel tidak terbelah.
+- **Status**: draf, dibatalkan, dan versi yang digantikan mendapat tanda air diagonal abu-abu sangat tipis dan kotak keterangan di bawah kop. Dokumen final tanpa tanda air dan ditutup pernyataan pengesahan elektronik.
+- **Tanda tangan**: hanya gambar yang benar-benar direkam di consent. Bila tidak ada, ruang tanda tangan berisi keterangan metode bukti. Ruang tanda tangan dokter selalu kosong untuk tanda tangan basah.
+- **Layar pratinjau**: judul dokumen 32 px, keterangan pasien dan jumlah halaman, aksi Simpan PDF (garis tepi) dan Cetak (utama). Setiap halaman tampil sebagai lembar putih selebar maksimal 820 px dengan garis rambut dan radius 6 px di atas panel `surface-subtle`, keterangan `Halaman X dari Y` di bawahnya, jarak antarhalaman 24 px; scrollbar mengikuti aturan aplikasi (muncul saat digulir).
+
 ## 9. Standar visual odontogram
 
 Odontogram adalah komponen klinis khusus, bukan ilustrasi dekoratif. Bentuk gigi, simbol kondisi, penomoran dan pemetaan permukaan harus divalidasi dokter dan standar yang relevan sebelum penggunaan nyata. Palet dan layout di bawah mengatur pengalaman interaksi, bukan menetapkan kamus klinis final.

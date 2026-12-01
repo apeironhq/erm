@@ -20,10 +20,13 @@ import {
 import { LogoMark } from "@/components/brand/logo";
 import Link from "next/link";
 import * as React from "react";
+import { MenuDokumen } from "@/components/dokumen/menu-dokumen";
 import { UnsavedGuard } from "@/components/shell/unsaved-guard";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
+import { susunRantai } from "@/lib/consent";
+import { URUTAN_PEMERIKSAAN } from "@/lib/dokumen";
 import { JENIS_KELAMIN } from "@/lib/schemas/pasien";
 import { inisial } from "@/lib/format";
 import { formatJam, formatTanggal, formatUmur, hitungUmur } from "@/lib/time";
@@ -167,6 +170,30 @@ export function Workspace({ data }: { data: DataWorkspace }) {
               {formatJam(new Date(isi.waktuKunjungan), data.zona)} · Dokter pelaksana: {data.dokter.nama}
             </p>
           </div>
+          {data.status === "DRAF" && !data.batal && (
+            <MenuDokumen
+              label="Dokumen draf"
+              catatan="Dokumen draf ditandai DRAF dan memakai isi yang sudah tersimpan"
+              item={[
+                ...URUTAN_PEMERIKSAAN.map((jenis) => ({
+                  jenis,
+                  id: data.id,
+                  nonaktif:
+                    jenis === "pembayaran" && !data.pembayaran
+                      ? "Pembayaran belum diisi"
+                      : jenis === "odontogram" && !data.odontogram.dentisi
+                        ? "Odontogram belum diisi"
+                        : undefined,
+                })),
+                ...susunRantai(data.consent).map((r) => ({
+                  jenis: "consent" as const,
+                  id: r.akar.id,
+                  label: `Informed consent — ${r.akar.isi.tindakan.join(", ") || "tanpa tindakan"}`,
+                  keterangan: r.efektif?.keputusan ? undefined : "Belum diputuskan",
+                })),
+              ]}
+            />
+          )}
           <Button asChild variant="outline">
             <Link href={`/pasien/${pasien.id}`}>
               <UserRound /> Detail pasien
