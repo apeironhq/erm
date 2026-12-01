@@ -23,6 +23,7 @@ const TANDA_AIR: Partial<Record<StatusDokumen, string>> = {
 };
 
 type Props = {
+  kertas?: "a4" | "a5";
   kop: KopDokumen;
   judul: string;
   nomor: string;
@@ -32,13 +33,23 @@ type Props = {
   children: React.ReactNode;
 };
 
-export function KerangkaDokumen({ kop, judul, nomor, status, keteranganStatus, dicetak, children }: Props) {
+export function KerangkaDokumen({
+  kertas = "a4",
+  kop,
+  judul,
+  nomor,
+  status,
+  keteranganStatus,
+  dicetak,
+  children,
+}: Props) {
   const zona = zonaDari(kop);
   const tandaAir = TANDA_AIR[status];
   const kakiKiri = `${kop.namaPraktik} \u00B7 ${judul} \u00B7 ${nomor}${tandaAir ? ` \u00B7 ${tandaAir}` : ""}`;
-  const css = `@page { @bottom-left { content: ${stringCss(kakiKiri)}; font-family: "Plus Jakarta Sans", sans-serif; font-size: 7.5pt; color: #526266; vertical-align: top; padding-top: 3mm; } @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-family: "Plus Jakarta Sans", sans-serif; font-size: 7.5pt; color: #526266; vertical-align: top; padding-top: 3mm; } }`;
+  const halaman = kertas === "a5" ? "@page { size: A5; margin: 11mm 11mm 14mm; } " : "";
+  const css = `${halaman}@page { @bottom-left { content: ${stringCss(kakiKiri)}; font-family: "Plus Jakarta Sans", sans-serif; font-size: 7.5pt; color: #526266; vertical-align: top; padding-top: 3mm; } @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-family: "Plus Jakarta Sans", sans-serif; font-size: 7.5pt; color: #526266; vertical-align: top; padding-top: 3mm; } }`;
   return (
-    <article className="dk-dokumen" data-dokumen-status={status}>
+    <article className="dk-dokumen" data-dokumen-status={status} data-kertas={kertas}>
       <style dangerouslySetInnerHTML={{ __html: css }} />
       {tandaAir && (
         <div className="dk-tanda-air" aria-hidden>

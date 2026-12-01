@@ -6,13 +6,16 @@ import * as React from "react";
 import { aksiCatatDokumen } from "@/app/(app)/cetak/actions";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import type { JenisDokumen } from "@/lib/dokumen";
+import { cn } from "@/lib/cn";
+import { jalurDokumen, type JenisDokumen } from "@/lib/dokumen";
+import { DAFTAR_UKURAN, UKURAN_KERTAS, type PengaturanPrinter, type UkuranKertas } from "@/lib/kuitansi";
+import { wadah } from "@/components/ui/pilihan";
 import { HalamanPdf } from "./halaman-pdf";
 import type { InfoPratinjau } from "@/server/dokumen";
 
 type Keadaan =
   | { jenis: "memuat" }
-  | { jenis: "siap"; id: string; pdf: Uint8Array; halaman: number }
+  | { jenis: "siap"; id: string; pdf: Uint8Array; halaman: number; kertas: UkuranKertas | null }
   | { jenis: "gagal"; pesan: string };
 
 type Props = { jenis: JenisDokumen; id: string; versi: number | null; jalur: string; info: InfoPratinjau };
@@ -26,21 +29,43 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
   const [keadaan, setKeadaan] = React.useState<Keadaan>({ jenis: "memuat" });
   const [sibuk, setSibuk] = React.useState<"cetak" | "pdf" | null>(null);
   const [percobaan, setPercobaan] = React.useState(0);
+  const kuitansi = jenis === "pembayaran";
+  const [ukuran, setUkuran] = React.useState<UkuranKertas | null>(kuitansi ? null : "a4");
+  const [printer, setPrinter] = React.useState<PengaturanPrinter | null>(null);
+  const jalurAktif = kuitansi ? (ukuran ? jalurDokumen("pembayaran", id, null, ukuran) : null) : jalur;
 
   React.useEffect(() => {
-    if (!info.tersedia) return;
+    if (!kuitansi) return;
+    let batal = false;
+    Promise.resolve()
+      .then(() => window.brinadental?.printer.pengaturan() ?? null)
+      .then((p) => {
+        if (batal) return;
+        setPrinter(p);
+        setUkuran(p?.ukuran ?? "a4");
+      })
+      .catch(() => {
+        if (!batal) setUkuran("a4");
+      });
+    return () => {
+      batal = true;
+    };
+  }, [kuitansi]);
+
+  React.useEffect(() => {
+    if (!info.tersedia || !jalurAktif) return;
     const jembatan = window.brinadental?.dokumen;
     let batal = false;
     let dibuat: string | null = null;
     Promise.resolve()
       .then(() => {
         if (!jembatan) throw new Error("Pratinjau dan cetak hanya tersedia di aplikasi desktop BrinaDental ERM.");
-        return jembatan.buat(jalur, info.namaBerkas);
+        return jembatan.buat(jalurAktif, info.namaBerkas);
       })
       .then((r) => {
         dibuat = r.id;
         if (batal) return;
-        setKeadaan({ jenis: "siap", id: r.id, pdf: r.pdf, halaman: r.halaman });
+        setKeadaan({ jenis: "siap", id: r.id, pdf: r.pdf, halaman: r.halaman, kertas: r.kertas.ukuran });
         void aksiCatatDokumen(jenis, id, "pratinjau", versi);
       })
       .catch((err) => {
@@ -50,7 +75,7 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
       batal = true;
       if (dibuat) void jembatan?.tutup(dibuat);
     };
-  }, [jalur, info.namaBerkas, info.tersedia, jenis, id, versi, percobaan]);
+  }, [jalurAktif, info.namaBerkas, info.tersedia, jenis, id, versi, percobaan]);
 
   const gagalRender = React.useCallback(
     () => setKeadaan({ jenis: "gagal", pesan: "Halaman dokumen tidak dapat digambar. Simpan PDF tetap dapat dicoba." }),
@@ -61,7 +86,7 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
     if (keadaan.jenis !== "siap") return;
     setSibuk("cetak");
     try {
-      const r = await window.brinadental!.dokumen.cetak(keadaan.id);
+      const r = await window.brinadental!.dokumen.cetak(keadaan.id, kuitansi ? { pakaiPengaturan: true } : undefined);
       if (r.ok) {
         await aksiCatatDokumen(jenis, id, "cetak", versi);
         toast.success("Dokumen dikirim ke printer");
@@ -107,7 +132,7 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
             <h1 className="text-[32px] leading-10 font-semibold tracking-[-0.03em]">{info.judul}</h1>
             <p className="mt-1 truncate text-body text-muted-foreground">
               {info.keterangan}
-              {siap ? ` · ${keadaan.halaman} halaman A4` : ""}
+              {siap ? ` · ${keadaan.halaman} halaman ${UKURAN_KERTAS[keadaan.kertas ?? "a4"].label}` : ""}
             </p>
           </div>
         </div>
@@ -120,6 +145,48 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
           </Button>
         </div>
       </div>
+
+      {kuitansi && (
+        <div className="flex flex-wrap items-center justify-between gap-3" data-pilih-kertas>
+          <div
+            role="radiogroup"
+            aria-label="Ukuran kertas"
+            className={cn("flex flex-wrap gap-1 rounded-full p-1", wadah)}
+          >
+            {DAFTAR_UKURAN.map((u) => (
+              <button
+                key={u}
+                type="button"
+                role="radio"
+                aria-checked={ukuran === u}
+                disabled={sibuk !== null}
+                onClick={() => {
+                  if (ukuran === u) return;
+                  setKeadaan({ jenis: "memuat" });
+                  setUkuran(u);
+                }}
+                className={cn(
+                  "h-9 rounded-full px-4 text-body transition-colors",
+                  ukuran === u
+                    ? "bg-primary-fill font-medium text-primary-on"
+                    : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                )}
+              >
+                {UKURAN_KERTAS[u].label}
+              </button>
+            ))}
+          </div>
+          <p className="text-caption text-muted-foreground">
+            {printer
+              ? `Printer: ${printer.perangkat ?? "bawaan Windows"} · ${printer.salinan} salinan`
+              : "Printer mengikuti pengaturan"}{" "}
+            ·{" "}
+            <Link href="/pengaturan?bagian=printer" className="text-primary-text hover:underline">
+              Ubah di Pengaturan
+            </Link>
+          </p>
+        </div>
+      )}
 
       <section
         aria-label="Pratinjau dokumen"

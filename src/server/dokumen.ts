@@ -273,3 +273,14 @@ export function menuDokumenPemeriksaan(d: DetailRiwayat, versiDipilih: number | 
   }
   return item;
 }
+
+export async function muatDokumenKuitansi(pemeriksaanId: string) {
+  const dasar = await muatDokumenPemeriksaan(pemeriksaanId, null);
+  if (!dasar?.d.pembayaran) return null;
+  const [{ n }] = await db.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM audit_log
+    WHERE aksi = 'dokumen.cetak' AND entitas_id = ${pemeriksaanId} AND ringkasan->>'jenis' = 'pembayaran'`;
+  return { ...dasar, pembayaran: dasar.d.pembayaran, sudahDicetak: n };
+}
+
+export type DataDokumenKuitansi = NonNullable<Awaited<ReturnType<typeof muatDokumenKuitansi>>>;

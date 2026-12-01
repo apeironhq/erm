@@ -28,10 +28,13 @@ import {
   Stethoscope,
   UserRound,
   Users,
+  Printer,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { LogoMark } from "@/components/brand/logo";
+import { Button } from "@/components/ui/button";
 import { DiagramOdontogram, type KondisiVisual } from "@/components/odontogram/diagram";
 import { KELAS_NADA, type Nada } from "@/components/ui/identitas";
 import { cn } from "@/lib/cn";
@@ -40,6 +43,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LABEL_JALUR, LABEL_KEPUTUSAN, LABEL_METODE, LABEL_PEMBERI, susunRantai } from "@/lib/consent";
+import { jalurPratinjau } from "@/lib/dokumen";
 import { formatRupiah } from "@/lib/format";
 import { labelPermukaan, LABEL_DENTISI } from "@/lib/odontogram";
 import { JENIS_KELAMIN, LABEL_STATUS_INFO, type StatusInfo } from "@/lib/schemas/pasien";
@@ -412,6 +416,15 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
                     {d.pembayaran.catatan}
                   </Baris>
                 </dl>
+              ) : null}
+              {d.pembayaran ? (
+                <div>
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={jalurPratinjau("pembayaran", d.pemeriksaan.id)}>
+                      <Printer /> Cetak ulang bukti
+                    </Link>
+                  </Button>
+                </div>
               ) : (
                 <Kosong ikon={CircleSlash}>Belum diisi</Kosong>
               )}

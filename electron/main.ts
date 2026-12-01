@@ -23,6 +23,7 @@ import { paths } from "./paths";
 import { errorScreen, splashScreen } from "./screens";
 import { BackupError, layananBackup, ruangKosong, type HasilBackup } from "./services/backup";
 import type { JenisBackup } from "./services/bdbak";
+import { PRINTER_BAWAAN, rapikanPengaturanPrinter } from "../src/lib/kuitansi";
 import { readConfig, updateConfig, type ThemePref } from "./services/config";
 import { watchInternet, type Internet } from "./services/connectivity";
 import { DokumenError, layananDokumen } from "./services/dokumen";
@@ -681,7 +682,35 @@ function pesanDokumen(err: unknown): never {
 }
 
 handle("dokumen:buat", (jalur: string, nama: string) => dokumen.buat(String(jalur), String(nama)).catch(pesanDokumen));
-handle("dokumen:cetak", (id: string) => dokumen.cetak(String(id)).catch(pesanDokumen));
+handle("dokumen:cetak", (id: string, opsiCetak?: { pakaiPengaturan?: boolean }) => {
+  const p = pengaturanPrinter();
+  const o = opsiCetak?.pakaiPengaturan ? { perangkat: p.perangkat, salinan: p.salinan } : {};
+  return dokumen.cetak(String(id), o).catch(pesanDokumen);
+});
+handle("dokumen:cetak-langsung", (jalur: string, nama: string) =>
+  dokumen.cetakLangsung(String(jalur), String(nama), pengaturanPrinter()).catch(pesanDokumen),
+);
+
+function pengaturanPrinter() {
+  return readConfig().printer ?? PRINTER_BAWAAN;
+}
+
+handle("printer:daftar", async () => {
+  if (!win) return [];
+  const daftar = await win.webContents.getPrintersAsync();
+  return daftar.map((x) => ({
+    nama: x.name,
+    label: x.displayName || x.name,
+    bawaan: (x.options as Record<string, string> | undefined)?.["is-default"] === "true",
+  }));
+});
+handle("printer:pengaturan", () => pengaturanPrinter());
+handle("printer:simpan", (nilai: unknown) => {
+  const p = rapikanPengaturanPrinter(nilai);
+  updateConfig({ printer: p });
+  return p;
+});
+handle("printer:tes", (nilai: unknown) => dokumen.tesCetak(rapikanPengaturanPrinter(nilai)).catch(pesanDokumen));
 handle("dokumen:simpan", (id: string) => dokumen.simpan(String(id)).catch(pesanDokumen));
 handle("dokumen:tutup", (id: string) => dokumen.tutup(String(id)));
 handle("dokumen:buka-folder", (berkas: string) => dokumen.bukaFolder(String(berkas)));

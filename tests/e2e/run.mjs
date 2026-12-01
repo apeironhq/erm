@@ -1474,6 +1474,108 @@ try {
       await writeFile(path.join(folderDok, `${nama ?? jenis}.pdf`), buf);
     }
 
+    await app.evaluate(({ webContents }) => {
+      const proto = Object.getPrototypeOf(webContents.getAllWebContents()[0]);
+      globalThis.__cetakAsli = proto.print;
+      globalThis.__cetak = [];
+      proto.print = function (opsi, cb) {
+        globalThis.__cetak.push(opsi);
+        cb?.(true, "");
+      };
+    });
+    try {
+      const cetakTerakhir = () => app.evaluate(() => globalThis.__cetak.at(-1));
+      const [bayarSebelum] = await sql(
+        app,
+        "SELECT nominal::text, revisi, diubah_at FROM pembayaran WHERE pemeriksaan_id = $1",
+        [keduaPemeriksaanId],
+      );
+
+      await page.goto(`${origin}/pengaturan?bagian=printer`);
+      await page.locator("[data-panel-printer]").waitFor();
+      await page.getByRole("radio", { name: /Thermal 58 mm/ }).click();
+      await page.getByLabel("Cetak otomatis setelah pembayaran dicatat").check();
+      await page.getByRole("button", { name: "Simpan pengaturan printer" }).click();
+      await page.getByText("Pengaturan printer disimpan").first().waitFor();
+      const setelan = await page.evaluate(() => window.brinadental.printer.pengaturan());
+      assert(
+        setelan.ukuran === "58" && setelan.otomatis && setelan.salinan === 1,
+        `setelan ${JSON.stringify(setelan)}`,
+      );
+      await page.getByRole("button", { name: "Tes cetak" }).click();
+      await page
+        .getByText(/Halaman tes dikirim/)
+        .first()
+        .waitFor();
+      let c = await cetakTerakhir();
+      assert(
+        c.silent === true && c.pageSize.width === 58000 && c.margins.marginType === "none",
+        `tes ${JSON.stringify(c)}`,
+      );
+
+      await page.goto(`${origin}/cetak?jenis=pembayaran&id=${keduaPemeriksaanId}`);
+      await page
+        .locator('[data-pilih-kertas] [role="radio"][aria-checked="true"]', { hasText: "Thermal 58 mm" })
+        .waitFor();
+      await page.locator('canvas[data-halaman="1"][data-siap="1"]').waitFor({ timeout: 30_000 });
+      await page.getByText(/1 halaman Thermal 58 mm/).waitFor();
+      await page.locator("[data-pilih-kertas]").getByRole("radio", { name: "A5" }).click();
+      await page.getByText(/halaman A5/).waitFor({ timeout: 30_000 });
+      await page.locator('canvas[data-halaman="1"][data-siap="1"]').waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: "Cetak", exact: true }).click();
+      await page.getByText("Dokumen dikirim ke printer").first().waitFor();
+      c = await cetakTerakhir();
+      assert(c.silent === false && c.pageSize === "A5" && c.copies === 1, `pratinjau ${JSON.stringify(c)}`);
+
+      const langsung = await page.evaluate(
+        (j) => window.brinadental.dokumen.cetakLangsung(j, "x.pdf"),
+        `/dokumen/pembayaran/${keduaPemeriksaanId}?ukuran=80`,
+      );
+      c = await cetakTerakhir();
+      assert(
+        langsung.ok && c.silent === true && c.pageSize.width === 80000 && c.pageSize.height > 60000,
+        `langsung ${JSON.stringify(c)}`,
+      );
+
+      const lebarPt = { 58: 164.4, 80: 226.8, a5: 419.5, a4: 595.3 };
+      for (const u of ["58", "80", "a5", "a4"]) {
+        const hasil = await page.evaluate(
+          async ([jalur]) => {
+            const r = await window.brinadental.dokumen.buat(jalur, "uji.pdf");
+            await window.brinadental.dokumen.tutup(r.id);
+            return { pdf: Array.from(r.pdf), halaman: r.halaman };
+          },
+          [`/dokumen/pembayaran/${keduaPemeriksaanId}?ukuran=${u}`],
+        );
+        const buf = Buffer.from(hasil.pdf);
+        await writeFile(path.join(folderDok, `kuitansi-${u}.pdf`), buf);
+        const m = /\/MediaBox\s*\[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/.exec(buf.toString("latin1"));
+        assert(m && Math.abs(Number(m[1]) - lebarPt[u]) < 1.5, `kuitansi ${u}: lebar ${m?.[1]}`);
+        assert(hasil.halaman === 1, `kuitansi ${u}: ${hasil.halaman} halaman`);
+        if (u === "58" || u === "80")
+          assert(Number(m[2]) > 140 && Number(m[2]) < 700, `kuitansi ${u}: tinggi ${m[2]} pt tidak mengikuti isi`);
+      }
+
+      const [bayarSesudah] = await sql(
+        app,
+        "SELECT nominal::text, revisi, diubah_at FROM pembayaran WHERE pemeriksaan_id = $1",
+        [keduaPemeriksaanId],
+      );
+      assert(JSON.stringify(bayarSesudah) === JSON.stringify(bayarSebelum), "pembayaran berubah karena dicetak");
+      const [{ n: nCetak }] = await sql(
+        app,
+        "SELECT count(*)::int AS n FROM audit_log WHERE aksi = 'dokumen.cetak' AND ringkasan->>'jenis' = 'pembayaran'",
+      );
+      assert(nCetak >= 1, "cetak kuitansi tidak diaudit");
+    } finally {
+      await page.evaluate(() =>
+        window.brinadental.printer.simpan({ perangkat: null, ukuran: "80", salinan: 1, otomatis: false }),
+      );
+      await app.evaluate(({ webContents }) => {
+        Object.getPrototypeOf(webContents.getAllWebContents()[0]).print = globalThis.__cetakAsli;
+      });
+    }
+
     const ditolak = await page.evaluate(() =>
       window.brinadental.dokumen.buat("/dashboard", "x.pdf").then(
         () => false,

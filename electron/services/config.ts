@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { rapikanPengaturanPrinter, type PengaturanPrinter } from "../../src/lib/kuitansi";
 import { paths } from "../paths";
 
 export type ThemePref = "light" | "dark" | "system";
@@ -12,6 +13,7 @@ export type AppConfig = {
   window?: WindowState;
   instalasiId?: string;
   pembaruan?: { dari: string; ke: string; catatan: string; backup: string; waktu: string };
+  printer?: PengaturanPrinter;
 };
 
 const file = path.join(paths.config, "config.json");
@@ -37,6 +39,9 @@ export function readConfig(): AppConfig {
     theme: isTheme(raw.theme) ? raw.theme : defaults.theme,
     sidebarCollapsed: typeof raw.sidebarCollapsed === "boolean" ? raw.sidebarCollapsed : defaults.sidebarCollapsed,
     window: raw.window,
+    instalasiId: typeof raw.instalasiId === "string" ? raw.instalasiId : undefined,
+    pembaruan: raw.pembaruan,
+    printer: raw.printer ? rapikanPengaturanPrinter(raw.printer) : undefined,
   };
   return cache;
 }

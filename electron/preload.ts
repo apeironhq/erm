@@ -26,7 +26,8 @@ contextBridge.exposeInMainWorld("brinadental", {
   print: () => ipcRenderer.invoke("app:print"),
   dokumen: {
     buat: (jalur: string, nama: string) => ipcRenderer.invoke("dokumen:buat", jalur, nama),
-    cetak: (id: string) => ipcRenderer.invoke("dokumen:cetak", id),
+    cetak: (id: string, opsi?: { pakaiPengaturan?: boolean }) => ipcRenderer.invoke("dokumen:cetak", id, opsi),
+    cetakLangsung: (jalur: string, nama: string) => ipcRenderer.invoke("dokumen:cetak-langsung", jalur, nama),
     simpan: (id: string) => ipcRenderer.invoke("dokumen:simpan", id),
     tutup: (id: string) => ipcRenderer.invoke("dokumen:tutup", id),
     bukaFolder: (berkas: string) => ipcRenderer.invoke("dokumen:buka-folder", berkas),
@@ -34,6 +35,12 @@ contextBridge.exposeInMainWorld("brinadental", {
   setDirty: (dirty: boolean) => ipcRenderer.invoke("guard:dirty", dirty),
   pilihFolderBackup: () => ipcRenderer.invoke("backup:pilih-folder"),
   pilihBerkasBackup: () => ipcRenderer.invoke("backup:pilih-berkas"),
+  printer: {
+    daftar: () => ipcRenderer.invoke("printer:daftar"),
+    pengaturan: () => ipcRenderer.invoke("printer:pengaturan"),
+    simpan: (nilai: unknown) => ipcRenderer.invoke("printer:simpan", nilai),
+    tes: (nilai: unknown) => ipcRenderer.invoke("printer:tes", nilai),
+  },
   pembaruan: {
     status: () => ipcRenderer.invoke("update:status"),
     periksa: () => ipcRenderer.invoke("update:check"),

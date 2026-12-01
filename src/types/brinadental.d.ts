@@ -1,3 +1,5 @@
+import type { PengaturanPrinter, UkuranKertas } from "@/lib/kuitansi";
+
 export type ThemePref = "light" | "dark" | "system";
 export type InternetState = "checking" | "online" | "offline";
 
@@ -38,11 +40,32 @@ export type JembatanPembaruan = {
 };
 
 export type JembatanDokumen = {
-  buat: (jalur: string, nama: string) => Promise<{ id: string; pdf: Uint8Array; halaman: number }>;
-  cetak: (id: string) => Promise<{ ok: boolean; alasan: string | null }>;
+  buat: (
+    jalur: string,
+    nama: string,
+  ) => Promise<{
+    id: string;
+    pdf: Uint8Array;
+    halaman: number;
+    kertas: { lebarMm: number; tinggiMm: number; thermal: boolean; ukuran: UkuranKertas | null };
+  }>;
+  cetak: (id: string, opsi?: { pakaiPengaturan?: boolean }) => Promise<{ ok: boolean; alasan: string | null }>;
+  cetakLangsung: (
+    jalur: string,
+    nama: string,
+  ) => Promise<{ ok: boolean; alasan: string | null; perangkat: string | null }>;
   simpan: (id: string) => Promise<string | null>;
   tutup: (id: string) => Promise<void>;
   bukaFolder: (berkas: string) => Promise<boolean>;
+};
+
+export type PrinterTersedia = { nama: string; label: string; bawaan: boolean };
+
+export type JembatanPrinter = {
+  daftar: () => Promise<PrinterTersedia[]>;
+  pengaturan: () => Promise<PengaturanPrinter>;
+  simpan: (nilai: PengaturanPrinter) => Promise<PengaturanPrinter>;
+  tes: (nilai: PengaturanPrinter) => Promise<{ ok: boolean; alasan: string | null }>;
 };
 
 export type BrinaDentalBridge = {
@@ -56,6 +79,7 @@ export type BrinaDentalBridge = {
   onSessionLocked: (cb: () => void) => () => void;
   print: () => Promise<boolean>;
   dokumen: JembatanDokumen;
+  printer: JembatanPrinter;
   setDirty: (dirty: boolean) => Promise<void>;
   pilihFolderBackup: () => Promise<string | null>;
   pilihBerkasBackup: () => Promise<string | null>;

@@ -1,8 +1,10 @@
 "use client";
 
-import { Pencil, Plus, Save, Stethoscope, Trash2, Wallet } from "lucide-react";
+import { Pencil, Plus, Printer, Save, Stethoscope, Trash2, Wallet } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { aksiCatatDokumen } from "@/app/(app)/cetak/actions";
 import { aksiHapusPembayaran, aksiSimpanPembayaran } from "@/app/(app)/rekam-medis/pengesahan-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,7 @@ import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { jalurDokumen, jalurPratinjau } from "@/lib/dokumen";
 import { formatAngka, formatRupiah, parseRupiah } from "@/lib/format";
 import { isFdiValid } from "@/lib/odontogram";
 import { formatJam, formatTanggal, tanggalKey, type ZonaPraktik } from "@/lib/time";
@@ -401,6 +404,7 @@ export function PanelPembayaran({
         setData(r.pembayaran);
         setEdit(false);
         toast.success("Pembayaran disimpan");
+        void cetakOtomatis(pemeriksaanId);
         if (final && data) router.refresh();
       } else {
         setErr(r.fieldErrors ?? {});
@@ -423,6 +427,13 @@ export function PanelPembayaran({
             <Button type="button" variant={data ? "outline" : "primary"} size="sm" onClick={buka}>
               {data ? <Pencil /> : <Wallet />} {data ? "Ubah pembayaran" : "Catat pembayaran"}
             </Button>
+            {data && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={jalurPratinjau("pembayaran", pemeriksaanId)}>
+                  <Printer /> Cetak bukti
+                </Link>
+              </Button>
+            )}
             {data && (
               <Button type="button" variant="ghost" size="sm" onClick={() => setHapus(true)}>
                 <Trash2 /> Hapus
@@ -630,4 +641,27 @@ export function PanelPembayaran({
       </Dialog>
     </section>
   );
+}
+
+async function cetakOtomatis(pemeriksaanId: string) {
+  const j = window.brinadental;
+  if (!j?.printer || !j.dokumen) return;
+  try {
+    const p = await j.printer.pengaturan();
+    if (!p.otomatis) return;
+    const r = await j.dokumen.cetakLangsung(
+      jalurDokumen("pembayaran", pemeriksaanId, null, p.ukuran),
+      "Bukti-pembayaran.pdf",
+    );
+    if (r.ok) {
+      await aksiCatatDokumen("pembayaran", pemeriksaanId, "cetak", null);
+      toast.success(`Bukti pembayaran dicetak ke ${r.perangkat ?? "printer bawaan"}`);
+    } else {
+      toast.error(
+        `Bukti pembayaran belum tercetak${r.alasan ? `: ${r.alasan}` : ""}. Cetak ulang dari tombol Cetak bukti.`,
+      );
+    }
+  } catch {
+    toast.error("Bukti pembayaran belum tercetak. Cetak ulang dari tombol Cetak bukti.");
+  }
 }

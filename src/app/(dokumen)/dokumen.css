@@ -3,8 +3,8 @@
   margin: 16mm 16mm 18mm;
 }
 
-html:has(.dk-dokumen),
-body:has(.dk-dokumen) {
+html:has(.dk-dokumen, .dk-struk),
+body:has(.dk-dokumen, .dk-struk) {
   height: auto !important;
   min-height: 0 !important;
   overflow: visible !important;
@@ -13,12 +13,12 @@ body:has(.dk-dokumen) {
   color-scheme: light;
 }
 
-body:has(.dk-dokumen) > :not(.dk-dokumen):not(:has(.dk-dokumen)) {
+body:has(.dk-dokumen, .dk-struk) > :not(.dk-dokumen, .dk-struk):not(:has(.dk-dokumen, .dk-struk)) {
   display: none !important;
 }
 
-body:has(.dk-dokumen) nextjs-portal,
-body:has(.dk-dokumen) [data-sonner-toaster] {
+body:has(.dk-dokumen, .dk-struk) nextjs-portal,
+body:has(.dk-dokumen, .dk-struk) [data-sonner-toaster] {
   display: none !important;
 }
 
@@ -410,4 +410,170 @@ body:has(.dk-dokumen) [data-sonner-toaster] {
 
 .dk-pengesahan p {
   margin: 0;
+}
+
+.dk-dokumen[data-kertas="a5"] {
+  max-width: 126mm;
+  font-size: 8.5pt;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-logo,
+.dk-dokumen[data-kertas="a5"] .dk-logo-tanda {
+  width: 11mm;
+  height: 11mm;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-praktik {
+  font-size: 10.5pt;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-judul-dok h1 {
+  font-size: 11pt;
+}
+
+.dk-terbilang {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 8.5pt;
+}
+
+.dk-struk {
+  --struk-isi: 48mm;
+  box-sizing: border-box;
+  width: 58mm;
+  margin: 0 auto;
+  padding: 3mm 5mm 6mm;
+  background: #ffffff;
+  color: #000000;
+  font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif;
+  font-size: 7.5pt;
+  line-height: 1.4;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.dk-struk[data-kertas="80"] {
+  width: 80mm;
+  padding: 3mm 4mm 6mm;
+  font-size: 8.5pt;
+}
+
+.dk-struk * {
+  animation: none !important;
+}
+
+.dk-struk p {
+  margin: 0;
+}
+
+.dk-struk-kepala {
+  text-align: center;
+}
+
+.dk-struk-praktik {
+  font-size: 1.25em;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.dk-struk-garis {
+  margin: 2mm 0;
+  border: 0;
+  border-top: 0.3mm dashed #000000;
+}
+
+.dk-struk-judul {
+  font-weight: 600;
+  text-align: center;
+}
+
+.dk-struk-baris {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+}
+
+.dk-struk-baris > :first-child {
+  flex-shrink: 0;
+}
+
+.dk-struk-baris > :last-child {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.dk-struk-mono {
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.dk-struk-tindakan {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dk-struk-tindakan li {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+  break-inside: avoid;
+}
+
+.dk-struk-tindakan li span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dk-struk-tindakan li span:last-child {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-struk-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2mm;
+  font-weight: 600;
+}
+
+.dk-struk-total strong {
+  font-size: 1.35em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dk-struk-kecil {
+  font-size: 0.88em;
+}
+
+.dk-struk-kaki {
+  text-align: center;
+  font-size: 0.88em;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-isi > * + * {
+  margin-top: 3.5mm;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-kop {
+  padding-bottom: 2.5mm;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-nominal {
+  padding: 2.5mm 4mm;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-nominal strong {
+  font-size: 13pt;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-ttd-ruang {
+  height: 14mm;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-tabel td {
+  padding: 1.2mm 2mm;
 }

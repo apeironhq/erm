@@ -369,6 +369,13 @@ Jangan menampilkan token, password, private key, NIK pasien atau data teknis rah
 - **Tanda tangan**: hanya gambar yang benar-benar direkam di consent. Bila tidak ada, ruang tanda tangan berisi keterangan metode bukti. Ruang tanda tangan dokter selalu kosong untuk tanda tangan basah.
 - **Layar pratinjau**: judul dokumen 32 px, keterangan pasien dan jumlah halaman, aksi Simpan PDF (garis tepi) dan Cetak (utama). Setiap halaman tampil sebagai lembar putih selebar maksimal 820 px dengan garis rambut dan radius 6 px di atas panel `surface-subtle`, keterangan `Halaman X dari Y` di bawahnya, jarak antarhalaman 24 px; scrollbar mengikuti aturan aplikasi (muncul saat digulir).
 
+- **Kuitansi pembayaran** tersedia dalam A4, A5, thermal 80 mm, dan thermal 58 mm.
+  - A4/A5 memakai kop dan kaki halaman yang sama; A5 memakai margin 11 mm dan isi 8,5 pt.
+  - Struk thermal: isi selebar 48 mm (58 mm) atau 72 mm (80 mm), teks hitam pekat tanpa latar abu-abu, pemisah garis putus-putus, total dibayar paling menonjol, terbilang di bawahnya, tinggi kertas mengikuti panjang isi.
+  - Cetak ulang ditandai "Cetak ulang"; kunjungan yang dibatalkan ditandai di bawah judul.
+- **Pratinjau kuitansi** menampilkan pilihan ukuran kertas berbentuk pill tersegmentasi (aktif Dental Teal) dan keterangan printer serta jumlah salinan dengan tautan ke Pengaturan. Halaman thermal ditampilkan 1,6× agar terbaca.
+- **Pengaturan → Printer & struk**: pilihan printer (termasuk printer bawaan Windows), jumlah salinan, kartu ukuran kertas, opsi cetak otomatis, tombol Tes cetak dan Simpan.
+
 ## 9. Standar visual odontogram
 
 Odontogram adalah komponen klinis khusus, bukan ilustrasi dekoratif. Bentuk gigi, simbol kondisi, penomoran dan pemetaan permukaan harus divalidasi dokter dan standar yang relevan sebelum penggunaan nyata. Palet dan layout di bawah mengatur pengalaman interaksi, bukan menetapkan kamus klinis final.

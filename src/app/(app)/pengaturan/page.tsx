@@ -6,6 +6,7 @@ import {
   Info,
   KeyRound,
   Palette,
+  Printer,
   ScrollText,
   UserRound,
   type LucideIcon,
@@ -14,6 +15,7 @@ import Link from "next/link";
 import { PanelBackup } from "@/components/backup/panel-backup";
 import { VerifikasiAudit } from "@/components/backup/verifikasi-audit";
 import { PanelPembaruan } from "@/components/pembaruan/panel-pembaruan";
+import { PanelPrinter } from "@/components/printer/panel-printer";
 import { PanelSatusehat } from "@/components/satusehat/panel-satusehat";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
@@ -38,6 +40,7 @@ const KATEGORI: { id: string; label: string; grup: string; ikon: LucideIcon }[] 
   { id: "profil", label: "Profil dokter & praktik", grup: "Praktik", ikon: UserRound },
   { id: "tampilan", label: "Tampilan", grup: "Praktik", ikon: Palette },
   { id: "keamanan", label: "Keamanan", grup: "Praktik", ikon: KeyRound },
+  { id: "printer", label: "Printer & struk", grup: "Praktik", ikon: Printer },
   { id: "backup", label: "Backup & pemulihan", grup: "Data", ikon: DatabaseBackup },
   { id: "database", label: "Status database", grup: "Data", ikon: Database },
   { id: "audit", label: "Audit", grup: "Data", ikon: ScrollText },
@@ -170,6 +173,15 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
           {aktif === "keamanan" && (
             <Bagian id="keamanan" judul="Keamanan">
               <FormKeamanan idleMenit={profil.idleMenit} />
+            </Bagian>
+          )}
+          {aktif === "printer" && (
+            <Bagian
+              id="printer"
+              judul="Printer & struk"
+              deskripsi="Printer, ukuran kertas, dan jumlah salinan untuk bukti pembayaran. Pengaturan ini berlaku untuk komputer ini."
+            >
+              <PanelPrinter />
             </Bagian>
           )}
           {aktif === "backup" && (

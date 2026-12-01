@@ -1,3 +1,5 @@
+import type { UkuranKertas } from "./kuitansi";
+
 export type CakupanDokumen = "pasien" | "pemeriksaan" | "consent";
 
 export const JENIS_DOKUMEN = {
@@ -35,16 +37,22 @@ export function isIdDokumen(v: string) {
   return UUID.test(v);
 }
 
-export function jalurDokumen(jenis: JenisDokumen, id: string, versi?: number | null) {
+export function jalurDokumen(jenis: JenisDokumen, id: string, versi?: number | null, ukuran?: UkuranKertas | null) {
+  if (jenis === "pembayaran") return `/dokumen/${jenis}/${id}${ukuran ? `?ukuran=${ukuran}` : ""}`;
   return `/dokumen/${jenis}/${id}${versi ? `?versi=${versi}` : ""}`;
 }
 
 export function jalurPratinjau(jenis: JenisDokumen, id: string, versi?: number | null) {
-  return `/cetak?jenis=${jenis}&id=${id}${versi ? `&versi=${versi}` : ""}`;
+  return `/cetak?jenis=${jenis}&id=${id}${versi && jenis !== "pembayaran" ? `&versi=${versi}` : ""}`;
 }
 
 export const POLA_JALUR_DOKUMEN =
-  /^\/dokumen\/([a-z-]+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\?versi=[0-9]{1,3})?$/i;
+  /^\/dokumen\/([a-z-]+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\?(versi=[0-9]{1,3}|ukuran=(58|80|a5|a4)))?$/;
+
+export function ukuranDariJalur(jalur: string): UkuranKertas | null {
+  const m = POLA_JALUR_DOKUMEN.exec(jalur);
+  return m?.[1] === "pembayaran" ? ((m[5] as UkuranKertas | undefined) ?? "a4") : null;
+}
 
 export function namaBerkasDokumen(jenis: JenisDokumen, nomorRm: string, tanggalIso: string) {
   const aman = (s: string) => s.replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
