@@ -25,6 +25,9 @@ jobs:
           test "$versi" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} tidak sama dengan versi $versi"; exit 1; }
           test -f "docs/rilis/${GITHUB_REF_NAME}.md" || { echo "Catatan rilis docs/rilis/${GITHUB_REF_NAME}.md belum ada"; exit 1; }
       - run: npm ci
+      - run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
       - uses: actions/cache@v4
         with:
           path: vendor/pgsql
