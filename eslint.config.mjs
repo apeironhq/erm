@@ -10,6 +10,7 @@ const config = [
       "dist-electron/**",
       "release/**",
       "vendor/**",
+      ".claude/skills/**",
       ".devdata/**",
       "src/generated/**",
       "node_modules/**",

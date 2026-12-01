@@ -12,3 +12,5 @@ next-env.d.ts
 *.tsbuildinfo
 tests/evidence/*.tmp
 release-uji/
+__pycache__/
+.claude/settings.local.json

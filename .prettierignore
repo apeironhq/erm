@@ -6,3 +6,4 @@ vendor
 src/generated
 package-lock.json
 *.md
+.claude/skills
