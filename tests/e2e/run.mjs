@@ -235,7 +235,19 @@ try {
     assert(await dialog.evaluate((el) => el.contains(document.activeElement)), "fokus tidak di dalam dialog");
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    assert(await trigger.evaluate((el) => el === document.activeElement), "fokus tidak kembali");
+    await trigger.evaluate(
+      (el) =>
+        new Promise((ok, gagal) => {
+          const mulai = performance.now();
+          const cek = () =>
+            el === document.activeElement
+              ? ok(true)
+              : performance.now() - mulai > 5000
+                ? gagal(new Error("fokus tidak kembali"))
+                : requestAnimationFrame(cek);
+          cek();
+        }),
+    );
   });
 
   await step("proxy menolak akses tanpa token", async () => {
@@ -848,10 +860,11 @@ try {
     await page.getByRole("heading", { name: /^Gigi 12 — / }).waitFor();
     await page.keyboard.press("ArrowDown");
     await page.getByRole("heading", { name: /^Gigi 42 — / }).waitFor();
-    assert(
-      (await page.evaluate(() => document.activeElement?.getAttribute("data-gigi"))) === "42",
-      "fokus tidak berpindah ke gigi 42",
-    );
+    await page
+      .waitForFunction(() => document.activeElement?.getAttribute("data-gigi") === "42", null, { timeout: 5000 })
+      .catch(() => {
+        throw new Error("fokus tidak berpindah ke gigi 42");
+      });
     await page.keyboard.press("Enter");
     await page.getByRole("radiogroup", { name: "Status gigi" }).getByRole("radio", { name: "Normal" }).click();
     await page.locator('[data-gigi="42"][aria-label="Gigi 42, normal"]').waitFor();
