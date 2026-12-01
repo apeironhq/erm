@@ -61,8 +61,9 @@ export function PanelBackup({ data, zona }: { data: DataBackup; zona: ZonaPrakti
   };
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-4" data-status-backup>
+    <div className="grid items-start gap-5 xl:grid-cols-2">
+      <div className="sub-kartu h-full" data-status-backup>
+        <h3 className="text-panel font-semibold">Status backup</h3>
         {data.status.terlambat ? (
           <Alert tone="warning" title="Backup harian terlewat">
             {data.status.terakhir
@@ -94,7 +95,7 @@ export function PanelBackup({ data, zona }: { data: DataBackup; zona: ZonaPrakti
         </div>
       </div>
 
-      <section className="flex flex-col gap-4" aria-labelledby="judul-lokasi-backup">
+      <section className="sub-kartu h-full" aria-labelledby="judul-lokasi-backup">
         <h3 id="judul-lokasi-backup" className="text-panel font-semibold">
           Lokasi dan jadwal
         </h3>
@@ -144,7 +145,7 @@ export function PanelBackup({ data, zona }: { data: DataBackup; zona: ZonaPrakti
           />
           Backup otomatis sekali sehari saat aplikasi berjalan
         </label>
-        <div className="grid max-w-md gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field
             id="retensi-harian"
             label="Simpan backup harian"
@@ -206,7 +207,7 @@ export function PanelBackup({ data, zona }: { data: DataBackup; zona: ZonaPrakti
       </section>
 
       {data.riwayat.length > 0 && (
-        <section className="flex flex-col gap-2" aria-labelledby="judul-riwayat-backup">
+        <section className="sub-kartu xl:col-span-2" aria-labelledby="judul-riwayat-backup">
           <h3 id="judul-riwayat-backup" className="text-panel font-semibold">
             Riwayat backup
           </h3>
@@ -245,7 +246,7 @@ export function PanelBackup({ data, zona }: { data: DataBackup; zona: ZonaPrakti
         </section>
       )}
 
-      <section className="flex flex-col gap-4" aria-labelledby="judul-pulihkan">
+      <section className="sub-kartu xl:col-span-2" aria-labelledby="judul-pulihkan">
         <h3 id="judul-pulihkan" className="text-panel font-semibold">
           Pulihkan data
         </h3>

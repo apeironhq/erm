@@ -21,21 +21,28 @@ export function LegendaOdontogram({ kamus }: { kamus: KondisiGigi[] }) {
               strokeDasharray="2.5 2"
             />
           </svg>
-          Belum diperiksa (garis putus-putus)
+          Belum diperiksa
         </li>
         <li className="flex items-center gap-2">
           <svg viewBox="0 0 20 20" className="size-5" aria-hidden>
             <rect x="2" y="2" width="16" height="16" rx="2" fill="var(--surface)" stroke="var(--control-border)" />
-            <path d="M11,3 l3,3 l5,-6" stroke="var(--success)" strokeWidth="1.8" fill="none" />
+            <path
+              d="M6.2 10.3 l2.6 2.6 l5-5.4"
+              stroke="var(--success)"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
           </svg>
-          Normal (garis utuh dan centang)
+          Normal
         </li>
         <li className="flex items-center gap-2">
           <svg viewBox="0 0 20 20" className="size-5" aria-hidden>
             <rect x="2" y="2" width="16" height="16" rx="2" fill="var(--surface)" stroke="var(--control-border)" />
             <circle cx="10" cy="10" r="2.6" fill="var(--foreground)" />
           </svg>
-          Titik: lebih dari satu temuan pada permukaan
+          Beberapa temuan
         </li>
         {kamus.map((k) => (
           <li key={k.id} className="flex items-center gap-2">

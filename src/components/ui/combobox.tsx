@@ -58,7 +58,7 @@ export function Combobox({
           aria-controls={listId}
           disabled={disabled}
           {...aria}
-          className={cn(fieldBase, "flex h-9 items-center justify-between gap-2 px-3 text-left", className)}
+          className={cn(fieldBase, "flex h-11 items-center justify-between gap-2 px-3.5 text-left", className)}
         >
           <span className={cn("truncate", !label && "text-muted-foreground")}>{label ?? placeholder}</span>
           <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -98,7 +98,7 @@ export function Combobox({
                   onValueChange(same ? null : item.value, same ? null : item);
                   setOpen(false);
                 }}
-                className="flex cursor-default items-start gap-2 rounded-[6px] px-2.5 py-1.5 text-body outline-none data-[selected=true]:bg-surface-hover"
+                className="flex cursor-default items-start gap-2 rounded-[10px] px-3 py-2 text-body outline-none data-[selected=true]:bg-surface-hover"
               >
                 <Check
                   aria-hidden

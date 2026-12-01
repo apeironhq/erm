@@ -1,4 +1,4 @@
-import { History, SearchX } from "lucide-react";
+import { ChevronRight, History, SearchX } from "lucide-react";
 import Link from "next/link";
 import { StatusPemeriksaanBadge } from "@/components/rekam-medis/status-badge";
 import { PenandaVersi, ringkasTindakan, tautanKunjungan } from "@/components/riwayat/label";
@@ -6,6 +6,7 @@ import { FilterBar } from "@/components/shell/filter-bar";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
+import { KepalaTabel, SelPasien, SelTanggal } from "@/components/ui/identitas";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PERIODE, type Periode } from "@/lib/schemas/pemeriksaan";
 import { formatJam, formatTanggal, isZonaPraktik, ZONA_DEFAULT } from "@/lib/time";
@@ -83,62 +84,78 @@ export default async function RiwayatPage({ searchParams }: { searchParams: Para
             description="Ubah kata kunci atau filter untuk melihat kunjungan lain."
           />
         ) : (
-          <Table>
-            <TableCaption>Riwayat pemeriksaan</TableCaption>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="w-44">Tanggal kunjungan</TableHead>
-                <TableHead>Pasien</TableHead>
-                <TableHead className="w-32">No. RM</TableHead>
-                <TableHead>Diagnosis utama</TableHead>
-                <TableHead>Tindakan</TableHead>
-                <TableHead className="w-40">Status</TableHead>
-                <TableHead className="w-20 text-right">
-                  <span className="sr-only">Aksi</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {hasil.data.map((r) => (
-                <TableRow key={r.id} data-riwayat={r.id}>
-                  <TableCell className="tabular">
-                    {formatTanggal(r.waktuKunjungan, zona, "pendek")}
-                    <span className="text-muted-foreground"> · {formatJam(r.waktuKunjungan, zona)}</span>
-                  </TableCell>
-                  <TableCell>
-                    <Link href={`/pasien/${r.pasien.id}`} className="hover:text-primary-text hover:underline">
-                      {r.pasien.nama}
-                    </Link>
-                    <span className="text-caption text-muted-foreground"> · kunjungan ke-{r.nomorKunjungan}</span>
-                  </TableCell>
-                  <TableCell className="font-mono tabular">{r.pasien.nomorRm}</TableCell>
-                  <TableCell className="max-w-64 truncate">
-                    {r.diagnosisUtama ? (
-                      <>
-                        <span className="font-mono">{r.diagnosisUtama.icdKode}</span> {r.diagnosisUtama.icdNama}
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-56 truncate">
-                    {ringkasTindakan(r.tindakan) ?? <span className="text-muted-foreground">—</span>}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-wrap gap-1">
-                      <StatusPemeriksaanBadge status={r.status} koreksi={r.koreksiDraf} />
-                      <PenandaVersi r={r} />
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <Button asChild variant="ghost" size="sm">
-                      <Link href={tautanKunjungan(r)}>Lihat</Link>
-                    </Button>
-                  </TableCell>
+          <>
+            <KepalaTabel
+              ikon={History}
+              judul="Riwayat kunjungan"
+              jumlah={`${hasil.data.length}${hasil.berikutnya ? "+" : ""} ditampilkan`}
+              nada="mint"
+            />
+            <Table>
+              <TableCaption>Riwayat pemeriksaan</TableCaption>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Pasien</TableHead>
+                  <TableHead className="w-36">Tanggal kunjungan</TableHead>
+                  <TableHead>Diagnosis utama</TableHead>
+                  <TableHead>Tindakan</TableHead>
+                  <TableHead className="w-48">Status</TableHead>
+                  <TableHead className="w-28 text-right">
+                    <span className="sr-only">Aksi</span>
+                  </TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {hasil.data.map((r) => (
+                  <TableRow key={r.id} data-riwayat={r.id}>
+                    <TableCell>
+                      <SelPasien
+                        id={r.pasien.id}
+                        nama={r.pasien.nama}
+                        nomorRm={r.pasien.nomorRm}
+                        href={`/pasien/${r.pasien.id}`}
+                        keterangan={`kunjungan ke-${r.nomorKunjungan}`}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <SelTanggal
+                        tanggal={formatTanggal(r.waktuKunjungan, zona, "pendek")}
+                        jam={formatJam(r.waktuKunjungan, zona)}
+                      />
+                    </TableCell>
+                    <TableCell className="max-w-72">
+                      {r.diagnosisUtama ? (
+                        <span className="flex min-w-0 items-center gap-2">
+                          <span className="shrink-0 rounded-[6px] bg-tile-aqua px-1.5 py-0.5 font-mono text-caption text-tile-aqua-text">
+                            {r.diagnosisUtama.icdKode}
+                          </span>
+                          <span className="truncate">{r.diagnosisUtama.icdNama}</span>
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="max-w-56 truncate">
+                      {ringkasTindakan(r.tindakan) ?? <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        <StatusPemeriksaanBadge status={r.status} koreksi={r.koreksiDraf} />
+                        <PenandaVersi r={r} />
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button asChild variant="outline" size="sm">
+                        <Link href={tautanKunjungan(r)}>
+                          Lihat <ChevronRight />
+                        </Link>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </>
         )}
       </div>
       {(cursor || hasil.berikutnya) && (

@@ -324,6 +324,22 @@ async function cekBackupOtomatis() {
   }
 }
 
+function satusehatUji() {
+  const u = process.env.BD_SATUSEHAT_URL;
+  return u && /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(u) ? u : null;
+}
+
+async function prosesSatusehat() {
+  if (!server || booting || memulihkan || dbGagal) return;
+  if (internet?.current() === "offline") return;
+  try {
+    const res = await panggilInternal("/api/internal/satusehat");
+    if (res && !res.ok) log("satusehat", `pemrosesan antrean: ${res.status}`);
+  } catch (err) {
+    log("satusehat", `pemrosesan antrean gagal: ${errorMessage(err)}`);
+  }
+}
+
 function isOwnOrigin(url: string) {
   return !!server && (url === server.origin || url.startsWith(`${server.origin}/`));
 }
@@ -560,6 +576,7 @@ async function boot() {
         BD_MAIN_RPC_URL: rpc.url,
         BD_MAIN_RPC_TOKEN: rpc.token,
         BD_INTERNAL_TOKEN: internalToken,
+        ...(satusehatUji() ? { BD_SATUSEHAT_URL: satusehatUji()! } : {}),
       },
       log: (m) => log("server", m),
     });
@@ -706,6 +723,7 @@ app.whenReady().then(() => {
   powerMonitor.on("suspend", () => void lockAllSessions("suspend"));
   setInterval(() => void awasiDatabase(), 5000);
   setInterval(() => void cekBackupOtomatis(), 10 * 60_000);
+  setInterval(() => void prosesSatusehat(), 60_000);
   siapkanPembaruan();
   internet = watchInternet((state: Internet) => {
     win?.webContents.send("status:internet", state);

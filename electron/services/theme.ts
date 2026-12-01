@@ -4,8 +4,8 @@ import { readConfig, updateConfig, type ThemePref } from "./config";
 export const TITLE_BAR_HEIGHT = 39;
 
 const palette = {
-  light: { background: "#F4F7F7", surface: "#FFFFFF", symbol: "#172526" },
-  dark: { background: "#0C0E0F", surface: "#191C1D", symbol: "#F0F5F5" },
+  light: { frame: "#DFE6EB", bar: "#EFF3F5", symbol: "#0D1F22" },
+  dark: { frame: "#091012", bar: "#0F181A", symbol: "#ECF4F4" },
 } as const;
 
 export function resolvedTheme(): "light" | "dark" {
@@ -19,8 +19,8 @@ export function initTheme() {
 export function windowColors() {
   const c = palette[resolvedTheme()];
   return {
-    backgroundColor: c.background,
-    titleBarOverlay: { color: c.surface, symbolColor: c.symbol, height: TITLE_BAR_HEIGHT },
+    backgroundColor: c.frame,
+    titleBarOverlay: { color: c.bar, symbolColor: c.symbol, height: TITLE_BAR_HEIGHT },
   };
 }
 

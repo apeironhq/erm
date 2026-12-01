@@ -20,7 +20,7 @@ export function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         collisionPadding={8}
-        className={cn("z-50 rounded-panel border border-border bg-surface p-1 outline-none", className)}
+        className={cn("glass-strong glass-edge elevasi z-50 border rounded-[16px] p-1.5 outline-none", className)}
         {...props}
       />
     </PopoverPrimitive.Portal>

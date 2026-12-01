@@ -10,7 +10,7 @@ export function TabsList({ className, ...props }: React.ComponentProps<typeof Ta
   return (
     <TabsPrimitive.List
       className={cn(
-        "flex items-end gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--border)]",
+        "flex w-fit max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden glass-edge rounded-full border glass p-1",
         className,
       )}
       {...props}
@@ -22,8 +22,8 @@ export function TabsTrigger({ className, ...props }: React.ComponentProps<typeof
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "relative flex h-9 shrink-0 items-center gap-2 border-b-2 border-transparent px-3 text-body whitespace-nowrap text-muted-foreground transition-colors duration-150",
-        "hover:text-foreground data-[state=active]:border-primary data-[state=active]:font-medium data-[state=active]:text-foreground",
+        "relative flex h-9 shrink-0 items-center gap-2 rounded-full px-4 text-body whitespace-nowrap text-muted-foreground transition-colors duration-150",
+        "hover:bg-surface-hover hover:text-foreground data-[state=active]:bg-primary-fill data-[state=active]:font-semibold data-[state=active]:text-primary-on",
         "focus-visible:outline-offset-[-2px] [&_svg]:size-4",
         className,
       )}

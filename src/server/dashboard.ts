@@ -15,54 +15,64 @@ export async function ringkasanDashboard(sekarang = new Date()) {
   const besok = awalHari(addHari(hari, 1), zona);
   const awalTren = awalHari(addHari(hari, -(HARI_TREN - 1)), zona);
 
-  const [totalPasien, hariIni, draf, bayar, trenRows, terbaru, kontrol] = await Promise.all([
-    db.pasien.count({ where: { aktif: true } }),
-    db.pemeriksaan.count({ where: { status: { not: "BATAL" }, waktuKunjungan: { gte: awal, lt: besok } } }),
-    db.pemeriksaan.count({ where: { status: "DRAF" } }),
-    db.pembayaran.aggregate({
-      where: { tanggalBayar: keTanggal(hari), pemeriksaan: { status: { not: "BATAL" } } },
-      _sum: { nominal: true },
-      _count: true,
-    }),
-    db.$queryRaw<{ hari: string; jumlah: number }[]>`
-      SELECT to_char((waktu_kunjungan AT TIME ZONE ${zona})::date, 'YYYY-MM-DD') AS hari, count(*)::int AS jumlah
+  const [totalPasien, hariIni, draf, bayar, trenRows, terbaru, kontrol, pasienBaru, bayarKemarin, kemarin] =
+    await Promise.all([
+      db.pasien.count({ where: { aktif: true } }),
+      db.pemeriksaan.count({ where: { status: { not: "BATAL" }, waktuKunjungan: { gte: awal, lt: besok } } }),
+      db.pemeriksaan.count({ where: { status: "DRAF" } }),
+      db.pembayaran.aggregate({
+        where: { tanggalBayar: keTanggal(hari), pemeriksaan: { status: { not: "BATAL" } } },
+        _sum: { nominal: true },
+        _count: true,
+      }),
+      db.$queryRaw<{ hari: string; jumlah: number; final: number }[]>`
+      SELECT to_char((waktu_kunjungan AT TIME ZONE ${zona})::date, 'YYYY-MM-DD') AS hari, count(*)::int AS jumlah,
+        count(*) FILTER (WHERE status = 'FINAL')::int AS final
       FROM pemeriksaan
       WHERE status <> 'BATAL' AND waktu_kunjungan >= ${awalTren} AND waktu_kunjungan < ${besok}
       GROUP BY 1`,
-    db.pemeriksaan.findMany({
-      orderBy: [{ waktuKunjungan: "desc" }, { id: "desc" }],
-      take: 8,
-      select: {
-        id: true,
-        waktuKunjungan: true,
-        status: true,
-        pasien: { select: { nama: true, nomorRm: true } },
-        versi: { where: { status: "DRAF", jenis: "KOREKSI" }, select: { id: true } },
-      },
-    }),
-    db.tindakLanjut.findMany({
-      where: {
-        tanggalKontrol: { gte: keTanggal(hari), lte: keTanggal(addHari(hari, HARI_KONTROL)) },
-        versi: { aktifUntuk: { status: { not: "BATAL" } } },
-      },
-      orderBy: [{ tanggalKontrol: "asc" }],
-      take: 8,
-      select: {
-        tanggalKontrol: true,
-        instruksi: true,
-        versi: {
-          select: {
-            aktifUntuk: { select: { id: true, pasien: { select: { id: true, nama: true, nomorRm: true } } } },
+      db.pemeriksaan.findMany({
+        orderBy: [{ waktuKunjungan: "desc" }, { id: "desc" }],
+        take: 8,
+        select: {
+          id: true,
+          waktuKunjungan: true,
+          status: true,
+          pasien: { select: { id: true, nama: true, nomorRm: true } },
+          versi: { where: { status: "DRAF", jenis: "KOREKSI" }, select: { id: true } },
+        },
+      }),
+      db.tindakLanjut.findMany({
+        where: {
+          tanggalKontrol: { gte: keTanggal(hari), lte: keTanggal(addHari(hari, HARI_KONTROL)) },
+          versi: { aktifUntuk: { status: { not: "BATAL" } } },
+        },
+        orderBy: [{ tanggalKontrol: "asc" }],
+        take: 8,
+        select: {
+          tanggalKontrol: true,
+          instruksi: true,
+          versi: {
+            select: {
+              aktifUntuk: { select: { id: true, pasien: { select: { id: true, nama: true, nomorRm: true } } } },
+            },
           },
         },
-      },
-    }),
-  ]);
+      }),
+      db.pasien.count({ where: { createdAt: { gte: awalHari(addHari(hari, -29), zona) } } }),
+      db.pembayaran.aggregate({
+        where: { tanggalBayar: keTanggal(addHari(hari, -1)), pemeriksaan: { status: { not: "BATAL" } } },
+        _sum: { nominal: true },
+      }),
+      db.pemeriksaan.count({
+        where: { status: { not: "BATAL" }, waktuKunjungan: { gte: awalHari(addHari(hari, -1), zona), lt: awal } },
+      }),
+    ]);
 
-  const peta = new Map(trenRows.map((r) => [r.hari, r.jumlah]));
+  const peta = new Map(trenRows.map((r) => [r.hari, r]));
   const tren = Array.from({ length: HARI_TREN }, (_, i) => {
     const h = addHari(hari, i - (HARI_TREN - 1));
-    return { hari: h, jumlah: peta.get(h) ?? 0 };
+    return { hari: h, jumlah: peta.get(h)?.jumlah ?? 0, final: peta.get(h)?.final ?? 0 };
   });
 
   return {
@@ -73,6 +83,9 @@ export async function ringkasanDashboard(sekarang = new Date()) {
     draf,
     pembayaranHariIni: Number(bayar._sum.nominal ?? 0),
     jumlahPembayaranHariIni: bayar._count,
+    pasienBaru30: pasienBaru,
+    pembayaranKemarin: Number(bayarKemarin._sum.nominal ?? 0),
+    pemeriksaanKemarin: kemarin,
     tren,
     terbaru: terbaru.map((t) => ({
       id: t.id,

@@ -7,7 +7,7 @@ export function Textarea({ className, rows = 3, ...props }: React.ComponentProps
     <textarea
       data-slot="textarea"
       rows={rows}
-      className={cn(fieldBase, readOnlyField, "min-h-20 resize-y px-3 py-2 leading-[21px]", className)}
+      className={cn(fieldBase, readOnlyField, "min-h-24 resize-y px-3.5 py-2.5 leading-[22px]", className)}
       {...props}
     />
   );

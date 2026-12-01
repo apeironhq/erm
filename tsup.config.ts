@@ -13,4 +13,5 @@ export default defineConfig({
   sourcemap: false,
   minify: false,
   tsconfig: "tsconfig.electron.json",
+  loader: { ".woff2": "base64" },
 });

@@ -4,6 +4,28 @@
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 @font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("/fonts/plus-jakarta-sans-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("/fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
   font-family: "Inter";
   font-style: normal;
   font-display: swap;
@@ -26,9 +48,25 @@
 }
 
 @theme inline {
-  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Cascadia Mono", Consolas, monospace;
 
+  --color-frame: var(--frame);
+  --color-glass: var(--glass);
+  --color-glass-line: var(--glass-line);
+  --color-field: var(--field);
+  --color-field-hover: var(--field-hover);
+  --color-field-line: var(--field-line);
+  --color-tile-aqua: var(--tile-aqua);
+  --color-tile-aqua-text: var(--tile-aqua-text);
+  --color-tile-mint: var(--tile-mint);
+  --color-tile-mint-text: var(--tile-mint-text);
+  --color-tile-amber: var(--tile-amber);
+  --color-tile-amber-text: var(--tile-amber-text);
+  --color-tile-rose: var(--tile-rose);
+  --color-tile-rose-text: var(--tile-rose-text);
+  --color-tile-teal: var(--tile-teal);
+  --color-tile-teal-text: var(--tile-teal-text);
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-surface-subtle: var(--surface-subtle);
@@ -58,8 +96,8 @@
 
   --text-display: 28px;
   --text-display--line-height: 36px;
-  --text-page: 24px;
-  --text-page--line-height: 32px;
+  --text-page: 26px;
+  --text-page--line-height: 34px;
   --text-section: 18px;
   --text-section--line-height: 26px;
   --text-panel: 16px;
@@ -70,12 +108,14 @@
   --text-table--line-height: 20px;
   --text-caption: 12px;
   --text-caption--line-height: 18px;
-  --text-kpi: 28px;
-  --text-kpi--line-height: 36px;
+  --text-kpi: 30px;
+  --text-kpi--line-height: 38px;
 
-  --radius-field: 8px;
-  --radius-panel: 12px;
-  --radius-modal: 16px;
+  --radius-field: 12px;
+  --radius-panel: 20px;
+  --radius-modal: 20px;
+  --radius-chip: 12px;
+  --radius-shell: 26px;
 
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
@@ -93,12 +133,20 @@
 
   body {
     margin: 0;
-    background: var(--background);
+    background-color: var(--background);
+    background-image:
+      radial-gradient(900px 640px at -6% -10%, var(--wash-1), transparent 62%),
+      radial-gradient(760px 560px at 104% 108%, var(--wash-2), transparent 62%),
+      radial-gradient(640px 460px at 62% -8%, var(--wash-3), transparent 62%),
+      radial-gradient(520px 520px at 18% 92%, var(--wash-4), transparent 64%),
+      radial-gradient(480px 420px at 92% 38%, var(--wash-3), transparent 66%);
+    background-attachment: fixed;
     color: var(--foreground);
     font-family: var(--font-sans);
     font-size: 14px;
     line-height: 21px;
     -webkit-font-smoothing: antialiased;
+    word-spacing: 0.06em;
   }
 
   :focus-visible {
@@ -110,9 +158,33 @@
     background: var(--surface-selected);
   }
 
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--control-border) transparent;
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background-clip: padding-box;
+    background-color: transparent;
+  }
+
+  .menggulir::-webkit-scrollbar-thumb {
+    background-color: color-mix(in srgb, var(--muted-foreground) 32%, transparent);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -168,6 +240,9 @@
     top: 24mm;
     left: 20mm;
     right: 20mm;
+    display: block !important;
+    height: auto !important;
+    padding: 16px !important;
     border: 1px solid #000 !important;
     background: #fff !important;
     color: #000 !important;
@@ -188,6 +263,70 @@ g[data-gigi]:focus-visible > .focus-ring-target {
   stroke-width: 3;
 }
 
+@utility glass {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--glass), var(--glass)) padding-box,
+    var(--edge) border-box;
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+}
+
+@utility glass-strong {
+  border-color: transparent;
+  background:
+    linear-gradient(var(--glass-strong), var(--glass-strong)) padding-box,
+    var(--edge) border-box;
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+}
+
+@utility glass-edge {
+  box-shadow: none;
+}
+
+@utility elevasi {
+  box-shadow: none;
+}
+
+@keyframes muncul {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes denyut {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@utility muncul {
+  animation: muncul 0.6s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@utility angkat {
+  transition:
+    transform 0.28s cubic-bezier(0.2, 0.75, 0.25, 1),
+    background-color 0.2s;
+  &:hover {
+    transform: translateY(-3px);
+  }
+}
+
+@utility kilau {
+  background-image: linear-gradient(180deg, var(--kilau), transparent 65%);
+}
+
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -200,4 +339,144 @@ g[data-gigi]:focus-visible > .focus-ring-target {
 @utility no-drag {
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+.rounded-panel.bg-surface {
+  border-width: 1.5px;
+  border-color: transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    var(--edge) border-box;
+  -webkit-backdrop-filter: blur(20px) saturate(170%);
+  backdrop-filter: blur(20px) saturate(170%);
+  box-shadow: none;
+}
+
+.rounded-panel.bg-surface .bg-surface:not(.rounded-panel) {
+  background-color: var(--surface);
+}
+
+.bertahap > * {
+  animation: muncul 0.6s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+.bertahap > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.bertahap > *:nth-child(2) {
+  animation-delay: 70ms;
+}
+.bertahap > *:nth-child(3) {
+  animation-delay: 140ms;
+}
+.bertahap > *:nth-child(4) {
+  animation-delay: 210ms;
+}
+.bertahap > *:nth-child(5) {
+  animation-delay: 280ms;
+}
+.bertahap > *:nth-child(6) {
+  animation-delay: 350ms;
+}
+.bertahap > *:nth-child(7) {
+  animation-delay: 420ms;
+}
+.bertahap > *:nth-child(8) {
+  animation-delay: 490ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bertahap > *,
+  .muncul {
+    animation: none;
+  }
+  .angkat:hover {
+    transform: none;
+  }
+}
+
+@utility sub-kartu {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  border-radius: var(--radius-field);
+  border: 1px solid var(--field-line);
+  background-color: var(--field);
+  background-image: linear-gradient(180deg, var(--kilau), transparent 40%);
+  padding: 1.25rem;
+}
+
+@keyframes centang {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes denyut {
+  0% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+
+.centang {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: centang 0.45s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.denyut::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  border: 1px solid var(--primary-fill);
+  animation: denyut 2.6s ease-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .centang,
+  .denyut::after {
+    animation: none;
+  }
+  .denyut::after {
+    opacity: 0;
+  }
+}
+
+.denyut-terang::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  animation: denyut 2.6s ease-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .denyut-terang::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+@keyframes tampak {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.tampak {
+  animation: tampak 0.35s ease-out both;
 }

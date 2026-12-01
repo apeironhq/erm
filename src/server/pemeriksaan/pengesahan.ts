@@ -6,6 +6,7 @@ import { lengkap, periksaKelengkapan, type ItemKelengkapan } from "@/lib/kelengk
 import { LABEL_STATUS_GIGI } from "@/lib/odontogram";
 import { hitungUmur, isZonaPraktik, ZONA_DEFAULT } from "@/lib/time";
 import { tulisAudit } from "../audit";
+import { antreSatusehat } from "../satusehat/service";
 import { db } from "../db";
 import { dariTanggal } from "../pasien/service";
 import { versiKerja } from "./versi";
@@ -159,6 +160,7 @@ export async function finalisasiPemeriksaan(pemeriksaanId: string, revisi: numbe
       entitasId: pemeriksaanId,
       ringkasan: { versiId: versi.id, nomorVersi: versi.nomorVersi },
     });
+    await antreSatusehat(tx, pemeriksaanId, versi.id);
     return { disahkanAt: disahkanAt.toISOString() };
   });
 }
@@ -351,6 +353,7 @@ export async function sahkanKoreksi(pemeriksaanId: string, revisi: number) {
         bagianBerubah: perubahan.map((p) => p.bagian),
       },
     });
+    await antreSatusehat(tx, pemeriksaanId, versi.id);
     return { disahkanAt: disahkanAt.toISOString(), perubahan };
   });
 }

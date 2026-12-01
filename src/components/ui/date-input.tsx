@@ -87,7 +87,7 @@ export function DateInput({
               }
             }}
             {...aria}
-            className={cn(fieldBase, "h-9 pr-10 pl-3 tabular")}
+            className={cn(fieldBase, "h-11 pr-10 pl-3.5 tabular")}
           />
           <PopoverTrigger asChild>
             <button

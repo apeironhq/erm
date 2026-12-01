@@ -29,7 +29,7 @@ export function Tooltip({ label, side = "top", children, disabled }: TooltipProp
           side={side}
           sideOffset={6}
           className={cn(
-            "z-50 max-w-64 rounded-field border border-border bg-surface px-2.5 py-1.5 text-caption text-foreground",
+            "z-50 max-w-64 rounded-[10px] bg-foreground px-2.5 py-1.5 text-caption font-medium text-background",
             "data-[state=delayed-open]:animate-in",
           )}
         >

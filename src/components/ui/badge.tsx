@@ -22,7 +22,14 @@ const badgeVariants = cva(
 export function Badge({
   className,
   tone,
+  titik,
+  children,
   ...props
-}: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
-  return <span className={cn(badgeVariants({ tone }), className)} {...props} />;
+}: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants> & { titik?: boolean }) {
+  return (
+    <span className={cn(badgeVariants({ tone }), titik && "gap-1.5 pl-2", className)} {...props}>
+      {titik && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
+      {children}
+    </span>
+  );
 }

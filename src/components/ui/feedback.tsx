@@ -50,7 +50,7 @@ type EmptyStateProps = {
 export function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
   return (
     <div className={cn("flex flex-col items-center justify-center gap-3 px-6 py-14 text-center", className)}>
-      <div className="flex size-11 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground">
+      <div className="flex size-12 items-center justify-center rounded-[14px] bg-tile-teal text-tile-teal-text">
         <Icon aria-hidden className="size-5" strokeWidth={1.75} />
       </div>
       <div className="flex max-w-md flex-col gap-1">
@@ -82,12 +82,17 @@ export function Alert({ tone = "info", title, children, action, className }: Ale
   return (
     <div
       role={tone === "danger" ? "alert" : "status"}
-      className={cn("flex gap-3 rounded-panel px-4 py-3", cls, className)}
+      className={cn(
+        "flex items-center gap-3 rounded-field border border-field-line bg-field px-3.5 py-2.5 backdrop-blur-md",
+        className,
+      )}
     >
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
+      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-[10px]", cls)}>
+        <Icon aria-hidden className="size-4" />
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="text-body font-medium">{title}</p>
-        {children && <div className="mt-0.5 text-body text-foreground">{children}</div>}
+        <p className="text-body font-semibold text-foreground">{title}</p>
+        {children && <div className="text-caption text-muted-foreground">{children}</div>}
       </div>
       {action && <div className="shrink-0 self-center">{action}</div>}
     </div>

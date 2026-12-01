@@ -18,11 +18,13 @@ BrinaDental ERM adalah ruang kerja klinis digital yang membantu dokter gigi meny
 
 Inspirasi utama adalah screenshot dialog pembaruan Sokudo yang diberikan: permukaan gelap solid, satu panel terpusat, batas tipis, radius halus, hierarki judul dan deskripsi, informasi versi dalam panel kecil, progress bar sederhana, dan dua aksi dengan prioritas yang jelas. Terapkan prinsip tersebut pada login, dialog dan pengaturan, bukan menyalin merek, logo, warna biru, atau kebijakan pemblokiran update milik Sokudo. Linear menjadi arah estetika untuk navigasi dan kerapian workspace; Raycast menjadi arah estetika untuk kepadatan informasi dan dialog yang ringkas. Kedua nama terakhir adalah inspirasi konseptual, bukan spesifikasi yang disalin dari produk mereka.
 
+**Pembaruan arah visual (November 2026).** Empat referensi dashboard kesehatan dan produktivitas modern (HealthPulse, MintDen, Kintsugi, Cloud Dock) dirangkum menjadi bahasa visual BrinaDental, bukan disalin: kanvas netral bernuansa mint dengan kartu putih/charcoal berradius besar yang mengambang tanpa shadow (HealthPulse, Kintsugi); sidebar berlabel yang tenang di atas kanvas, bukan panel terpisah (Kintsugi); sapaan personal dan kartu utama dengan objek 3D gigi berkualitas sebagai titik fokus (MintDen, HealthPulse); hierarki judul besar dan status aktif yang tegas (Cloud Dock). Warna ungu/biru, foto stok, maskot kartun, dan kartu promosi dari referensi tidak diambil.
+
 ### Prinsip utama
 
 1. **Doctor-first:** informasi klinis penting dan aksi pemeriksaan harus lebih menonjol daripada dekorasi.
 2. **Desktop-first:** manfaatkan layar lebar, navigasi keyboard dan mouse, serta jendela mandiri tanpa browser chrome.
-3. **Quiet interface:** permukaan datar, whitespace proporsional, garis pemisah seperlunya, tanpa gradasi dan tanpa shadow dekoratif.
+3. **Quiet interface:** whitespace proporsional, garis pemisah seperlunya; kedalaman berasal dari material kaca (tepi putih bergradasi dan sorot dalam), **tanpa box shadow**.
 4. **Compact, not cramped:** kepadatan informasi yang efisien tanpa memperkecil teks secara ekstrem.
 5. **Predictable:** posisi aksi, label, ikon, status, dan perilaku komponen konsisten di seluruh halaman.
 6. **Clinical clarity:** identitas pasien, alergi, status catatan dan konteks kunjungan selalu dapat ditemukan.
@@ -35,9 +37,10 @@ Gunakan pendekatan Modern Dental Desktop: permukaan putih bersih atau charcoal n
 
 ### Larangan visual
 
-- Tidak memakai gradient, glassmorphism, efek glow, neumorphism, shadow bertumpuk, atau dekorasi medis besar.
+- Glassmorphism hanya selektif (sidebar, header, status bar, dialog, popover, kartu login, kartu Aktivitas klinis) di atas latar dengan wash teal/aqua yang sangat lembut. Tidak memakai gradient pada tombol/teks/kartu data, efek glow, neumorphism, shadow tebal bertumpuk, atau dekorasi medis besar. Kartu data memakai kaca beku dengan opasitas cukup (60–72%) agar tetap terbaca; tidak ada box shadow di seluruh aplikasi (kecuali halo fokus input sebagai indikator aksesibilitas).
 - Tidak membungkus setiap kelompok label dalam card. Gunakan section, divider dan jarak; panel hanya ketika ada batas fungsi yang nyata.
-- Tidak menggunakan hero banner, ilustrasi dokter, kartu promosi, sidebar gelap yang berat pada tema terang, atau banyak warna aksen.
+- Tidak menggunakan ilustrasi dokter, foto stok, maskot/kartun, emoji, kartu promosi, sidebar gelap yang berat pada tema terang, atau banyak warna aksen.
+- Satu-satunya ilustrasi besar adalah render 3D gigi pada kartu sapaan Dashboard (lihat §8.2 dan §8.8). Ilustrasi tidak dipakai di login, formulir klinis, atau sebagai dekorasi tambahan.
 - Tidak menjadikan semua tombol primary; satu aksi utama per konteks.
 - Tidak meniru browser address bar, hamburger mobile sebagai navigasi utama, atau halaman panjang dengan seluruh aplikasi ikut bergulir.
 - Tidak menampilkan statistik, data pasien, tarif, atau status klinis dummy pada instalasi produksi.
@@ -60,14 +63,15 @@ Palet menggabungkan Clean Medical White pada Light Mode dan Premium Charcoal pad
 
 | Token | Light | Dark | Kegunaan |
 |---|---|---|---|
-| `background` | #F4F7F7 | #0C0E0F | Workspace utama |
-| `surface` | #FFFFFF | #191C1D | Sidebar, form, panel |
-| `surface-subtle` | #F0F4F4 | #242829 | Kelompok data, area sekunder |
-| `surface-hover` | #E9EEEE | #2C3233 | Hover |
-| `surface-selected` | #E2F1EF | #203B39 | Soft Mint / Deep Mint; navigasi terpilih |
+| `background` | #E2ECED | #091012 | Latar aplikasi dengan wash radial teal/aqua lembut |
+| `glass` / `glass-strong` | rgba(255,255,255,.70/.86) | rgba(15,24,26,.68/.86) | Sidebar, header, status bar / dialog, popover, kartu login; blur 20–24 px |
+| `surface` | #FFFFFF | #111A1C | Kartu, panel, form, tabel, dialog |
+| `surface-subtle` | #F5F8F8 | #1C2223 | Kelompok data, header tabel, field read-only |
+| `surface-hover` | #ECF2F1 | #232A2B | Hover |
+| `surface-selected` | #E2F1EF | #1B3533 | Soft Mint / Deep Mint; navigasi terpilih, kartu sapaan Dashboard |
 | `foreground` | #172526 | #F0F5F5 | Teks utama |
 | `muted-foreground` | #536568 | #A0ADAE | Teks sekunder, placeholder |
-| `border` | #DDE5E5 | #343A3B | Divider, batas panel dekoratif |
+| `border` | #E3EAEA | #263031 | Garis rambut kartu dan divider; bukan bingkai tebal |
 | `control-border` | #7E8E8F | #7C898A | Batas field saat diperlukan untuk identifikasi |
 | `primary` | #087E80 | #65D6CC | Dental Teal; aksen, link, pilihan aktif |
 | `primary-text` | #08696B | #65D6CC | Teks aksen kecil pada permukaan netral atau mint |
@@ -97,6 +101,8 @@ Gunakan satu kumpulan semantic tokens lintas Tailwind CSS, shadcn/ui, SVG odonto
 
 ## 4. Typography
 
+**Font utama: Plus Jakarta Sans** (variabel 200–800, SIL OFL 1.1, karya Tokotype Indonesia), dibundel lokal di `public/fonts` dengan Inter sebagai cadangan. Judul memakai berat 600 dengan tracking rapat (−0.02 s.d. −0.03em); label grup sidebar 11 px huruf kapital dengan tracking lebar; angka KPI tabular. `word-spacing` sedikit dilebarkan agar teks Indonesia tetap lega.
+
 Gunakan **Inter** sebagai font utama; Geist dapat menjadi alternatif hanya jika dipilih konsisten untuk seluruh aplikasi. Fallback: Segoe UI, system-ui, sans-serif. Distribusikan aset font berlisensi secara lokal; tidak membutuhkan internet. Gunakan angka tabular untuk nomor, tarif, statistik dan progress; monospaced hanya untuk versi aplikasi atau kode jika membantu.
 
 | Token | Ukuran / line-height | Weight | Penggunaan |
@@ -119,18 +125,18 @@ Skala spacing berbasis 4 px: 4, 8, 12, 16, 20, 24, 32, 40, 48. Gunakan 4–8 unt
 
 | Komponen | Target ukuran |
 |---|---|
-| Title bar | 36–40 px, sesuai window controls Windows |
-| Sidebar terbuka / ringkas | 224 / 64 px |
-| Item navigasi | 36–40 px tinggi, ikon 18 px |
-| Page header | 56–72 px, dapat bertambah jika teks panjang |
+| Title bar | 40 px, menyatu dengan kanvas (tanpa garis bawah) |
+| Sidebar terbuka / ringkas | 240 / 72 px, putih dengan logo; item aktif pill Dental Teal solid |
+| Item navigasi | 44 px tinggi, pill, ikon 18 px |
+| Page header | Judul 26/34 px semibold dengan tracking rapat; deskripsi 14 px |
 | Padding halaman | 24 px; 16 px pada viewport sempit |
 | Status bar | 28–32 px |
-| Button normal | 36 px; compact 32 px; primary besar 40–44 px |
-| Input / select | 36–40 px; textarea sesuai konten |
-| Table row | 44 px default; 36 px compact jika tetap terbaca |
-| Table header | 36–40 px |
-| Field/modal radius | 8–10 / 14–16 px |
-| Panel radius | 10–12 px |
+| Button normal | 40 px; compact 34 px; besar 44 px |
+| Input / select | 40 px; textarea sesuai konten |
+| Table row | 48 px default; 40 px compact jika tetap terbaca |
+| Table header | 40 px, latar `surface-subtle` |
+| Field/modal/panel aplikasi radius | 12 / 20 / 26 px; tombol pill |
+| Panel/kartu radius | 18 px; chip ikon 12 px |
 | Border | 1 px jika diperlukan |
 | Dialog update | Lebar target 440–480 px; padding 24–32 px |
 | Dialog form kompleks | 560–720 px, atau workspace penuh untuk pemeriksaan |
@@ -160,6 +166,8 @@ Aplikasi terbuka sebagai window Electron tersendiri, bukan browser eksternal. Cu
 │ ● Database terhubung    Internet: Offline             v1.0.0            │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
+
+Layout penuh jendela tanpa celah: sidebar glass setinggi jendela di kiri (logo di area drag teratas, label grup huruf kapital kecil, item aktif pill Dental Teal solid), header glass 64 px di atas konten yang sekaligus menjadi area drag jendela dan menyisakan ruang tombol jendela Windows, berisi kolom pencarian pill (Ctrl+K) dan chip profil; status bar glass tipis di bawah kolom konten. Latar aplikasi `background` dengan wash radial teal/aqua sangat lembut agar glass memiliki kedalaman. Kartu konten berupa kaca beku (`--card`, blur 18 px) berradius 20 px dengan tepi putih bergradasi (terang di kiri atas dan kanan bawah) serta sorot dalam 1 px; tidak ada box shadow. Latar Light diberi wash teal/aqua yang lebih pekat (#E2ECED) agar tepi kaca putih terlihat. Tombol pill; field radius 12 px dengan halo fokus teal; tab berupa segmented pill glass dengan tab aktif teal solid; dialog/popover/select glass-strong. Judul halaman 32 px.
 
 ### 6.1 Navigasi
 
@@ -219,7 +227,7 @@ Login menggunakan panel terpusat lebar 360–400 px pada background netral (Clea
 
 ### 8.2 Dashboard
 
-Tujuan: membuka aktivitas dokter dengan cepat, bukan menjadi halaman analitik bisnis. Header menampilkan `Dashboard`, tanggal lokal dan tombol `Pemeriksaan baru`. Sapaan nama dokter dapat berupa teks sekunder, bukan hero banner.
+Tujuan: membuka aktivitas dokter dengan cepat, bukan menjadi halaman analitik bisnis. Judul `Dashboard` 32 px dengan sapaan sesuai jam praktik dan tanggal; akses cepat (Lanjutkan draf, Pasien baru, Pemeriksaan baru) di kanan judul. Dua kolom: kiri berisi tiga kartu KPI, kartu Jadwal kontrol (chip tujuh hari ke depan, hari ini disorot, titik untuk hari yang memiliki kontrol, lalu kartu pasien kontrol), dan tabel Pemeriksaan terbaru dalam bingkai membulat; kanan berisi kartu Aktivitas klinis dengan render 3D molar di atas lingkaran solid, tiga statistik mini (hari ini, 14 hari, kontrol), dan grafik batang kapsul pemeriksaan per hari.
 
 ```
 Dashboard                                      [+ Pemeriksaan baru]
@@ -236,9 +244,10 @@ Ringkasan aktivitas praktik hari ini
  No. RM | Nama pasien | Tanggal | Status | Aksi
 ```
 
-- Empat KPI dapat diletakkan pada satu section dengan separator vertikal atau grid ringan; tanpa ikon besar dan kartu berwarna-warni.
+- KPI berupa kartu dengan ikon bulat Dental Teal solid berukuran kecil, label, dan nilai 32 px tabular; tanpa warna-warni per kartu.
+- Kartu Aktivitas klinis berada di bawah kolom kiri pada lebar < 1280 px.
 - Statistik berasal dari data nyata. Pembayaran berdasarkan tanggal pembayaran, bukan laba. Tidak menampilkan indikator persentase kenaikan jika tidak memiliki data pembanding valid.
-- Grafik opsional menggunakan Recharts dengan garis Dental Teal solid, axis ringan, tanpa gradient area dan tanpa 3D. Label dan tooltip lokal; data kosong menunjukkan `Belum ada pemeriksaan untuk periode ini`.
+- Grafik berupa batang kapsul Dental Teal di atas jalur abu-abu (SVG ringan), axis ringan, tanpa gradient area. Label dan tooltip lokal; data kosong menunjukkan `Belum ada pemeriksaan untuk periode ini`.
 - Pemeriksaan terbaru menampilkan aksi `Lanjutkan` untuk draf atau `Lihat` untuk final; tidak mengubah status hanya karena pembayaran tercatat.
 - Jika ada tindak lanjut bertanggal, tampilkan ringkasan kontrol tanpa memperkenalkan sistem reservasi/antrean baru.
 
@@ -342,6 +351,13 @@ Layout dua panel: daftar kategori ringkas di kiri, konten kanan tanpa card berle
 | Tentang & Pembaruan | Nama aplikasi, versi, channel, periksa update, changelog, informasi sistem yang diperlukan |
 
 Jangan menampilkan token, password, private key, NIK pasien atau data teknis rahasia pada panel diagnosis dukungan. Backup gagal memerlukan alert yang dapat ditindaklanjuti. Restore wajib menjelaskan dampak dan autentikasi ulang, verifikasi file serta konfirmasi. Pilih lokasi melalui native file dialog Windows bila memungkinkan. Tidak mengklaim sukses sebelum hasil aktual tersedia.
+
+### 8.8 Ilustrasi 3D gigi
+
+- Aset: `public/ilustrasi/gigi-molar.webp` — render 3D molar mandibula generik (lima tonjol, servikal, dua akar) dari Blender, dibuat ulang dengan `scripts/aset-3d/gigi-molar.py`. Lisensi: milik proyek. Bukan anatomi pasien dan bukan sumber informasi klinis.
+- Material enamel gading dengan subsurface halus dan coat tipis, akar sementum lebih hangat dan matte; pencahayaan studio tiga titik dengan rim mint tipis; latar transparan agar sama baiknya pada Light dan Dark.
+- Dipakai hanya pada kartu Aktivitas klinis di Dashboard di atas dua lingkaran solid (`surface-subtle`, `surface-hover`, tanpa gradasi), dimuat lokal (WebP ±20 KB), `alt` kosong karena dekoratif.
+- Odontogram tetap 2D. Odontogram 3D interaktif dikembangkan terpisah setelah validasi klinis (skill `dental-3d-engineer`).
 
 ## 9. Standar visual odontogram
 

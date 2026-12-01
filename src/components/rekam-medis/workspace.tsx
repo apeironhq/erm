@@ -1,14 +1,31 @@
 "use client";
 
-import { AlertCircle, Check, FileCheck2, Loader2, RotateCcw, Save, Trash2, XCircle } from "lucide-react";
+import {
+  AlertCircle,
+  CalendarClock,
+  Check,
+  ClipboardList,
+  FileCheck2,
+  FileSignature,
+  IdCard,
+  Loader2,
+  RotateCcw,
+  Save,
+  Stethoscope,
+  Trash2,
+  UserRound,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
+import { LogoMark } from "@/components/brand/logo";
 import Link from "next/link";
 import * as React from "react";
 import { UnsavedGuard } from "@/components/shell/unsaved-guard";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/feedback";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
 import { JENIS_KELAMIN } from "@/lib/schemas/pasien";
+import { inisial } from "@/lib/format";
 import { formatJam, formatTanggal, formatUmur, hitungUmur } from "@/lib/time";
 import { BannerVersi, DialogAlasan, DialogBuangKoreksi, DialogPengesahan } from "./pengesahan";
 import { StatusPemeriksaanBadge } from "./status-badge";
@@ -21,14 +38,27 @@ import { PanelPembayaran, TabTindakan } from "./tab-tindakan";
 import type { DataWorkspace, IsiWorkspace, PasienWorkspace } from "./tipe";
 import { useAutosave, type StatusSimpan } from "./use-autosave";
 
-const TAB = [
-  { id: "identitas", label: "Identitas" },
-  { id: "anamnesis", label: "Anamnesis" },
-  { id: "odontogram", label: "Odontogram" },
-  { id: "consent", label: "Informed Consent" },
-  { id: "tindak-lanjut", label: "Tindak Lanjut" },
-  { id: "tindakan", label: "Tindakan" },
-] as const;
+function IkonGigi({ className }: { className?: string }) {
+  return <LogoMark className={cn("text-current", className)} />;
+}
+
+const TAB: { id: string; label: string; icon: LucideIcon | typeof IkonGigi }[] = [
+  { id: "identitas", label: "Identitas", icon: IdCard },
+  { id: "anamnesis", label: "Anamnesis", icon: ClipboardList },
+  { id: "odontogram", label: "Odontogram", icon: IkonGigi },
+  { id: "consent", label: "Informed Consent", icon: FileSignature },
+  { id: "tindak-lanjut", label: "Tindak Lanjut", icon: CalendarClock },
+  { id: "tindakan", label: "Tindakan", icon: Stethoscope },
+];
+
+function Info({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 border-border px-5 first:pl-0 @min-[1100px]:border-l @min-[1100px]:first:border-l-0">
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className={cn("truncate text-panel font-semibold", mono && "font-mono text-body")}>{children}</dd>
+    </div>
+  );
+}
 
 function Indikator({
   status,
@@ -114,7 +144,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
   const err = autosave.status.jenis === "gagal" ? autosave.status.field : undefined;
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex min-h-full flex-1 flex-col">
       <UnsavedGuard aktif={(!readOnly && belumAman) || consentKotor || bayarKotor} />
       <nav aria-label="Lokasi" className="mb-2 text-caption text-muted-foreground">
         <Link href="/rekam-medis" className="hover:text-foreground hover:underline">
@@ -122,35 +152,63 @@ export function Workspace({ data }: { data: DataWorkspace }) {
         </Link>{" "}
         / Pemeriksaan
       </nav>
-      <header className="flex flex-wrap items-start justify-between gap-4 pb-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-page font-semibold">{pasien.nama}</h1>
-            <StatusPemeriksaanBadge status={data.status} koreksi={koreksi} />
-          </div>
-          <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-body text-muted-foreground">
-            <span className="font-mono text-foreground">{pasien.nomorRm}</span>
-            <span>{formatUmur(umur)}</span>
-            {pasien.jenisKelamin && <span>{JENIS_KELAMIN[pasien.jenisKelamin as keyof typeof JENIS_KELAMIN]}</span>}
-            <span>
+      <header className="@container mb-5 flex flex-col gap-4 rounded-panel border border-border bg-surface p-5">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-surface-selected text-section font-semibold text-primary-text">
+            {inisial(pasien.nama)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="truncate text-[26px] leading-8 font-semibold tracking-[-0.02em]">{pasien.nama}</h1>
+              <StatusPemeriksaanBadge status={data.status} koreksi={koreksi} />
+            </div>
+            <p className="mt-1 text-body text-muted-foreground">
               Kunjungan ke-{data.nomorKunjungan} · {formatTanggal(new Date(isi.waktuKunjungan), data.zona, "panjang")}{" "}
-              {formatJam(new Date(isi.waktuKunjungan), data.zona)}
-            </span>
-          </p>
-          <p className="mt-0.5 text-caption text-muted-foreground">Dokter pelaksana: {data.dokter.nama}</p>
+              {formatJam(new Date(isi.waktuKunjungan), data.zona)} · Dokter pelaksana: {data.dokter.nama}
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link href={`/pasien/${pasien.id}`}>
+              <UserRound /> Detail pasien
+            </Link>
+          </Button>
         </div>
+        <dl className="grid grid-cols-2 gap-y-3 border-t border-border pt-4 @min-[700px]:grid-cols-3 @min-[1100px]:grid-cols-6">
+          <Info label="No. RM" mono>
+            {pasien.nomorRm}
+          </Info>
+          <Info label="Usia">{formatUmur(umur)}</Info>
+          <Info label="Jenis kelamin">
+            {pasien.jenisKelamin ? JENIS_KELAMIN[pasien.jenisKelamin as keyof typeof JENIS_KELAMIN] : "—"}
+          </Info>
+          <Info label="Jenis pasien">{pasien.jenisPasien}</Info>
+          <Info label="Kontak">{pasien.kontak || "—"}</Info>
+          <Info label="Alergi">
+            {pasien.alergiStatus === "ADA" ? (
+              <span
+                className="flex items-center gap-1.5 text-danger"
+                title={pasien.alergi ?? undefined}
+                data-alergi="ada"
+              >
+                <AlertCircle aria-hidden className="size-4 shrink-0" />
+                <span className="truncate">{pasien.alergi}</span>
+              </span>
+            ) : pasien.alergiStatus === "BELUM_DIKETAHUI" ? (
+              <span
+                className="flex items-center gap-1.5 text-warning"
+                title="Tanyakan dan perbarui riwayat alergi di tab Identitas sebelum tindakan."
+                data-alergi="belum"
+              >
+                <AlertCircle aria-hidden className="size-4 shrink-0" />
+                Belum diketahui
+              </span>
+            ) : (
+              "Tidak ada"
+            )}
+          </Info>
+        </dl>
       </header>
 
-      {pasien.alergiStatus === "ADA" && (
-        <Alert tone="danger" title="Alergi" className="mb-4">
-          <span className="whitespace-pre-line">{pasien.alergi}</span>
-        </Alert>
-      )}
-      {pasien.alergiStatus === "BELUM_DIKETAHUI" && (
-        <Alert tone="warning" title="Status alergi belum diketahui" className="mb-4">
-          Tanyakan dan perbarui riwayat alergi di tab Identitas sebelum tindakan.
-        </Alert>
-      )}
       <BannerVersi data={data} onBuatKoreksi={() => setDialog("koreksi")} />
 
       <Tabs
@@ -164,6 +222,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
         <TabsList aria-label="Bagian pemeriksaan">
           {TAB.map((t) => (
             <TabsTrigger key={t.id} value={t.id}>
+              <t.icon aria-hidden className="size-4" />
               {t.label}
             </TabsTrigger>
           ))}
@@ -235,7 +294,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
       {!readOnly && (
         <footer
           className={cn(
-            "sticky bottom-0 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background px-4 py-3 lg:-mx-6 lg:px-6",
+            "sticky bottom-0 flex flex-wrap items-center justify-between gap-3 -mx-5 -mb-10 mt-auto border-t border-border bg-background/85 px-5 py-3 backdrop-blur-xl lg:-mx-8 lg:px-8 2xl:-mx-10 2xl:px-10",
           )}
         >
           <div role="status" aria-live="polite" className="text-body">

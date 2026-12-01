@@ -6,15 +6,16 @@ import { AuthPanel } from "@/components/auth/auth-panel";
 import { KodePemulihanTampil } from "@/components/auth/kode-pemulihan";
 import { PasswordInput } from "@/components/auth/password-input";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useNotifGalat } from "@/components/ui/toast";
 import type { ActionState } from "@/lib/action-state";
 import { PASSWORD_MIN } from "@/lib/schemas/auth";
 import { aksiPulihkan } from "../actions";
 
 export function Pemulihan() {
   const [state, action, pending] = useActionState<ActionState, FormData>(aksiPulihkan, {});
+  useNotifGalat(state);
   const [disimpan, setDisimpan] = useState(false);
 
   if (state.ok && state.data?.kodeBaru) {
@@ -57,7 +58,6 @@ export function Pemulihan() {
       }
     >
       <form action={action} className="flex flex-col gap-4" noValidate>
-        {state.error && <Alert tone="danger" title={state.error} />}
         <Field id="username" label="Username" error={state.fieldErrors?.username}>
           {(a) => (
             <Input

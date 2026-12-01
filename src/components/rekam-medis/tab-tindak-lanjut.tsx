@@ -21,8 +21,11 @@ export function TabTindakLanjut({ isi, ubah, sebelumnya, zona, readOnly, error }
   const set = (patch: Partial<IsiWorkspace["tindakLanjut"]>) => ubah({ tindakLanjut: { ...tl, ...patch } });
 
   return (
-    <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="flex flex-col gap-5">
+    <div className="bertahap grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <section
+        aria-label="Tindak lanjut kunjungan ini"
+        className="flex flex-col gap-5 rounded-panel border border-border bg-surface p-6"
+      >
         <label className="flex items-start gap-2.5 text-body">
           <input
             type="checkbox"
@@ -78,9 +81,14 @@ export function TabTindakLanjut({ isi, ubah, sebelumnya, zona, readOnly, error }
             </Field>
           </>
         )}
-        <p className="text-caption text-muted-foreground">Tidak membuat reservasi, pengingat, atau pesan otomatis.</p>
-      </div>
-      <aside aria-labelledby="judul-tl-lalu" className="flex flex-col gap-3">
+        <p className="mt-auto border-t border-border pt-4 text-caption text-muted-foreground">
+          Tidak membuat reservasi, pengingat, atau pesan otomatis.
+        </p>
+      </section>
+      <aside
+        aria-labelledby="judul-tl-lalu"
+        className="flex flex-col gap-3 rounded-panel border border-border bg-surface p-6"
+      >
         <h3 id="judul-tl-lalu" className="text-panel font-semibold">
           Tindak lanjut sebelumnya
         </h3>
@@ -89,7 +97,7 @@ export function TabTindakLanjut({ isi, ubah, sebelumnya, zona, readOnly, error }
         ) : (
           <ol className="flex flex-col gap-2">
             {sebelumnya.map((s) => (
-              <li key={s.pemeriksaanId} className="rounded-panel border border-border bg-surface p-3 text-body">
+              <li key={s.pemeriksaanId} className="rounded-field border border-border bg-surface-subtle p-3 text-body">
                 <p className="text-caption text-muted-foreground">
                   <Link href={`/rekam-medis/${s.pemeriksaanId}`} className="hover:underline">
                     Kunjungan {formatTanggal(new Date(s.waktuKunjungan), zona, "pendek")}

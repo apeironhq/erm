@@ -41,7 +41,7 @@ export default async function PemeriksaanBaruPage({ searchParams }: { searchPara
         <PageHeader title="Pemeriksaan baru" description="Konfirmasi pasien sebelum memulai pemeriksaan." />
         <section
           aria-labelledby="judul-pasien"
-          className="flex max-w-3xl flex-col gap-5 rounded-panel border border-border bg-surface p-6"
+          className="flex flex-col gap-5 rounded-panel border border-border bg-surface p-6"
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>

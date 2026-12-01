@@ -145,7 +145,12 @@ export function DiagramOdontogram({
       role="group"
       aria-label={label}
       viewBox={`0 0 ${lebar} ${tinggi}`}
-      style={{ width: lebar * zoom, maxWidth: zoom <= 1 ? "100%" : "none", height: "auto" }}
+      style={{
+        width: `${zoom * 100}%`,
+        minWidth: lebar * Math.min(zoom, 1),
+        maxWidth: lebar * 1.9 * zoom,
+        height: "auto",
+      }}
       className="block select-none"
     >
       <DefinisiPola kombinasi={kombinasi} />
@@ -169,6 +174,16 @@ export function DiagramOdontogram({
         const yGlyph = y0 + (atas ? LABEL_H : 2) + (SEL - GLYPH) / 2 - 4;
         return (
           <g key={b.id}>
+            <rect
+              x={4}
+              y={y0 - 4}
+              width={lebar - 8}
+              height={SEL + LABEL_H + 4}
+              rx={12}
+              fill={atas ? "var(--tile-aqua)" : "var(--tile-mint)"}
+              fillOpacity={0.45}
+              aria-hidden
+            />
             {[...b.kiri, ...b.kanan].map((fdi) => {
               const x = xKolom(kolom(fdi)) + (SEL - GLYPH) / 2;
               const st = status.get(fdi) ?? "BELUM_DIPERIKSA";
@@ -203,8 +218,8 @@ export function DiagramOdontogram({
                       onPilih?.(fdi, null);
                     }
                   }}
-                  onFocus={() => {
-                    if (!dipilih) onPilih?.(fdi, null);
+                  onFocus={(e) => {
+                    if (!dipilih && e.currentTarget.matches(":focus-visible")) onPilih?.(fdi, null);
                   }}
                   onClick={() => onPilih?.(fdi, null)}
                 >
@@ -288,13 +303,17 @@ export function DiagramOdontogram({
                     })}
                   </g>
                   {st === "NORMAL" && (
-                    <path
-                      d={`M${x + GLYPH - 7},${yGlyph - 1} l3,3 l5,-6`}
-                      stroke="var(--success)"
-                      strokeWidth={1.8}
-                      fill="none"
-                      aria-hidden
-                    />
+                    <g aria-hidden transform={`translate(${x + GLYPH - 2},${yGlyph + 2})`}>
+                      <circle r={6} fill="var(--success)" stroke="var(--surface)" strokeWidth={1.5} />
+                      <path
+                        d="M-2.6 0.1 l1.8 1.8 l3.4-3.6"
+                        stroke="var(--surface)"
+                        strokeWidth={1.6}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        fill="none"
+                      />
+                    </g>
                   )}
                   {tingkatGigi.length > 0 && (
                     <text x={x + GLYPH + 3} y={yGlyph + GLYPH + 1} className="fill-foreground text-[9px] font-semibold">

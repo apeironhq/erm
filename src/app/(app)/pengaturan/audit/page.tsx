@@ -34,7 +34,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Params
   return (
     <>
       <nav aria-label="Lokasi" className="mb-2 text-caption text-muted-foreground">
-        <Link href="/pengaturan#audit" className="hover:text-foreground hover:underline">
+        <Link href="/pengaturan?bagian=audit" className="hover:text-foreground hover:underline">
           Pengaturan
         </Link>{" "}
         / Audit

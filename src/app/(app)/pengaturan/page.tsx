@@ -1,10 +1,24 @@
+import {
+  Activity,
+  CloudUpload,
+  Database,
+  DatabaseBackup,
+  Info,
+  KeyRound,
+  Palette,
+  ScrollText,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { PanelBackup } from "@/components/backup/panel-backup";
 import { VerifikasiAudit } from "@/components/backup/verifikasi-audit";
 import { PanelPembaruan } from "@/components/pembaruan/panel-pembaruan";
+import { PanelSatusehat } from "@/components/satusehat/panel-satusehat";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/feedback";
+import { cn } from "@/lib/cn";
 import { formatUkuran } from "@/lib/backup";
 import { formatAngka } from "@/lib/format";
 import { pengaturanBackup, riwayatBackup, statusBackup } from "@/server/backup/service";
@@ -13,21 +27,32 @@ import { statusDatabase } from "@/server/status-db";
 import { appVersion } from "@/lib/env";
 import { isZonaPraktik, ZONA_DEFAULT, ZONA_PRAKTIK } from "@/lib/time";
 import { profilPraktik } from "@/server/profil";
+import { konfigurasiSatusehat, ringkasanOutbox } from "@/server/satusehat/service";
 import { FormKeamanan } from "./keamanan";
 import { FormProfil } from "./profil";
 import { PengaturanTampilan } from "./tampilan";
 
 export const dynamic = "force-dynamic";
 
-const KATEGORI = [
-  { id: "profil", label: "Profil dokter & praktik" },
-  { id: "tampilan", label: "Tampilan" },
-  { id: "keamanan", label: "Keamanan" },
-  { id: "backup", label: "Backup & pemulihan" },
-  { id: "audit", label: "Audit" },
-  { id: "database", label: "Status database" },
-  { id: "tentang", label: "Tentang & pembaruan" },
+const KATEGORI: { id: string; label: string; grup: string; ikon: LucideIcon }[] = [
+  { id: "profil", label: "Profil dokter & praktik", grup: "Praktik", ikon: UserRound },
+  { id: "tampilan", label: "Tampilan", grup: "Praktik", ikon: Palette },
+  { id: "keamanan", label: "Keamanan", grup: "Praktik", ikon: KeyRound },
+  { id: "backup", label: "Backup & pemulihan", grup: "Data", ikon: DatabaseBackup },
+  { id: "database", label: "Status database", grup: "Data", ikon: Database },
+  { id: "audit", label: "Audit", grup: "Data", ikon: ScrollText },
+  { id: "satusehat", label: "Integrasi SATUSEHAT", grup: "Integrasi", ikon: CloudUpload },
+  { id: "tentang", label: "Tentang & pembaruan", grup: "Sistem", ikon: Info },
 ];
+
+function Ubin({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="sub-kartu gap-1.5 p-4">
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className={cn("text-body font-medium break-all", mono && "font-mono text-table")}>{children}</dd>
+    </div>
+  );
+}
 
 function Bagian({
   id,
@@ -44,154 +69,238 @@ function Bagian({
     <section
       id={id}
       aria-labelledby={`judul-${id}`}
-      className="flex scroll-mt-6 flex-col gap-5 border-t border-border pt-8 first:border-t-0 first:pt-0"
+      className="muncul flex flex-col gap-6 rounded-panel border border-border bg-surface p-6 lg:p-7"
     >
       <div>
-        <h2 id={`judul-${id}`} className="text-section font-semibold">
+        <h2 id={`judul-${id}`} className="text-section font-semibold tracking-[-0.01em]">
           {judul}
         </h2>
-        {deskripsi && <p className="text-body text-muted-foreground">{deskripsi}</p>}
+        {deskripsi && <p className="mt-1 text-body text-muted-foreground">{deskripsi}</p>}
       </div>
       {children}
     </section>
   );
 }
 
-export default async function PengaturanPage() {
+export default async function PengaturanPage({ searchParams }: { searchParams: Promise<{ bagian?: string }> }) {
+  const { bagian: diminta } = await searchParams;
+  const aktif = KATEGORI.some((k) => k.id === diminta) ? diminta! : "profil";
   const profil = await profilPraktik();
   if (!profil) return null;
-  const [pb, statusB, riwayatB, statusDb] = await Promise.all([
+  const [pb, statusB, riwayatB, statusDb, ssKonfig, ssAntrean] = await Promise.all([
     pengaturanBackup(),
     statusBackup(),
     riwayatBackup(15),
     statusDatabase(),
+    konfigurasiSatusehat(),
+    ringkasanOutbox(),
   ]);
   const info = await infoBackup(pb.lokasi).catch(() => null);
   const zona = isZonaPraktik(profil.zonaWaktu) ? profil.zonaWaktu : ZONA_DEFAULT;
   return (
     <>
       <PageHeader title="Pengaturan" />
-      <div className="grid gap-8 md:grid-cols-[200px_minmax(0,1fr)]">
+      <div className="grid gap-6 md:grid-cols-[248px_minmax(0,1fr)]">
         <nav
           aria-label="Kategori pengaturan"
-          className="flex flex-wrap gap-1 md:sticky md:top-0 md:flex-col md:self-start"
+          className="flex flex-wrap gap-1 rounded-panel border border-border bg-surface p-3 md:sticky md:top-0 md:flex-col md:self-start"
         >
-          {KATEGORI.map((k) => (
-            <a
-              key={k.id}
-              href={`#${k.id}`}
-              className="rounded-field px-3 py-2 text-body text-muted-foreground hover:bg-surface-hover hover:text-foreground"
-            >
-              {k.label}
-            </a>
-          ))}
-        </nav>
-        <div className="flex max-w-3xl flex-col gap-10">
-          <Bagian
-            id="profil"
-            judul="Profil dokter & praktik"
-            deskripsi="Dipakai untuk pemeriksaan baru. Catatan yang sudah disahkan tetap menyimpan identitas saat itu."
-          >
-            <FormProfil
-              awal={{
-                namaDokter: profil.namaDokter,
-                str: profil.str ?? "",
-                sip: profil.sip ?? "",
-                namaPraktik: profil.namaPraktik,
-                alamatPraktik: profil.alamatPraktik,
-                teleponPraktik: profil.teleponPraktik ?? "",
-                zonaWaktu: profil.zonaWaktu,
-              }}
-              logoVersi={profil.punyaLogo ? profil.updatedAt.getTime() : null}
-            />
-          </Bagian>
-          <Bagian
-            id="tampilan"
-            judul="Tampilan"
-            deskripsi="Tema berlaku untuk seluruh halaman dan tersimpan di komputer ini."
-          >
-            <PengaturanTampilan />
-          </Bagian>
-          <Bagian id="keamanan" judul="Keamanan">
-            <FormKeamanan idleMenit={profil.idleMenit} />
-          </Bagian>
-          <Bagian
-            id="backup"
-            judul="Backup & pemulihan"
-            deskripsi="Backup dienkripsi dengan kunci yang dibuka oleh kata sandi backup. Simpan salinan di drive lain."
-          >
-            <PanelBackup
-              zona={zona}
-              data={{
-                pengaturan: {
-                  lokasi: pb.lokasi,
-                  otomatis: pb.otomatis,
-                  retensiHarian: pb.retensiHarian,
-                  retensiMingguan: pb.retensiMingguan,
-                },
-                info,
-                status: statusB,
-                riwayat: riwayatB,
-              }}
-            />
-          </Bagian>
-          <Bagian
-            id="audit"
-            judul="Audit"
-            deskripsi="Catatan aktivitas penting yang saling terhubung dengan sidik SHA-256 sehingga perubahan di luar aplikasi dapat terdeteksi."
-          >
-            <div>
-              <Button asChild variant="outline" size="sm">
-                <Link href="/pengaturan/audit">Lihat catatan audit</Link>
-              </Button>
-            </div>
-            <VerifikasiAudit />
-          </Bagian>
-          <Bagian id="database" judul="Status database">
-            {statusDb.terhubung ? (
-              <dl className="grid max-w-xl grid-cols-[max-content_1fr] gap-x-8 gap-y-2 text-body" data-status-db>
-                <dt className="text-muted-foreground">Koneksi</dt>
-                <dd>Terhubung (lokal)</dd>
-                <dt className="text-muted-foreground">PostgreSQL</dt>
-                <dd className="font-mono">{statusDb.versiPostgres}</dd>
-                <dt className="text-muted-foreground">Ukuran data</dt>
-                <dd>{formatUkuran(statusDb.ukuran)}</dd>
-                <dt className="text-muted-foreground">Versi skema</dt>
-                <dd className="font-mono text-table">
-                  {statusDb.versiSkema} ({statusDb.jumlahMigrasi} migrasi)
-                </dd>
-                <dt className="text-muted-foreground">Isi</dt>
-                <dd>
-                  {formatAngka(statusDb.jumlah.pasien)} pasien · {formatAngka(statusDb.jumlah.pemeriksaan)} pemeriksaan
-                  · {formatAngka(statusDb.jumlah.audit)} catatan audit
-                </dd>
-                {info && (
-                  <>
-                    <dt className="text-muted-foreground">Folder backup bawaan</dt>
-                    <dd className="font-mono text-table break-all">{info.folderBawaan}</dd>
-                  </>
+          {KATEGORI.map((k, i) => {
+            const Ikon = k.ikon;
+            const pilih = k.id === aktif;
+            return (
+              <div key={k.id} className="contents">
+                {(i === 0 || KATEGORI[i - 1].grup !== k.grup) && (
+                  <p
+                    className={cn(
+                      "hidden px-3 pb-1 text-caption font-medium text-muted-foreground md:block",
+                      i > 0 && "mt-3",
+                    )}
+                  >
+                    {k.grup}
+                  </p>
                 )}
+                <Link
+                  href={`/pengaturan?bagian=${k.id}`}
+                  aria-current={pilih ? "page" : undefined}
+                  className={cn(
+                    "flex h-11 items-center gap-3 rounded-full px-3.5 text-body font-medium transition-colors",
+                    pilih
+                      ? "bg-primary-fill text-primary-on"
+                      : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                  )}
+                >
+                  <Ikon aria-hidden className="size-[18px] shrink-0" />
+                  {k.label}
+                </Link>
+              </div>
+            );
+          })}
+        </nav>
+        <div className="flex min-w-0 flex-col gap-5">
+          {aktif === "profil" && (
+            <Bagian
+              id="profil"
+              judul="Profil dokter & praktik"
+              deskripsi="Dipakai untuk pemeriksaan baru. Catatan yang sudah disahkan tetap menyimpan identitas saat itu."
+            >
+              <FormProfil
+                awal={{
+                  namaDokter: profil.namaDokter,
+                  str: profil.str ?? "",
+                  sip: profil.sip ?? "",
+                  namaPraktik: profil.namaPraktik,
+                  alamatPraktik: profil.alamatPraktik,
+                  teleponPraktik: profil.teleponPraktik ?? "",
+                  zonaWaktu: profil.zonaWaktu,
+                }}
+                logoVersi={profil.punyaLogo ? profil.updatedAt.getTime() : null}
+              />
+            </Bagian>
+          )}
+          {aktif === "tampilan" && (
+            <Bagian
+              id="tampilan"
+              judul="Tampilan"
+              deskripsi="Tema berlaku untuk seluruh halaman dan tersimpan di komputer ini."
+            >
+              <PengaturanTampilan />
+            </Bagian>
+          )}
+          {aktif === "keamanan" && (
+            <Bagian id="keamanan" judul="Keamanan">
+              <FormKeamanan idleMenit={profil.idleMenit} />
+            </Bagian>
+          )}
+          {aktif === "backup" && (
+            <Bagian
+              id="backup"
+              judul="Backup & pemulihan"
+              deskripsi="Backup dienkripsi dengan kunci yang dibuka oleh kata sandi backup. Simpan salinan di drive lain."
+            >
+              <PanelBackup
+                zona={zona}
+                data={{
+                  pengaturan: {
+                    lokasi: pb.lokasi,
+                    otomatis: pb.otomatis,
+                    retensiHarian: pb.retensiHarian,
+                    retensiMingguan: pb.retensiMingguan,
+                  },
+                  info,
+                  status: statusB,
+                  riwayat: riwayatB,
+                }}
+              />
+            </Bagian>
+          )}
+          {aktif === "satusehat" && (
+            <Bagian
+              id="satusehat"
+              judul="Integrasi SATUSEHAT"
+              deskripsi="Pemeriksaan yang disahkan dikirim ke SATUSEHAT saat internet tersedia. Statusnya terpisah dari status medis dan pembayaran."
+            >
+              <PanelSatusehat
+                zona={zona}
+                data={{
+                  konfigurasi: ssKonfig && {
+                    organizationId: ssKonfig.organizationId,
+                    lokasiId: ssKonfig.lokasiId,
+                    practitionerIhs: ssKonfig.practitionerIhs,
+                    clientId: ssKonfig.clientId,
+                    adaSecret: ssKonfig.adaSecret,
+                    diujiAt: ssKonfig.diujiAt?.toISOString() ?? null,
+                    hasilUji: ssKonfig.hasilUji,
+                  },
+                  jumlah: ssAntrean.jumlah,
+                  bermasalah: ssAntrean.bermasalah.map((b) => ({
+                    pemeriksaanId: b.pemeriksaanId,
+                    status: b.status,
+                    error: b.errorRingkas,
+                    nama: b.pemeriksaan.pasien.nama,
+                    nomorRm: b.pemeriksaan.pasien.nomorRm,
+                    waktuKunjungan: b.pemeriksaan.waktuKunjungan.toISOString(),
+                  })),
+                }}
+              />
+            </Bagian>
+          )}
+          {aktif === "audit" && (
+            <Bagian
+              id="audit"
+              judul="Audit"
+              deskripsi="Catatan aktivitas penting yang saling terhubung dengan sidik SHA-256 sehingga perubahan di luar aplikasi dapat terdeteksi."
+            >
+              <div className="grid items-start gap-5 xl:grid-cols-2">
+                <div className="sub-kartu h-full">
+                  <h3 className="text-panel font-semibold">Catatan aktivitas</h3>
+                  <p className="text-body text-muted-foreground">
+                    Telusuri siapa melakukan apa dan kapan, dengan filter kategori dan periode.
+                  </p>
+                  <div className="mt-auto">
+                    <Button asChild variant="outline">
+                      <Link href="/pengaturan/audit">
+                        <Activity /> Lihat catatan audit
+                      </Link>
+                    </Button>
+                  </div>
+                </div>
+                <div className="sub-kartu h-full">
+                  <h3 className="text-panel font-semibold">Integritas rantai audit</h3>
+                  <p className="text-body text-muted-foreground">
+                    Periksa bahwa tidak ada catatan yang diubah atau dihapus di luar aplikasi.
+                  </p>
+                  <VerifikasiAudit />
+                </div>
+              </div>
+            </Bagian>
+          )}
+          {aktif === "database" && (
+            <Bagian id="database" judul="Status database">
+              {statusDb.terhubung ? (
+                <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-status-db>
+                  <Ubin label="Koneksi">Terhubung (lokal)</Ubin>
+                  <Ubin label="PostgreSQL" mono>
+                    {statusDb.versiPostgres}
+                  </Ubin>
+                  <Ubin label="Ukuran data">{formatUkuran(statusDb.ukuran)}</Ubin>
+                  <Ubin label="Versi skema" mono>
+                    {statusDb.versiSkema} ({statusDb.jumlahMigrasi} migrasi)
+                  </Ubin>
+                  <Ubin label="Isi">
+                    {formatAngka(statusDb.jumlah.pasien)} pasien · {formatAngka(statusDb.jumlah.pemeriksaan)}{" "}
+                    pemeriksaan · {formatAngka(statusDb.jumlah.audit)} catatan audit
+                  </Ubin>
+                  {info && (
+                    <Ubin label="Folder backup bawaan" mono>
+                      {info.folderBawaan}
+                    </Ubin>
+                  )}
+                </dl>
+              ) : (
+                <Alert tone="danger" title="Database lokal tidak terhubung">
+                  Data tidak diubah. Tutup dan buka kembali aplikasi, atau pilih Coba lagi pada layar pemulihan.
+                </Alert>
+              )}
+            </Bagian>
+          )}
+          {aktif === "tentang" && (
+            <Bagian id="tentang" judul="Tentang & pembaruan">
+              <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Ubin label="Aplikasi">BrinaDental ERM</Ubin>
+                <Ubin label="Versi" mono>
+                  {appVersion()}
+                </Ubin>
+                <Ubin label="Zona waktu praktik">{ZONA_PRAKTIK[profil.zonaWaktu]}</Ubin>
+                <Ubin label="Penyimpanan">Rekam medis tersimpan lokal</Ubin>
               </dl>
-            ) : (
-              <Alert tone="danger" title="Database lokal tidak terhubung">
-                Data tidak diubah. Tutup dan buka kembali aplikasi, atau pilih Coba lagi pada layar pemulihan.
-              </Alert>
-            )}
-          </Bagian>
-          <Bagian id="tentang" judul="Tentang & pembaruan">
-            <dl className="grid max-w-md grid-cols-[max-content_1fr] gap-x-8 gap-y-2 text-body">
-              <dt className="text-muted-foreground">Aplikasi</dt>
-              <dd>BrinaDental ERM</dd>
-              <dt className="text-muted-foreground">Versi</dt>
-              <dd className="font-mono tabular">{appVersion()}</dd>
-              <dt className="text-muted-foreground">Zona waktu praktik</dt>
-              <dd>{ZONA_PRAKTIK[profil.zonaWaktu]}</dd>
-              <dt className="text-muted-foreground">Penyimpanan</dt>
-              <dd>Rekam medis tersimpan secara lokal</dd>
-            </dl>
-            <p className="text-caption text-muted-foreground">Dental Records, Simplified.</p>
-            <PanelPembaruan />
-          </Bagian>
+              <div className="sub-kartu">
+                <h3 className="text-panel font-semibold">Pembaruan aplikasi</h3>
+                <PanelPembaruan />
+              </div>
+              <p className="text-caption text-muted-foreground">Dental Records, Simplified.</p>
+            </Bagian>
+          )}
         </div>
       </div>
     </>

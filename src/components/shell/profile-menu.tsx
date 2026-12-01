@@ -23,15 +23,15 @@ export function ProfileMenu({ nama, praktik, compact }: { nama: string; praktik:
             type="button"
             aria-label={`Menu akun ${nama}`}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-field p-1.5 text-left transition-colors hover:bg-surface-hover",
+              "flex w-full items-center gap-2.5 rounded-full border glass-strong glass-edge py-1 pr-4 pl-1 text-left",
               compact && "justify-center",
             )}
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface-selected text-caption font-semibold text-primary-text">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-fill text-caption font-semibold text-primary-on">
               {inisial(nama)}
             </span>
             {!compact && (
-              <span className="min-w-0">
+              <span className="hidden max-w-[200px] min-w-0 md:block">
                 <span className="block truncate text-table font-medium text-foreground">{nama}</span>
                 <span className="block truncate text-caption text-muted-foreground">{praktik}</span>
               </span>
@@ -39,8 +39,8 @@ export function ProfileMenu({ nama, praktik, compact }: { nama: string; praktik:
           </button>
         </PopoverTrigger>
       </Tooltip>
-      <PopoverContent side="right" align="end" sideOffset={8} className="w-56">
-        <Link href="/pengaturan#profil" className={item} onClick={() => setOpen(false)}>
+      <PopoverContent side={compact ? "right" : "bottom"} align="end" sideOffset={8} className="w-56">
+        <Link href="/pengaturan?bagian=profil" className={item} onClick={() => setOpen(false)}>
           <UserRound aria-hidden /> Profil dokter & praktik
         </Link>
         <button type="button" className={item} disabled={pending} onClick={() => start(() => aksiKunci("manual"))}>

@@ -41,7 +41,6 @@ try {
   await langkah("build terpasang: setup memakai scrypt, DPAPI, dan RPC proses utama", async () => {
     const lanjut = () => page.getByRole("button", { name: "Lanjut" }).click();
     await page.getByLabel(/Nama lengkap dan gelar/).fill("drg. Dokter Paket");
-    await lanjut();
     await page.getByLabel(/Nama tempat praktik/).fill("Praktik Paket");
     await page.getByLabel(/Alamat praktik/).fill("Jalan Paket 1");
     await lanjut();
@@ -49,7 +48,6 @@ try {
     await page.getByLabel(/^Username/).fill("dokter.paket");
     await page.locator("#passwordAkun").fill(sandi);
     await page.locator("#konfirmasiAkun").fill(sandi);
-    await lanjut();
     await page.locator("#passwordBackup").fill(sandiBackup);
     await page.locator("#konfirmasiBackup").fill(sandiBackup);
     await lanjut();
@@ -114,15 +112,24 @@ try {
       throw new Error("draf tidak tersimpan");
   });
 
+  const ke2D = async () => {
+    const b = page.getByRole("button", { name: "Diagram 2D" });
+    await page.locator("[data-odontogram-3d], [data-diagram-odontogram]").first().waitFor();
+    if ((await b.count()) && (await b.getAttribute("aria-pressed")) !== "true") await b.click();
+    await page.locator("[data-diagram-odontogram]").waitFor();
+  };
+
   await langkah("build terpasang: odontogram tanpa kamus tetap mencatat status", async () => {
     await page.getByRole("tab", { name: "Odontogram" }).click();
     await page.getByRole("radio", { name: /^Permanen/ }).click();
     await page.getByText("Kamus kondisi gigi belum tersedia").first().waitFor();
+    await ke2D();
     await page.locator('[data-gigi="11"] text').click();
     await page.getByRole("radiogroup", { name: "Status gigi" }).getByRole("radio", { name: "Normal" }).click();
     await page.locator('[data-gigi="11"][aria-label="Gigi 11, normal"]').waitFor();
     await page.reload();
     await page.getByRole("tab", { name: "Odontogram" }).click();
+    await ke2D();
     await page.locator('[data-gigi="11"][aria-label="Gigi 11, normal"]').waitFor();
   });
 
@@ -152,18 +159,22 @@ try {
     await page.waitForURL(/tab=consent$/, { timeout: 30_000 });
     await page.waitForFunction(() => !document.querySelector("[data-layar-pasien]"));
     if (await kiosk()) throw new Error("mode kiosk tidak berakhir");
+    await page.getByRole("button", { name: "Lanjutkan pengisian" }).click();
     await page.getByRole("button", { name: "Catat keputusan" }).click();
-    await page.getByRole("dialog").getByRole("radio", { name: "Setuju" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Catat keputusan" }).click();
+    await page.getByRole("dialog").last().getByRole("radio", { name: "Setuju" }).click();
+    await page.getByRole("dialog").last().getByRole("button", { name: "Catat keputusan" }).click();
     await page.getByText("Keputusan consent dicatat").waitFor();
   });
 
   await langkah("build terpasang: tindakan, pembayaran, dan tinjau finalisasi", async () => {
     await page.getByRole("tab", { name: "Tindakan" }).click();
     await page.getByRole("button", { name: "Tambah tindakan manual" }).click();
-    await page.getByLabel("Nama tindakan 1").fill("Tindakan paket");
-    await page.getByLabel("Kebutuhan consent Tindakan paket").click();
+    const dt = page.getByRole("dialog");
+    await dt.getByLabel("Nama tindakan").fill("Tindakan paket");
+    await dt.locator("#consent-tindakan").click();
     await page.getByRole("option", { name: "Tidak perlu" }).click();
+    await dt.getByRole("button", { name: "Simpan" }).click();
+    await dt.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Simpan draf" }).click();
     await page.waitForFunction(
       () =>
@@ -174,7 +185,7 @@ try {
     const panel = page.locator("[data-pembayaran]");
     await panel.getByRole("button", { name: "Catat pembayaran" }).click();
     await page.getByLabel("Nominal pembayaran (Rp)").fill("0");
-    await panel.getByRole("button", { name: "Simpan pembayaran" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Simpan pembayaran" }).click();
     await panel.locator("[data-nominal]").getByText("Rp0").waitFor();
     await page.getByRole("button", { name: "Finalisasi" }).click();
     const dialog = page.getByRole("dialog");
@@ -187,7 +198,7 @@ try {
   await langkah("build terpasang: dashboard, riwayat, dan impor ICD-10", async () => {
     const origin = new URL(page.url()).origin;
     await page.goto(`${origin}/dashboard`);
-    const pasien = await page.locator('[data-kpi="pasien"] [data-nilai]').innerText();
+    const pasien = await page.locator('[data-kpi="pasien"] [data-nilai][data-selesai]').innerText();
     if (pasien !== "2") throw new Error(`total pasien ${pasien}`);
     await page.goto(`${origin}/riwayat`);
     await page.getByText("Belum ada riwayat pemeriksaan", { exact: true }).waitFor();
@@ -210,7 +221,7 @@ try {
 
   await langkah("build terpasang: backup terenkripsi, status database, dan verifikasi audit", async () => {
     const origin = new URL(page.url()).origin;
-    await page.goto(`${origin}/pengaturan#backup`);
+    await page.goto(`${origin}/pengaturan?bagian=backup`);
     await page.getByRole("button", { name: "Cadangkan sekarang" }).click();
     await page.getByText(/^Backup tersimpan: BrinaDental-manual-/).waitFor({ timeout: 120_000 });
     const folder = path.join(dataDir, "backups");
@@ -219,7 +230,9 @@ try {
     const isi = await readFile(path.join(folder, berkas[0]));
     if (!isi.subarray(0, 6).equals(Buffer.from("BDBAK1"))) throw new Error("format backup tidak dikenali");
     if (isi.includes(Buffer.from("Pasien Paket Satu"))) throw new Error("data pasien terbaca di backup");
+    await page.goto(`${origin}/pengaturan?bagian=database`);
     await page.locator("[data-status-db]").getByText("Terhubung (lokal)").waitFor();
+    await page.goto(`${origin}/pengaturan?bagian=audit`);
     await page.getByRole("button", { name: "Verifikasi integritas" }).click();
     await page.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
   });

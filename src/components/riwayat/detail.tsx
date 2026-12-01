@@ -1,6 +1,40 @@
 "use client";
 
+import {
+  Activity,
+  BadgeCheck,
+  Cake,
+  CalendarCheck2,
+  CalendarClock,
+  CalendarDays,
+  CheckCircle2,
+  CircleSlash,
+  ClipboardCheck,
+  ClipboardList,
+  FileBadge,
+  FileSignature,
+  Hash,
+  HeartPulse,
+  Hourglass,
+  IdCard,
+  ListChecks,
+  MapPin,
+  MessageSquareText,
+  NotebookPen,
+  Phone,
+  ScanSearch,
+  ShieldAlert,
+  StickyNote,
+  Stethoscope,
+  UserRound,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
+import { LogoMark } from "@/components/brand/logo";
 import { DiagramOdontogram, type KondisiVisual } from "@/components/odontogram/diagram";
+import { KELAS_NADA, type Nada } from "@/components/ui/identitas";
+import { cn } from "@/lib/cn";
 import { LegendaOdontogram } from "@/components/odontogram/legenda";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -18,23 +52,68 @@ function waktu(iso: string, zona: ZonaPraktik) {
   return `${formatTanggal(d, zona, "panjang")} ${formatJam(d, zona)}`;
 }
 
-function Baris({ label, children }: { label: string; children: React.ReactNode }) {
+function Baris({
+  label,
+  children,
+  ikon: Ikon,
+  lebar,
+}: {
+  label: string;
+  children: React.ReactNode;
+  ikon: LucideIcon;
+  lebar?: boolean;
+}) {
   return (
-    <div>
-      <dt className="text-caption text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 text-body whitespace-pre-wrap">
-        {children || <span className="text-muted-foreground">—</span>}
-      </dd>
+    <div className={cn("flex items-start gap-3", lebar && "md:col-span-2")}>
+      <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-surface-subtle text-muted-foreground">
+        <Ikon aria-hidden className="size-4" strokeWidth={1.8} />
+      </span>
+      <div className="min-w-0">
+        <dt className="text-caption text-muted-foreground">{label}</dt>
+        <dd className="mt-0.5 text-body whitespace-pre-wrap">
+          {children || <span className="text-muted-foreground">—</span>}
+        </dd>
+      </div>
     </div>
   );
 }
 
-function Panel({ judul, children }: { judul?: string; children: React.ReactNode }) {
+function Panel({
+  judul,
+  ikon: Ikon,
+  nada = "teal",
+  children,
+}: {
+  judul?: string;
+  ikon?: LucideIcon;
+  nada?: Nada;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="flex flex-col gap-4 rounded-panel border border-border bg-surface p-5">
-      {judul && <h3 className="text-panel font-semibold">{judul}</h3>}
+    <section className="flex flex-col gap-5 rounded-panel border border-border bg-surface p-6">
+      {judul && (
+        <div className="flex items-center gap-3">
+          {Ikon && (
+            <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-[10px]", KELAS_NADA[nada])}>
+              <Ikon aria-hidden className="size-[18px]" strokeWidth={1.8} />
+            </span>
+          )}
+          <h3 className="text-panel font-semibold">{judul}</h3>
+        </div>
+      )}
       {children}
     </section>
+  );
+}
+
+function Kosong({ ikon: Ikon, children }: { ikon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <p className="flex items-center gap-3 text-body text-muted-foreground">
+      <span className="flex size-8 items-center justify-center rounded-[9px] bg-surface-subtle">
+        <Ikon aria-hidden className="size-4" />
+      </span>
+      {children}
+    </p>
   );
 }
 
@@ -49,70 +128,113 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
   return (
     <Tabs defaultValue="identitas">
       <TabsList aria-label="Bagian pemeriksaan">
-        <TabsTrigger value="identitas">Identitas</TabsTrigger>
-        <TabsTrigger value="anamnesis">Anamnesis</TabsTrigger>
-        <TabsTrigger value="odontogram">Odontogram</TabsTrigger>
-        <TabsTrigger value="consent">Informed Consent</TabsTrigger>
-        <TabsTrigger value="tindak-lanjut">Tindak Lanjut</TabsTrigger>
-        <TabsTrigger value="tindakan">Tindakan</TabsTrigger>
+        <TabsTrigger value="identitas">
+          <IdCard aria-hidden /> Identitas
+        </TabsTrigger>
+        <TabsTrigger value="anamnesis">
+          <ClipboardList aria-hidden /> Anamnesis
+        </TabsTrigger>
+        <TabsTrigger value="odontogram">
+          <LogoMark className="size-4" /> Odontogram
+        </TabsTrigger>
+        <TabsTrigger value="consent">
+          <FileSignature aria-hidden /> Informed Consent
+        </TabsTrigger>
+        <TabsTrigger value="tindak-lanjut">
+          <CalendarClock aria-hidden /> Tindak Lanjut
+        </TabsTrigger>
+        <TabsTrigger value="tindakan">
+          <Stethoscope aria-hidden /> Tindakan
+        </TabsTrigger>
       </TabsList>
       <div className="pb-6">
         <TabsContent value="identitas">
-          <Panel judul={s ? "Identitas saat disahkan" : "Identitas pasien terkini"}>
+          <Panel judul={s ? "Identitas saat disahkan" : "Identitas pasien terkini"} ikon={IdCard}>
             {!s && (
               <p className="text-caption text-muted-foreground">
                 Kunjungan ini tidak memiliki snapshot identitas karena tidak disahkan.
               </p>
             )}
-            <dl className="grid gap-4 md:grid-cols-3">
-              <Baris label="Nama">{id.nama}</Baris>
-              <Baris label="Nomor RM">{id.nomorRm}</Baris>
-              <Baris label="NIK">{id.nik}</Baris>
-              <Baris label="Tempat, tanggal lahir">
+            <dl className="grid gap-x-6 gap-y-5 md:grid-cols-3">
+              <Baris label="Nama" ikon={UserRound}>
+                {id.nama}
+              </Baris>
+              <Baris label="Nomor RM" ikon={Hash}>
+                {id.nomorRm}
+              </Baris>
+              <Baris label="NIK" ikon={IdCard}>
+                {id.nik}
+              </Baris>
+              <Baris label="Tempat, tanggal lahir" ikon={Cake}>
                 {[id.tempatLahir, formatTanggalIso(id.tanggalLahir)].filter(Boolean).join(", ")}
               </Baris>
-              <Baris label="Umur saat kunjungan">{s ? formatUmur(s.umurSaatKunjungan) : null}</Baris>
-              <Baris label="Jenis kelamin">
+              <Baris label="Umur saat kunjungan" ikon={Hourglass}>
+                {s ? formatUmur(s.umurSaatKunjungan) : null}
+              </Baris>
+              <Baris label="Jenis kelamin" ikon={Users}>
                 {id.jenisKelamin ? JENIS_KELAMIN[id.jenisKelamin as keyof typeof JENIS_KELAMIN] : null}
               </Baris>
-              <Baris label="Alamat">{id.alamat}</Baris>
-              <Baris label="Kontak">{id.kontak}</Baris>
-              <Baris label="Jenis pasien">{id.jenisPasien}</Baris>
-              <Baris label="Alergi">
+              <Baris label="Alamat" ikon={MapPin}>
+                {id.alamat}
+              </Baris>
+              <Baris label="Kontak" ikon={Phone}>
+                {id.kontak}
+              </Baris>
+              <Baris label="Jenis pasien" ikon={BadgeCheck}>
+                {id.jenisPasien}
+              </Baris>
+              <Baris label="Alergi" ikon={ShieldAlert}>
                 {LABEL_STATUS_INFO[id.alergiStatus as StatusInfo]}
                 {id.alergi ? `: ${id.alergi}` : ""}
               </Baris>
-              <Baris label="Riwayat penyakit">
+              <Baris label="Riwayat penyakit" ikon={HeartPulse}>
                 {LABEL_STATUS_INFO[id.riwayatPenyakitStatus as StatusInfo]}
                 {id.riwayatPenyakit ? `: ${id.riwayatPenyakit}` : ""}
               </Baris>
-              <Baris label="Riwayat ditinjau pada kunjungan">{d.isi.riwayatDikonfirmasi ? "Ya" : "Tidak"}</Baris>
+              <Baris label="Riwayat ditinjau pada kunjungan" ikon={ListChecks}>
+                {d.isi.riwayatDikonfirmasi ? "Ya" : "Tidak"}
+              </Baris>
             </dl>
             {d.snapshotDokter && (
-              <dl className="grid gap-4 border-t border-border pt-4 md:grid-cols-3">
-                <Baris label="Dokter pengesah">{d.snapshotDokter.nama}</Baris>
-                <Baris label="STR">{d.snapshotDokter.str}</Baris>
-                <Baris label="SIP">{d.snapshotDokter.sip}</Baris>
+              <dl className="grid gap-x-6 gap-y-5 border-t border-border pt-5 md:grid-cols-3">
+                <Baris label="Dokter pengesah" ikon={Stethoscope}>
+                  {d.snapshotDokter.nama}
+                </Baris>
+                <Baris label="STR" ikon={FileBadge}>
+                  {d.snapshotDokter.str}
+                </Baris>
+                <Baris label="SIP" ikon={FileBadge}>
+                  {d.snapshotDokter.sip}
+                </Baris>
               </dl>
             )}
           </Panel>
         </TabsContent>
 
         <TabsContent value="anamnesis">
-          <Panel>
+          <Panel judul="Catatan klinis" ikon={ClipboardList} nada="aqua">
             <dl className="grid gap-4 md:grid-cols-2">
-              <Baris label="Subjektif">{d.isi.subjektif}</Baris>
-              <Baris label="Objektif">{d.isi.objektif}</Baris>
+              <Baris label="Subjektif" ikon={MessageSquareText}>
+                {d.isi.subjektif}
+              </Baris>
+              <Baris label="Objektif" ikon={ScanSearch}>
+                {d.isi.objektif}
+              </Baris>
             </dl>
-            <div>
-              <p className="text-caption text-muted-foreground">Diagnosis (ICD-10)</p>
+            <div className="flex flex-col gap-2 border-t border-border pt-5">
+              <p className="flex items-center gap-2 text-caption text-muted-foreground">
+                <Activity aria-hidden className="size-4" /> Diagnosis (ICD-10)
+              </p>
               {d.isi.diagnosis.length === 0 ? (
                 <p className="text-body text-muted-foreground">—</p>
               ) : (
                 <ul className="mt-1 flex flex-col gap-1 text-body">
                   {d.isi.diagnosis.map((x) => (
                     <li key={x.icdKode} className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono">{x.icdKode}</span> {x.icdNama}
+                      <span className="rounded-[6px] bg-tile-aqua px-1.5 py-0.5 font-mono text-caption text-tile-aqua-text">
+                        {x.icdKode}
+                      </span>{" "}
+                      {x.icdNama}
                       {x.peran === "UTAMA" && <Badge tone="accent">Utama</Badge>}
                     </li>
                   ))}
@@ -120,15 +242,17 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
               )}
             </div>
             <dl>
-              <Baris label="Rencana perawatan">{d.isi.rencanaPerawatan}</Baris>
+              <Baris label="Rencana perawatan" ikon={ClipboardCheck}>
+                {d.isi.rencanaPerawatan}
+              </Baris>
             </dl>
           </Panel>
         </TabsContent>
 
         <TabsContent value="odontogram">
-          <Panel>
+          <Panel judul="Odontogram" ikon={LogoMark as unknown as LucideIcon} nada="mint">
             {!o.dentisi ? (
-              <p className="text-body text-muted-foreground">Odontogram tidak diisi pada kunjungan ini.</p>
+              <Kosong ikon={CircleSlash}>Odontogram tidak diisi pada kunjungan ini</Kosong>
             ) : (
               <>
                 <Badge tone="accent" className="self-start">
@@ -181,17 +305,17 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
         <TabsContent value="consent">
           <div className="flex flex-col gap-4">
             {rantai.length === 0 ? (
-              <Panel>
-                <p className="text-body text-muted-foreground">Tidak ada keputusan consent pada kunjungan ini.</p>
+              <Panel judul="Informed consent" ikon={FileSignature} nada="amber">
+                <Kosong ikon={CircleSlash}>Tidak ada keputusan consent pada kunjungan ini</Kosong>
               </Panel>
             ) : (
               rantai.map((r) => (
-                <Panel key={r.akar.id} judul={r.akar.isi.tindakan.join(", ")}>
+                <Panel key={r.akar.id} judul={r.akar.isi.tindakan.join(", ")} ikon={FileSignature} nada="amber">
                   <ol className="flex flex-col gap-2">
                     {r.urutan
                       .filter((c) => c.keputusan)
                       .map((c) => (
-                        <li key={c.id} className="rounded-field bg-surface-subtle p-3 text-body">
+                        <li key={c.id} className="sub-kartu gap-1 p-4 text-body">
                           <p className="font-medium">
                             {LABEL_KEPUTUSAN[c.keputusan!]} · {waktu(c.diputuskanAt!, zona)}
                           </p>
@@ -216,15 +340,17 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
         </TabsContent>
 
         <TabsContent value="tindak-lanjut">
-          <Panel>
+          <Panel judul="Tindak lanjut" ikon={CalendarClock} nada="aqua">
             {!d.isi.tindakLanjut ? (
-              <p className="text-body text-muted-foreground">—</p>
+              <Kosong ikon={CircleSlash}>Belum diisi</Kosong>
             ) : d.isi.tindakLanjut.tidakAda ? (
-              <p className="text-body">Tidak ada tindak lanjut.</p>
+              <Kosong ikon={CheckCircle2}>Tidak ada tindak lanjut</Kosong>
             ) : (
               <dl className="grid gap-4 md:grid-cols-2">
-                <Baris label="Instruksi dan rekomendasi">{d.isi.tindakLanjut.instruksi}</Baris>
-                <Baris label="Tanggal kontrol">
+                <Baris label="Instruksi dan rekomendasi" ikon={NotebookPen}>
+                  {d.isi.tindakLanjut.instruksi}
+                </Baris>
+                <Baris label="Tanggal kontrol" ikon={CalendarCheck2}>
                   {d.isi.tindakLanjut.tanggalKontrol ? formatTanggalIso(d.isi.tindakLanjut.tanggalKontrol) : null}
                 </Baris>
               </dl>
@@ -234,9 +360,9 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
 
         <TabsContent value="tindakan">
           <div className="flex flex-col gap-4">
-            <Panel judul="Tindakan medis">
+            <Panel judul="Tindakan medis" ikon={Stethoscope} nada="mint">
               {d.isi.tindakan.length === 0 ? (
-                <p className="text-body text-muted-foreground">Tidak ada tindakan yang dicatat.</p>
+                <Kosong ikon={CircleSlash}>Tidak ada tindakan yang dicatat</Kosong>
               ) : (
                 <Table>
                   <TableHeader>
@@ -256,22 +382,38 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
                         </TableCell>
                         <TableCell className="tabular">{t.jumlah}</TableCell>
                         <TableCell className="tabular">{t.gigiFdi ?? "—"}</TableCell>
-                        <TableCell>{t.memerlukanConsent ? "Perlu consent" : "Tidak perlu"}</TableCell>
+                        <TableCell>
+                          {t.memerlukanConsent ? (
+                            <Badge tone="warning" titik>
+                              Perlu consent
+                            </Badge>
+                          ) : (
+                            <Badge tone="neutral" titik>
+                              Tidak perlu
+                            </Badge>
+                          )}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               )}
             </Panel>
-            <Panel judul="Pembayaran kunjungan">
+            <Panel judul="Pembayaran kunjungan" ikon={Wallet} nada="teal">
               {d.pembayaran ? (
                 <dl className="grid gap-4 md:grid-cols-3">
-                  <Baris label="Nominal">{formatRupiah(d.pembayaran.nominal)}</Baris>
-                  <Baris label="Tanggal bayar">{formatTanggalIso(d.pembayaran.tanggalBayar)}</Baris>
-                  <Baris label="Catatan">{d.pembayaran.catatan}</Baris>
+                  <Baris label="Nominal" ikon={Wallet}>
+                    {formatRupiah(d.pembayaran.nominal)}
+                  </Baris>
+                  <Baris label="Tanggal bayar" ikon={CalendarDays}>
+                    {formatTanggalIso(d.pembayaran.tanggalBayar)}
+                  </Baris>
+                  <Baris label="Catatan" ikon={StickyNote}>
+                    {d.pembayaran.catatan}
+                  </Baris>
                 </dl>
               ) : (
-                <p className="text-body">Belum diisi</p>
+                <Kosong ikon={CircleSlash}>Belum diisi</Kosong>
               )}
               {d.riwayatPembayaran.length > 0 && (
                 <ul className="flex flex-col gap-2 border-t border-border pt-4 text-body">

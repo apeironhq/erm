@@ -13,7 +13,7 @@ export function PasswordInput({ className, ...props }: Omit<React.ComponentProps
         type={shown ? "text" : "password"}
         autoComplete="off"
         spellCheck={false}
-        className={cn(fieldBase, "h-9 pr-10 pl-3", className)}
+        className={cn(fieldBase, "h-11 pr-11 pl-3.5", className)}
         {...props}
       />
       <button
@@ -21,7 +21,7 @@ export function PasswordInput({ className, ...props }: Omit<React.ComponentProps
         onClick={() => setShown((v) => !v)}
         aria-label={shown ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
         aria-pressed={shown}
-        className="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-surface-hover hover:text-foreground"
+        className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-surface-hover hover:text-foreground"
       >
         {shown ? <EyeOff aria-hidden className="size-4" /> : <Eye aria-hidden className="size-4" />}
       </button>

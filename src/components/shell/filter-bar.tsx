@@ -81,7 +81,7 @@ export function FilterBar({
       <div className={cn("relative min-w-64 flex-1", sembunyikanCari && "hidden")}>
         <Search
           aria-hidden
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute top-1/2 left-3.5 z-10 size-[18px] -translate-y-1/2 text-muted-foreground"
         />
         <input
           ref={inputRef}
@@ -97,7 +97,7 @@ export function FilterBar({
               setTeks("");
             }
           }}
-          className={cn(fieldBase, "h-9 pr-9 pl-9 [&::-webkit-search-cancel-button]:hidden")}
+          className={cn(fieldBase, "h-11 pr-10 pl-10 [&::-webkit-search-cancel-button]:hidden")}
         />
         {teks && (
           <button

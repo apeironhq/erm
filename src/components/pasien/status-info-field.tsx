@@ -2,6 +2,7 @@
 
 import { RadioGroup as RadioPrimitive } from "radix-ui";
 import { Textarea } from "@/components/ui/textarea";
+import { pilihan, pilihanRadix, titikRadio } from "@/components/ui/pilihan";
 import { cn } from "@/lib/cn";
 import { LABEL_STATUS_INFO, STATUS_INFO, type StatusInfo } from "@/lib/schemas/pasien";
 
@@ -37,11 +38,12 @@ export function StatusInfoField({ id, label, status, teks, onStatus, onTeks, pla
             value={s}
             id={`${id}-${s}`}
             className={cn(
-              "flex h-9 items-center gap-2 rounded-field border border-border bg-surface px-3 text-body transition-colors",
-              "hover:bg-surface-hover data-[state=checked]:border-primary data-[state=checked]:bg-surface-selected data-[state=checked]:font-medium",
+              "group flex h-9 items-center gap-2 rounded-full px-3.5 text-body data-[state=checked]:font-medium",
+              pilihan,
+              pilihanRadix,
             )}
           >
-            <span className="flex size-4 items-center justify-center rounded-full border border-control-border">
+            <span className={cn(titikRadio, "border-primary/35 group-data-[state=checked]:border-primary")}>
               <RadioPrimitive.Indicator className="size-2 rounded-full bg-primary-fill" />
             </span>
             {LABEL_STATUS_INFO[s]}

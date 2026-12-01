@@ -1,6 +1,17 @@
 "use client";
 
-import { FileUp, Pencil, Plus, Search } from "lucide-react";
+import {
+  BookMarked,
+  FileUp,
+  History,
+  Palette,
+  Pencil,
+  Plus,
+  Search,
+  Stethoscope,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
@@ -22,15 +33,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Alert } from "@/components/ui/feedback";
+import { Alert, EmptyState } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { RadioCards } from "@/components/ui/radio-group";
 import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BarisRingkasan } from "@/components/ui/ringkasan";
+import { KELAS_NADA, type Nada } from "@/components/ui/identitas";
 import { toast } from "@/components/ui/toast";
 import type { ActionState } from "@/lib/action-state";
+import { cn } from "@/lib/cn";
 import { formatAngka } from "@/lib/format";
 import { LABEL_SIMBOL, LABEL_WARNA, SIMBOL_GIGI, SIMBOL_PERMUKAAN, WARNA_KONDISI } from "@/lib/schemas/master";
 import { formatTanggal, type ZonaPraktik } from "@/lib/time";
@@ -156,30 +171,107 @@ function KotakAktif({ id, aktif, onChange }: { id: string; aktif: boolean; onCha
   );
 }
 
+function JudulMaster({
+  id,
+  ikon: Ikon,
+  nada,
+  children,
+}: {
+  id: string;
+  ikon: LucideIcon;
+  nada: Nada;
+  children: string;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className={cn("flex size-9 items-center justify-center rounded-[10px]", KELAS_NADA[nada])}>
+        <Ikon aria-hidden className="size-[18px]" strokeWidth={1.8} />
+      </span>
+      <h2 id={id} className="text-panel font-semibold">
+        {children}
+      </h2>
+    </div>
+  );
+}
+
+function Ringkasan({ data }: { data: DataMaster }) {
+  const aktif = data.sumberIcd.find((x) => x.aktif);
+  const hitung = (d: { aktif: boolean }[]) => d.filter((x) => x.aktif).length;
+  return (
+    <BarisRingkasan
+      item={[
+        {
+          label: "Kode ICD-10",
+          nilai: aktif?.jumlahKode ?? 0,
+          keterangan: aktif ? `${aktif.nama} · versi ${aktif.versi}` : "Belum diimpor",
+          ikon: BookMarked,
+          nada: "aqua",
+          bagian: { nilai: aktif ? 1 : 0, total: Math.max(1, data.sumberIcd.length), label: "Sumber aktif" },
+        },
+        {
+          label: "Tindakan",
+          nilai: hitung(data.tindakan),
+          keterangan: `${data.tindakan.length} tindakan tercatat`,
+          ikon: Stethoscope,
+          nada: "mint",
+          bagian: { nilai: hitung(data.tindakan), total: data.tindakan.length, label: "Aktif" },
+        },
+        {
+          label: "Kondisi gigi",
+          nilai: hitung(data.kondisi),
+          keterangan: `${data.kondisi.length} kondisi tercatat`,
+          ikon: Palette,
+          nada: "amber",
+          bagian: { nilai: hitung(data.kondisi), total: data.kondisi.length, label: "Aktif" },
+        },
+        {
+          label: "Jenis pasien",
+          nilai: hitung(data.jenisPasien),
+          keterangan: `${data.jenisPasien.length} jenis tercatat`,
+          ikon: Users,
+          nada: "rose",
+          bagian: { nilai: hitung(data.jenisPasien), total: data.jenisPasien.length, label: "Aktif" },
+        },
+      ]}
+    />
+  );
+}
+
 export function MasterTabs({ data, zona, tabAwal }: { data: DataMaster; zona: ZonaPraktik; tabAwal: string }) {
   return (
-    <Tabs defaultValue={tabAwal}>
-      <TabsList aria-label="Jenis data master">
-        <TabsTrigger value="icd10">ICD-10</TabsTrigger>
-        <TabsTrigger value="tindakan">Tindakan</TabsTrigger>
-        <TabsTrigger value="kondisi">Kondisi gigi</TabsTrigger>
-        <TabsTrigger value="jenis-pasien">Jenis pasien</TabsTrigger>
-      </TabsList>
-      <div className="pb-6">
-        <TabsContent value="icd10">
-          <TabIcd sumber={data.sumberIcd} zona={zona} />
-        </TabsContent>
-        <TabsContent value="tindakan">
-          <TabTindakanMaster daftar={data.tindakan} />
-        </TabsContent>
-        <TabsContent value="kondisi">
-          <TabKondisi daftar={data.kondisi} />
-        </TabsContent>
-        <TabsContent value="jenis-pasien">
-          <TabJenisPasien daftar={data.jenisPasien} />
-        </TabsContent>
-      </div>
-    </Tabs>
+    <>
+      <Ringkasan data={data} />
+      <Tabs defaultValue={tabAwal}>
+        <TabsList aria-label="Jenis data master">
+          <TabsTrigger value="icd10">
+            <BookMarked aria-hidden /> ICD-10
+          </TabsTrigger>
+          <TabsTrigger value="tindakan">
+            <Stethoscope aria-hidden /> Tindakan
+          </TabsTrigger>
+          <TabsTrigger value="kondisi">
+            <Palette aria-hidden /> Kondisi gigi
+          </TabsTrigger>
+          <TabsTrigger value="jenis-pasien">
+            <Users aria-hidden /> Jenis pasien
+          </TabsTrigger>
+        </TabsList>
+        <div className="pb-6">
+          <TabsContent value="icd10">
+            <TabIcd sumber={data.sumberIcd} zona={zona} />
+          </TabsContent>
+          <TabsContent value="tindakan">
+            <TabTindakanMaster daftar={data.tindakan} />
+          </TabsContent>
+          <TabsContent value="kondisi">
+            <TabKondisi daftar={data.kondisi} />
+          </TabsContent>
+          <TabsContent value="jenis-pasien">
+            <TabJenisPasien daftar={data.jenisPasien} />
+          </TabsContent>
+        </div>
+      </Tabs>
+    </>
   );
 }
 
@@ -258,9 +350,9 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
         className="flex flex-col gap-3 rounded-panel border border-border bg-surface p-5"
         aria-labelledby="judul-icd-aktif"
       >
-        <h2 id="judul-icd-aktif" className="text-panel font-semibold">
+        <JudulMaster id="judul-icd-aktif" ikon={BookMarked} nada="aqua">
           Referensi aktif
-        </h2>
+        </JudulMaster>
         {aktif ? (
           <div className="flex flex-wrap items-center gap-2 text-body" data-icd-aktif>
             <span className="font-medium">{aktif.nama}</span>
@@ -316,9 +408,9 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
         className="flex flex-col gap-4 rounded-panel border border-border bg-surface p-5"
         aria-labelledby="judul-impor-icd"
       >
-        <h2 id="judul-impor-icd" className="text-panel font-semibold">
+        <JudulMaster id="judul-impor-icd" ikon={FileUp} nada="teal">
           Impor berkas ICD-10
-        </h2>
+        </JudulMaster>
         <p className="text-body text-muted-foreground">
           Gunakan berkas resmi dalam format CSV (kode;nama per baris, UTF-8). Sumber baru menjadi referensi aktif;
           sumber lama dinonaktifkan tanpa dihapus sehingga diagnosis lama tetap terbaca.
@@ -326,13 +418,13 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
         <div className="grid gap-4 md:grid-cols-3">
           <Field id="berkas-icd" label="Berkas CSV">
             {(a) => (
-              <Input
+              <FileInput
                 {...a}
                 key={kunciBerkas}
-                type="file"
                 accept=".csv,.txt,text/csv,text/plain"
-                onChange={(e) => {
-                  setBerkas(e.target.files?.[0] ?? null);
+                berkas={berkas}
+                onBerkas={(f) => {
+                  setBerkas(f);
                   setPratinjau(null);
                   setGalat(null);
                 }}
@@ -386,9 +478,11 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
 
       {sumber.length > 0 && (
         <section className="rounded-panel border border-border bg-surface" aria-labelledby="judul-sumber-icd">
-          <h2 id="judul-sumber-icd" className="px-5 pt-4 pb-2 text-panel font-semibold">
-            Riwayat sumber
-          </h2>
+          <div className="px-5 pt-5 pb-2">
+            <JudulMaster id="judul-sumber-icd" ikon={History} nada="teal">
+              Riwayat sumber
+            </JudulMaster>
+          </div>
           <Table>
             <TableHeader>
               <TableRow>
@@ -445,10 +539,10 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
 
   return (
     <section className="rounded-panel border border-border bg-surface" aria-labelledby="judul-master-tindakan">
-      <div className="flex flex-wrap items-center gap-2 px-5 pt-4 pb-2">
-        <h2 id="judul-master-tindakan" className="text-panel font-semibold">
+      <div className="flex flex-wrap items-center gap-2 px-5 pt-5 pb-2">
+        <JudulMaster id="judul-master-tindakan" ikon={Stethoscope} nada="mint">
           Tindakan
-        </h2>
+        </JudulMaster>
         <Button type="button" variant="primary" size="sm" className="ml-auto" onClick={() => buka()}>
           <Plus /> Tambah tindakan
         </Button>
@@ -458,7 +552,11 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
         catatan lama. Tarif tidak digunakan.
       </p>
       {daftar.length === 0 ? (
-        <p className="px-5 pb-5 text-body text-muted-foreground">Belum ada tindakan di master.</p>
+        <EmptyState
+          icon={Stethoscope}
+          title="Belum ada tindakan"
+          description="Tambahkan tindakan yang sering dilakukan di praktik."
+        />
       ) : (
         <Table>
           <TableHeader>
@@ -572,10 +670,10 @@ function TabKondisi({ daftar }: { daftar: DataMaster["kondisi"] }) {
 
   return (
     <section className="rounded-panel border border-border bg-surface" aria-labelledby="judul-master-kondisi">
-      <div className="flex flex-wrap items-center gap-2 px-5 pt-4 pb-2">
-        <h2 id="judul-master-kondisi" className="text-panel font-semibold">
+      <div className="flex flex-wrap items-center gap-2 px-5 pt-5 pb-2">
+        <JudulMaster id="judul-master-kondisi" ikon={Palette} nada="amber">
           Kamus kondisi gigi
-        </h2>
+        </JudulMaster>
         <Button
           type="button"
           variant="primary"
@@ -594,7 +692,11 @@ function TabKondisi({ daftar }: { daftar: DataMaster["kondisi"] }) {
         setelah dibuat agar odontogram lama tetap tampil sama; buat kondisi baru lalu nonaktifkan yang lama bila perlu.
       </p>
       {daftar.length === 0 ? (
-        <p className="px-5 pb-5 text-body text-muted-foreground">Kamus kondisi gigi masih kosong.</p>
+        <EmptyState
+          icon={Palette}
+          title="Kamus kondisi gigi masih kosong"
+          description="Tambahkan kondisi agar temuan odontogram bisa dicatat."
+        />
       ) : (
         <Table>
           <TableHeader>
@@ -775,10 +877,10 @@ function TabJenisPasien({ daftar }: { daftar: DataMaster["jenisPasien"] }) {
   const { sibuk, err, setErr, jalankan } = useSimpan();
   return (
     <section className="rounded-panel border border-border bg-surface" aria-labelledby="judul-jenis-pasien">
-      <div className="flex flex-wrap items-center gap-2 px-5 pt-4 pb-2">
-        <h2 id="judul-jenis-pasien" className="text-panel font-semibold">
+      <div className="flex flex-wrap items-center gap-2 px-5 pt-5 pb-2">
+        <JudulMaster id="judul-jenis-pasien" ikon={Users} nada="rose">
           Jenis pasien
-        </h2>
+        </JudulMaster>
         <Button
           type="button"
           variant="primary"

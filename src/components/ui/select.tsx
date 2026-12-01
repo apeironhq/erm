@@ -38,7 +38,7 @@ export function Select({
         {...aria}
         className={cn(
           fieldBase,
-          "flex h-9 items-center justify-between gap-2 px-3 text-left data-[placeholder]:text-muted-foreground",
+          "flex h-11 items-center justify-between gap-2 px-3.5 text-left data-[placeholder]:text-muted-foreground",
           className,
         )}
       >
@@ -51,7 +51,7 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 max-h-[min(var(--radix-select-content-available-height),320px)] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-field border border-border bg-surface"
+          className="z-50 max-h-[min(var(--radix-select-content-available-height),320px)] min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[14px] border glass-strong glass-edge elevasi p-1"
         >
           <SelectPrimitive.Viewport className="p-1">
             {options.map((o) => (
@@ -59,7 +59,7 @@ export function Select({
                 key={o.value}
                 value={o.value}
                 disabled={o.disabled}
-                className="relative flex h-8 cursor-default items-center rounded-[6px] pr-8 pl-2.5 text-body outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-hover"
+                className="relative flex h-9 cursor-default items-center rounded-[10px] pr-8 pl-3 text-body outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-surface-hover"
               >
                 <SelectPrimitive.ItemText>{o.label}</SelectPrimitive.ItemText>
                 <SelectPrimitive.ItemIndicator className="absolute right-2.5">

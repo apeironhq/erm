@@ -19,6 +19,7 @@ let dir: string;
 let lama: string;
 let lengkap: string;
 let semua: string[];
+let baru: string[];
 
 const dpapi = {
   dpapiEnkripsi: (t: string) => Buffer.from(`dpapi:${t}`).toString("base64"),
@@ -77,9 +78,10 @@ beforeAll(async () => {
     .sort();
   lama = path.join(dir, "lama");
   lengkap = path.join(dir, "lengkap");
+  baru = semua.slice(semua.findIndex((n) => n.endsWith("_backup")));
   await salinMigrasi(
     lama,
-    semua.filter((n) => !n.endsWith("_backup")),
+    semua.filter((n) => !baru.includes(n)),
   );
   await salinMigrasi(lengkap, semua);
   await sql("postgres", `DROP DATABASE IF EXISTS "${DB}" WITH (FORCE)`);
@@ -160,10 +162,10 @@ afterAll(async () => {
 describe("pembaruan struktur data", () => {
   it("database versi lama diperbarui tanpa mengubah jumlah maupun isi data (AC-21)", async () => {
     const st = await statusMigrasi(url, lengkap);
-    expect(st.tertunda).toEqual([semua.at(-1)]);
+    expect(st.tertunda).toEqual(baru);
     expect(st.lebihBaru).toBe(false);
     const sebelum = await sidik(DB);
-    expect(await applyMigrations(url, lengkap, () => {})).toEqual([semua.at(-1)]);
+    expect(await applyMigrations(url, lengkap, () => {})).toEqual(baru);
     expect(await sidik(DB)).toEqual(sebelum);
     expect((await statusMigrasi(url, lengkap)).tertunda).toEqual([]);
     const { verifikasiRantaiAudit } = await import("@/server/audit");

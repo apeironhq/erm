@@ -50,13 +50,20 @@ const CONTOH_BARIS = [
   { rm: "SINT-000003", nama: "Pasien Sintetis Tiga", tanggal: "2026-11-21", status: "Batal" },
 ];
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 border-t border-border py-8 first:border-t-0 first:pt-0">
-      <h2 className="text-section font-semibold">{title}</h2>
+    <section className="flex flex-col gap-6 rounded-panel border border-border bg-surface p-6 lg:p-7">
+      <div>
+        <h2 className="text-section font-semibold tracking-[-0.01em]">{title}</h2>
+        {description && <p className="mt-1 text-body text-muted-foreground">{description}</p>}
+      </div>
       {children}
     </section>
   );
+}
+
+function Subjudul({ children }: { children: React.ReactNode }) {
+  return <p className="text-caption font-medium text-muted-foreground">{children}</p>;
 }
 
 export function Katalog() {
@@ -67,15 +74,16 @@ export function Katalog() {
   const [loading, setLoading] = React.useState(false);
 
   return (
-    <div className="flex flex-col">
-      <Section title="Tombol">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-6">
+      <Section title="Tombol" description="Satu tombol utama per area, sisanya sekunder atau garis tepi">
+        <Subjudul>Varian</Subjudul>
+        <div className="-mt-3 flex flex-wrap items-center gap-2">
           <Button variant="primary">
             <Save /> Simpan draf
           </Button>
           <Button variant="secondary">Sekunder</Button>
-          <Button variant="outline">Outline</Button>
-          <Button variant="ghost">Ghost</Button>
+          <Button variant="outline">Garis tepi</Button>
+          <Button variant="ghost">Tanpa latar</Button>
           <Button variant="destructive">
             <Trash2 /> Hapus
           </Button>
@@ -93,13 +101,14 @@ export function Katalog() {
             Uji loading
           </Button>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <Subjudul>Ukuran</Subjudul>
+        <div className="-mt-3 flex flex-wrap items-center gap-2">
           <Button variant="primary" size="sm">
-            Compact 32
+            Kecil 36
           </Button>
-          <Button variant="primary">Normal 36</Button>
-          <Button variant="primary" size="lg" pill>
-            Masuk (pill 44)
+          <Button variant="primary">Normal 44</Button>
+          <Button variant="primary" size="lg">
+            Besar 48
           </Button>
           <Tooltip label="Tambah pasien">
             <Button variant="outline" size="icon" aria-label="Tambah pasien">
@@ -109,15 +118,15 @@ export function Katalog() {
         </div>
       </Section>
 
-      <Section title="Field formulir">
-        <div className="grid max-w-3xl gap-5 md:grid-cols-2">
-          <Field id="k-nama" label="Nama lengkap" required hint="Sesuai identitas.">
+      <Section title="Field formulir" description="Status normal, wajib, opsional, error, read-only, dan nonaktif">
+        <div className="grid max-w-4xl gap-x-5 gap-y-4 md:grid-cols-2">
+          <Field id="k-nama" label="Nama lengkap" required hint="Sesuai identitas">
             {(a) => <Input {...a} placeholder="Nama pasien" />}
           </Field>
           <Field id="k-nik" label="NIK" optional error="NIK harus 16 digit angka">
             {(a) => <Input {...a} defaultValue="12345" inputMode="numeric" />}
           </Field>
-          <Field id="k-ro" label="Nomor RM" hint="Dibuat otomatis.">
+          <Field id="k-ro" label="Nomor RM" hint="Dibuat otomatis">
             {(a) => <Input {...a} readOnly value="SINT-000001" className="font-mono tabular" />}
           </Field>
           <Field id="k-dis" label="Field nonaktif">
@@ -152,7 +161,7 @@ export function Katalog() {
             id="k-tgl"
             label="Tanggal lahir"
             error={tanggalError}
-            hint={tanggal ? formatTanggalIso(tanggal) : "Ketik dd/mm/yyyy atau pilih dari kalender."}
+            hint={tanggal ? formatTanggalIso(tanggal) : "Ketik dd/mm/yyyy atau pilih dari kalender"}
           >
             {(a) => (
               <DateInput
@@ -172,8 +181,8 @@ export function Katalog() {
         </div>
       </Section>
 
-      <Section title="Tabel">
-        <div className="rounded-panel border border-border bg-surface">
+      <Section title="Tabel" description="Header, baris, status, dan aksi per baris">
+        <div>
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
@@ -207,7 +216,7 @@ export function Katalog() {
         </div>
       </Section>
 
-      <Section title="Tabs">
+      <Section title="Tab" description="Navigasi antarbagian dalam satu halaman">
         <Tabs defaultValue="identitas">
           <TabsList aria-label="Bagian pemeriksaan">
             {["Identitas", "Anamnesis", "Odontogram", "Informed Consent", "Tindak Lanjut", "Tindakan"].map((t) => (
@@ -222,7 +231,7 @@ export function Katalog() {
         </Tabs>
       </Section>
 
-      <Section title="Badge dan alert">
+      <Section title="Badge dan alert" description="Warna status hanya untuk makna, selalu disertai teks">
         <div className="flex flex-wrap gap-2">
           <Badge>Netral</Badge>
           <Badge tone="accent">Draf</Badge>
@@ -231,7 +240,7 @@ export function Katalog() {
           <Badge tone="danger">Gagal</Badge>
           <Badge tone="info">Info</Badge>
         </div>
-        <div className="grid max-w-3xl gap-3">
+        <div className="grid max-w-4xl gap-3">
           <Alert tone="danger" title="Alergi: contoh sintetis">
             Peringatan alergi ditempatkan dekat area kerja dan tidak hilang saat berpindah tab.
           </Alert>
@@ -245,7 +254,7 @@ export function Katalog() {
         </div>
       </Section>
 
-      <Section title="Dialog, drawer, toast">
+      <Section title="Dialog, drawer, dan toast" description="Lapisan di atas halaman dan notifikasi singkat">
         <div className="flex flex-wrap gap-2">
           <Dialog>
             <DialogTrigger asChild>
@@ -299,7 +308,7 @@ export function Katalog() {
         </div>
       </Section>
 
-      <Section title="Progress, skeleton, empty state">
+      <Section title="Progres, skeleton, dan keadaan kosong" description="Penanda proses dan halaman tanpa data">
         <div className="grid max-w-xl gap-5">
           <Progress value={42} label="Mengunduh pembaruan…" detail="58,1 / 138,4 MB" />
           <Progress value={null} label="Memeriksa paket pembaruan…" detail="Fase verifikasi" />
@@ -311,7 +320,7 @@ export function Katalog() {
           <Separator />
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-panel border border-border bg-surface">
+          <div className="rounded-[14px] border border-border">
             <EmptyState
               icon={FileText}
               title="Belum ada pemeriksaan"
@@ -323,7 +332,7 @@ export function Katalog() {
               }
             />
           </div>
-          <div className="rounded-panel border border-border bg-surface">
+          <div className="rounded-[14px] border border-border">
             <EmptyState
               icon={SearchX}
               title="Tidak ada hasil"
@@ -333,17 +342,33 @@ export function Katalog() {
         </div>
       </Section>
 
-      <Section title="Tipografi dan angka">
-        <div className="flex flex-col gap-2">
-          <p className="text-display font-semibold">Display 28/36</p>
-          <p className="text-page font-semibold">Page title 24/32</p>
-          <p className="text-section font-semibold">Section title 18/26</p>
-          <p className="text-panel font-semibold">Panel title 16/24</p>
-          <p className="text-body">Body 14/21 — teks konten dan label medis.</p>
-          <p className="text-table">Table 13/20 — isi tabel compact.</p>
-          <p className="text-caption text-muted-foreground">Caption 12/18 — metadata dan helper.</p>
-          <p className="text-kpi font-semibold tabular">{formatRupiah(1250000)}</p>
-        </div>
+      <Section
+        title="Tipografi dan angka"
+        description="Plus Jakarta Sans untuk antarmuka, monospace untuk kode dan nomor RM"
+      >
+        <dl className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-3">
+          {(
+            [
+              ["text-[32px] leading-10 font-semibold tracking-[-0.03em]", "Judul halaman", "32/40"],
+              ["text-display font-semibold tracking-[-0.02em]", "Display", "28/36"],
+              ["text-page font-semibold tracking-[-0.02em]", "Judul besar", "26/34"],
+              ["text-section font-semibold", "Judul bagian", "18/26"],
+              ["text-panel font-semibold", "Judul panel", "16/24"],
+              ["text-body", "Isi — teks konten dan label medis", "14/21"],
+              ["text-table", "Tabel — isi tabel ringkas", "13/20"],
+              ["text-caption text-muted-foreground", "Keterangan — metadata dan bantuan", "12/18"],
+            ] as const
+          ).map(([kelas, contoh, ukuran]) => (
+            <React.Fragment key={ukuran}>
+              <dt className={kelas}>{contoh}</dt>
+              <dd className="font-mono text-caption text-muted-foreground tabular">{ukuran}</dd>
+            </React.Fragment>
+          ))}
+          <dt className="text-kpi font-semibold tabular">{formatRupiah(1250000)}</dt>
+          <dd className="font-mono text-caption text-muted-foreground tabular">30/38</dd>
+          <dt className="font-mono text-panel tabular">SINT-000001</dt>
+          <dd className="font-mono text-caption text-muted-foreground tabular">mono</dd>
+        </dl>
       </Section>
     </div>
   );

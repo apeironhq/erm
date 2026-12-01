@@ -221,6 +221,7 @@ model Pemeriksaan {
   consent          Consent[]
   pembayaran       Pembayaran?
   pembayaranRevisi PembayaranRevisi[]
+  satusehatOutbox  SatusehatOutbox[]
 
   @@unique([pasienId, nomorKunjungan])
   @@index([status, waktuKunjungan])
@@ -229,29 +230,30 @@ model Pemeriksaan {
 }
 
 model PemeriksaanVersi {
-  id                    String        @id @default(uuid(7)) @db.Uuid
-  pemeriksaanId         String        @map("pemeriksaan_id") @db.Uuid
-  pemeriksaan           Pemeriksaan   @relation("VersiPemeriksaan", fields: [pemeriksaanId], references: [id])
-  aktifUntuk            Pemeriksaan?  @relation("VersiAktif")
-  nomorVersi            Int           @map("nomor_versi")
-  jenis                 JenisVersi    @default(AWAL)
-  status                StatusVersi   @default(DRAF)
+  id                    String            @id @default(uuid(7)) @db.Uuid
+  pemeriksaanId         String            @map("pemeriksaan_id") @db.Uuid
+  pemeriksaan           Pemeriksaan       @relation("VersiPemeriksaan", fields: [pemeriksaanId], references: [id])
+  aktifUntuk            Pemeriksaan?      @relation("VersiAktif")
+  nomorVersi            Int               @map("nomor_versi")
+  jenis                 JenisVersi        @default(AWAL)
+  status                StatusVersi       @default(DRAF)
   subjektif             String?
   objektif              String?
-  rencanaPerawatan      String?       @map("rencana_perawatan")
-  riwayatDikonfirmasiAt DateTime?     @map("riwayat_dikonfirmasi_at") @db.Timestamptz(6)
-  snapshotIdentitas     Json?         @map("snapshot_identitas")
-  snapshotDokter        Json?         @map("snapshot_dokter")
-  koreksiDariVersiId    String?       @map("koreksi_dari_versi_id") @db.Uuid
-  koreksiAlasan         String?       @map("koreksi_alasan")
-  disahkanAt            DateTime?     @map("disahkan_at") @db.Timestamptz(6)
-  revisi                Int           @default(1)
-  createdAt             DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  rencanaPerawatan      String?           @map("rencana_perawatan")
+  riwayatDikonfirmasiAt DateTime?         @map("riwayat_dikonfirmasi_at") @db.Timestamptz(6)
+  snapshotIdentitas     Json?             @map("snapshot_identitas")
+  snapshotDokter        Json?             @map("snapshot_dokter")
+  koreksiDariVersiId    String?           @map("koreksi_dari_versi_id") @db.Uuid
+  koreksiAlasan         String?           @map("koreksi_alasan")
+  disahkanAt            DateTime?         @map("disahkan_at") @db.Timestamptz(6)
+  revisi                Int               @default(1)
+  createdAt             DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
   diagnosis             Diagnosis[]
   tindakLanjut          TindakLanjut?
   odontogram            Odontogram?
   tindakan              Tindakan[]
+  satusehatOutbox       SatusehatOutbox[]
 
   @@unique([pemeriksaanId, nomorVersi])
   @@map("pemeriksaan_versi")
@@ -534,4 +536,56 @@ model PengaturanBackup {
   diubahAt        DateTime @default(now()) @updatedAt @map("diubah_at") @db.Timestamptz(6)
 
   @@map("pengaturan_backup")
+}
+
+enum LingkunganSatusehat {
+  SANDBOX
+  PRODUCTION
+}
+
+enum StatusOutbox {
+  MENUNGGU
+  TERKIRIM
+  GAGAL
+  PERLU_TINJAUAN
+}
+
+model SatusehatConfig {
+  id                      Int                 @id @default(1) @db.SmallInt
+  environment             LingkunganSatusehat @default(SANDBOX)
+  organizationId          String              @map("organization_id")
+  lokasiId                String              @map("lokasi_id")
+  practitionerIhs         String              @map("practitioner_ihs")
+  clientId                String              @map("client_id")
+  clientSecretTerenkripsi String              @map("client_secret_terenkripsi")
+  aktif                   Boolean             @default(true)
+  diujiAt                 DateTime?           @map("diuji_at") @db.Timestamptz(6)
+  hasilUji                String?             @map("hasil_uji")
+  diubahAt                DateTime            @default(now()) @updatedAt @map("diubah_at") @db.Timestamptz(6)
+
+  @@map("satusehat_config")
+}
+
+model SatusehatOutbox {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  pemeriksaanId    String           @map("pemeriksaan_id") @db.Uuid
+  pemeriksaan      Pemeriksaan      @relation(fields: [pemeriksaanId], references: [id], onDelete: Restrict)
+  versiId          String           @map("versi_id") @db.Uuid
+  versi            PemeriksaanVersi @relation(fields: [versiId], references: [id], onDelete: Restrict)
+  resourceType     String           @map("resource_type")
+  kunciLokal       String           @map("kunci_lokal")
+  urutan           Int              @default(0)
+  payload          Json?
+  status           StatusOutbox     @default(MENUNGGU)
+  percobaan        Int              @default(0)
+  berikutnyaAt     DateTime         @default(now()) @map("berikutnya_at") @db.Timestamptz(6)
+  errorRingkas     String?          @map("error_ringkas")
+  resourceIdRemote String?          @map("resource_id_remote")
+  dikirimAt        DateTime?        @map("dikirim_at") @db.Timestamptz(6)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([pemeriksaanId, resourceType, kunciLokal])
+  @@index([status, berikutnyaAt])
+  @@map("satusehat_outbox")
 }

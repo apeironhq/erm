@@ -10,6 +10,7 @@ import { entriSintetis, importIcd10 } from "../../scripts/icd10.mjs";
 import { seedKondisiSintetis } from "../../scripts/kondisi-gigi.mjs";
 import { seedPasien } from "../../scripts/seed-pasien.mjs";
 import { seedTindakanSintetis } from "../../scripts/tindakan.mjs";
+import { jalankanFhirTiruan } from "../support/fhir-tiruan.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const evidence = path.join(root, "tests", "evidence");
@@ -22,7 +23,10 @@ const rahasia = {
   loginBaru: "Sandi-Baru-Uji-2026",
   backup: "Sandi-Backup-Uji-2026",
   kode: [],
+  satusehat: "Rahasia-Satusehat-Uji-2026",
 };
+const pasienFhir = {};
+const fhir = await jalankanFhirTiruan({ clientSecret: rahasia.satusehat, pasien: pasienFhir });
 
 let halamanAktif = null;
 const folderGagal = path.join(os.tmpdir(), "bd-e2e-gagal");
@@ -53,7 +57,13 @@ async function launch(dataDir) {
     args: ["."],
     cwd: root,
     timeout: 120_000,
-    env: { ...process.env, BD_DATA_DIR: dataDir, BD_NEXT_MODE: "standalone", BD_NODE: process.execPath },
+    env: {
+      ...process.env,
+      BD_DATA_DIR: dataDir,
+      BD_NEXT_MODE: "standalone",
+      BD_NODE: process.execPath,
+      BD_SATUSEHAT_URL: fhir.url,
+    },
   });
   await app.evaluate(({ dialog }) => {
     globalThis.__dialog = { panggilan: 0, jawaban: 1 };
@@ -124,7 +134,7 @@ try {
 
   await step("instalasi baru membuka setup", async () => {
     assert(pathnameOf(page) === "/setup", `halaman awal ${pathnameOf(page)}`);
-    await page.getByRole("heading", { name: "Profil dokter" }).waitFor();
+    await page.getByRole("heading", { name: "Dokter dan praktik" }).waitFor();
   });
 
   await step("setup: validasi langkah menolak isian kosong", async () => {
@@ -132,19 +142,17 @@ try {
     await page.getByText("Nama lengkap dokter wajib diisi").waitFor();
   });
 
-  await step("setup: tujuh langkah sampai dashboard", async () => {
+  await step("setup: lima langkah sampai dashboard", async () => {
     await page.getByLabel(/Nama lengkap dan gelar/).fill("drg. Dokter Sintetis");
-    await page.getByRole("button", { name: "Lanjut" }).click();
     await page.getByLabel(/Nama tempat praktik/).fill("Praktik Gigi Sintetis");
     await page.getByLabel(/Alamat praktik/).fill("Jalan Contoh No. 1");
     await page.getByRole("button", { name: "Lanjut" }).click();
-    await page.getByText("Nomor RM pasien pertama").waitFor();
-    await page.getByText("RM-000001").waitFor();
+    await page.getByText("Urutan nomor untuk pasien baru").waitFor();
+    await page.getByText("RM-000001").first().waitFor();
     await page.getByRole("button", { name: "Lanjut" }).click();
     await page.getByLabel(/^Username/).fill("dokter.uji");
     await page.locator("#passwordAkun").fill(rahasia.login);
     await page.locator("#konfirmasiAkun").fill(rahasia.login);
-    await page.getByRole("button", { name: "Lanjut" }).click();
     await page.locator("#passwordBackup").fill(rahasia.login);
     await page.locator("#konfirmasiBackup").fill(rahasia.login);
     await page.getByRole("button", { name: "Lanjut" }).click();
@@ -196,21 +204,21 @@ try {
 
   await step("sidebar ringkas tersimpan setelah muat ulang", async () => {
     await page.getByRole("button", { name: "Ciutkan sidebar" }).click();
-    await page.waitForFunction(() => document.querySelector("aside")?.getBoundingClientRect().width === 64);
+    await page.waitForFunction(() => document.querySelector("aside")?.getBoundingClientRect().width === 72);
     await page.reload();
     const w = await page.locator("aside").evaluate((el) => el.getBoundingClientRect().width);
-    assert(w === 64, `lebar sidebar ${w}`);
+    assert(w === 72, `lebar sidebar ${w}`);
     await page.getByRole("button", { name: "Perluas sidebar" }).click();
-    await page.waitForFunction(() => document.querySelector("aside")?.getBoundingClientRect().width === 224);
+    await page.waitForFunction(() => document.querySelector("aside")?.getBoundingClientRect().width === 240);
   });
 
   await step("tema gelap dan terang", async () => {
-    await page.goto(`${origin}/pengaturan`);
+    await page.goto(`${origin}/pengaturan?bagian=tampilan`);
     await page.getByRole("radio", { name: /Gelap/ }).click();
-    await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === "rgb(12, 14, 15)");
+    await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === "rgb(9, 16, 18)");
     await page.screenshot({ path: path.join(evidence, "t2-pengaturan-dark.png") });
     await page.getByRole("radio", { name: /Terang/ }).click();
-    await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === "rgb(244, 247, 247)");
+    await page.waitForFunction(() => getComputedStyle(document.body).backgroundColor === "rgb(223, 230, 235)");
   });
 
   await step("dialog: fokus masuk dan kembali ke pemicu", async () => {
@@ -240,7 +248,7 @@ try {
   });
 
   await step("keamanan: durasi kunci otomatis tersimpan", async () => {
-    await page.goto(`${origin}/pengaturan`);
+    await page.goto(`${origin}/pengaturan?bagian=keamanan`);
     await page.locator("#idle").click();
     await page.locator("[data-radix-select-viewport]").getByRole("option", { name: "5 menit", exact: true }).click();
     await page.getByText("Sesi terkunci otomatis setelah 5 menit").waitFor();
@@ -260,7 +268,7 @@ try {
     await page.screenshot({ path: path.join(evidence, "t2-terkunci.png") });
     await page.getByLabel("Kata sandi", { exact: true }).fill("bukan-sandi-yang-benar");
     await page.getByRole("button", { name: "Buka kunci" }).click();
-    await page.getByText("Kata sandi tidak sesuai.").waitFor();
+    await page.getByText("Kata sandi tidak sesuai.").first().waitFor();
     await page.getByLabel("Kata sandi", { exact: true }).fill(rahasia.login);
     await page.getByRole("button", { name: "Buka kunci" }).click();
     await waitPath(page, "/dashboard");
@@ -299,7 +307,7 @@ try {
       `warna tombol utama ${warna.join(" / ")}`,
     );
     await masuk(page, "dokter.uji", "sandi-yang-salah-sekali");
-    await page.getByText("Username atau kata sandi tidak sesuai.").waitFor();
+    await page.getByText("Username atau kata sandi tidak sesuai.").first().waitFor();
     await masuk(page, "dokter.uji", rahasia.login);
     await waitPath(page, "/dashboard");
   });
@@ -323,7 +331,7 @@ try {
     await page.getByRole("link", { name: "Lanjut ke halaman masuk" }).click();
     await waitPath(page, "/login");
     await masuk(page, "dokter.uji", rahasia.login);
-    await page.getByText("Username atau kata sandi tidak sesuai.").waitFor();
+    await page.getByText("Username atau kata sandi tidak sesuai.").first().waitFor();
     await masuk(page, "dokter.uji", rahasia.loginBaru);
     await waitPath(page, "/dashboard");
     await bukaMenuAkun(page);
@@ -335,7 +343,7 @@ try {
     await page.getByLabel("Kata sandi baru", { exact: true }).fill("Sandi-Lain-Uji-2026");
     await page.getByLabel("Ulangi kata sandi baru").fill("Sandi-Lain-Uji-2026");
     await page.getByRole("button", { name: "Perbarui kata sandi" }).click();
-    await page.getByText("Username atau kode pemulihan tidak sesuai.").waitFor();
+    await page.getByText("Username atau kode pemulihan tidak sesuai.").first().waitFor();
     await sql(app, "UPDATE akun_dokter SET gagal_login = 0, terkunci_sampai = NULL");
     await page.goto(`${origin}/login`);
     await masuk(page, "dokter.uji", rahasia.loginBaru);
@@ -343,7 +351,8 @@ try {
   });
 
   const pilihOpsi = async (labelRe, opsi) => {
-    await page.getByLabel(labelRe).click();
+    const dialog = page.locator("[data-dialog-pasien]");
+    await ((await dialog.count()) ? dialog : page).getByLabel(labelRe).click();
     await page.locator("[data-radix-select-viewport]").getByRole("option", { name: opsi, exact: true }).click();
   };
   const NIK = "9912345678901234";
@@ -357,7 +366,7 @@ try {
       ["draf", "0"],
       ["pembayaran", "Rp0"],
     ]) {
-      const teks = await page.locator(`[data-kpi="${id}"] [data-nilai]`).innerText();
+      const teks = await page.locator(`[data-kpi="${id}"] [data-nilai][data-selesai]`).innerText();
       assert(teks === nilai, `KPI ${id} = ${teks}`);
     }
     await page.getByText("Belum ada pemeriksaan untuk periode ini.").waitFor();
@@ -381,9 +390,9 @@ try {
     );
   });
 
-  await step("pasien: perubahan belum disimpan dijaga saat pindah halaman dan menutup aplikasi", async () => {
-    const nav = page.locator('nav[aria-label="Navigasi utama"]');
-    await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
+  await step("pasien: perubahan belum disimpan dijaga saat popup ditutup dan menutup aplikasi", async () => {
+    await page.getByLabel(/Nama lengkap/).focus();
+    await page.keyboard.press("Escape");
     await page.getByRole("heading", { name: "Perubahan belum disimpan" }).waitFor();
     await page.getByRole("button", { name: "Tetap di halaman" }).click();
     assert(pathnameOf(page) === "/pasien/baru", `berpindah ke ${pathnameOf(page)}`);
@@ -402,9 +411,10 @@ try {
     await app.evaluate(() => {
       globalThis.__dialog.jawaban = 1;
     });
-    await nav.getByRole("link", { name: "Dashboard", exact: true }).click();
+    await page.getByLabel(/Nama lengkap/).focus();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Tinggalkan tanpa menyimpan" }).click();
-    await waitPath(page, "/dashboard");
+    await waitPath(page, "/pasien");
   });
 
   await step("pasien: registrasi lengkap dengan alergi (AC-04)", async () => {
@@ -738,9 +748,20 @@ try {
     ).then((r) => r[0]);
 
   const tambahTemuan = async (singkatan) => {
-    await page.locator("#kondisi-gigi").click();
-    await page.getByRole("option", { name: new RegExp(`^${singkatan} — `) }).click();
     await page.getByRole("button", { name: "Tambah temuan" }).click();
+    const d = page.getByRole("dialog");
+    await d.getByRole("heading", { name: "Input kondisi gigi" }).waitFor();
+    await d.locator("#kondisi-gigi").click();
+    await page.getByRole("option", { name: new RegExp(`^${singkatan} — `) }).click();
+    await d.getByRole("button", { name: "Simpan" }).click();
+    await d.waitFor({ state: "detached" });
+  };
+
+  const ke2D = async () => {
+    const b = page.getByRole("button", { name: "Diagram 2D" });
+    await page.locator("[data-odontogram-3d], [data-diagram-odontogram]").first().waitFor();
+    if ((await b.count()) && (await b.getAttribute("aria-pressed")) !== "true") await b.click();
+    await page.locator("[data-diagram-odontogram]").waitFor();
   };
 
   const posisi = async (fdi) => page.locator(`[data-gigi="${fdi}"]`).boundingBox();
@@ -763,6 +784,7 @@ try {
     await page.getByRole("tab", { name: "Odontogram" }).click();
     await page.getByText("Disarankan berdasarkan umur pasien: Permanen").waitFor();
     await page.getByRole("radio", { name: /^Permanen \(disarankan\)/ }).click();
+    await ke2D();
     await page.locator('[data-gigi="26"]').waitFor();
     assert((await page.locator("[data-gigi]").count()) === 32, "jumlah gigi permanen bukan 32");
 
@@ -847,17 +869,13 @@ try {
     await page.goto(`${origin}/rekam-medis/${keduaId}`);
     await page.getByRole("tab", { name: "Odontogram" }).click();
     await page.getByText("Pasien memiliki odontogram dari kunjungan sebelumnya").waitFor();
-    await page.locator("[data-odontogram-lalu] [data-gigi]").first().waitFor();
-    assert(
-      (await page.locator('[data-odontogram-lalu] [data-gigi="11"]').getAttribute("aria-label")) === "Gigi 11, normal",
-      "odontogram kunjungan lalu tidak tampil",
-    );
     await page.getByRole("button", { name: "Gunakan sebagai titik awal" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText("4 temuan akan disalin").waitFor();
     await dialog.getByRole("button", { name: "Gunakan sebagai titik awal" }).click();
     await page.getByText("Titik awal dari kunjungan sebelumnya").waitFor();
     await page.getByRole("heading", { name: "Ringkasan temuan (4)" }).waitFor();
+    await ke2D();
     const baru = await odontogramDb(keduaId);
     assert(baru.temuan.length === 4 && baru.temuan.every((t) => t.b), `temuan baseline ${JSON.stringify(baru)}`);
     assert(baru.gigi === null, "status gigi ikut tersalin");
@@ -1023,7 +1041,7 @@ try {
     await page.getByLabel("Hubungan dengan pasien").fill("Orang tua (data uji)");
     await pilihDropdown("Metode bukti", "Formulir kertas bertanda tangan");
     await page.getByRole("button", { name: "Catat keputusan" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog").last();
     await dialog.getByText("Keputusan yang sudah dicatat tidak dapat diubah", { exact: false }).waitFor();
     assert(
       await dialog.getByRole("button", { name: "Catat keputusan" }).isDisabled(),
@@ -1091,17 +1109,24 @@ try {
     await page.goto(`${origin}/rekam-medis/${keduaPemeriksaanId}?tab=tindakan`);
     await page.getByText("Belum ada tindakan yang dicatat").waitFor();
     await page.getByRole("button", { name: "Tambah dari master" }).click();
-    await page.locator("#pilih-master-tindakan").click();
+    let dt = page.getByRole("dialog");
+    await dt.locator("#pilih-master-tindakan").click();
     await page.getByRole("option", { name: /Tindakan sintetis A \(data uji\)/ }).click();
-    await page.getByLabel("Jumlah Tindakan sintetis A (data uji)").fill("2");
-    await page.getByLabel("Gigi Tindakan sintetis A (data uji)").fill("36");
+    await dt.getByLabel("Jumlah").fill("2");
+    await dt.getByLabel("Gigi (FDI)").fill("36");
+    await dt.getByRole("button", { name: "Simpan" }).click();
+    await dt.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Tambah tindakan manual" }).click();
-    await page.getByLabel("Nama tindakan 2").fill("Tindakan manual uji (data uji)");
-    await page.getByLabel("Jumlah Tindakan manual uji (data uji)").fill("0");
-    await page.getByText("Jumlah minimal 1").waitFor({ timeout: 15_000 });
-    await page.getByLabel("Jumlah Tindakan manual uji (data uji)").fill("3");
-    await page.getByLabel("Kebutuhan consent Tindakan manual uji (data uji)").click();
+    dt = page.getByRole("dialog");
+    await dt.getByLabel("Nama tindakan").fill("Tindakan manual uji (data uji)");
+    await dt.getByLabel("Jumlah").fill("0");
+    await dt.getByRole("button", { name: "Simpan" }).click();
+    await dt.getByText("Jumlah minimal 1").waitFor({ timeout: 15_000 });
+    await dt.getByLabel("Jumlah").fill("3");
+    await dt.locator("#consent-tindakan").click();
     await page.getByRole("option", { name: "Tidak perlu" }).click();
+    await dt.getByRole("button", { name: "Simpan" }).click();
+    await dt.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Simpan draf" }).click();
     await tunggaTersimpan();
     const rows = await sql(
@@ -1129,7 +1154,7 @@ try {
     await page.getByLabel("Nominal pembayaran (Rp)").fill("150000");
     await page.getByLabel("Nominal pembayaran (Rp)").press("Tab");
     assert((await page.getByLabel("Nominal pembayaran (Rp)").inputValue()) === "150.000", "format rupiah");
-    await panel.getByRole("button", { name: "Simpan pembayaran" }).dblclick();
+    await page.getByRole("dialog").getByRole("button", { name: "Simpan pembayaran" }).dblclick();
     await panel.locator("[data-nominal]").getByText("Rp150.000").waitFor();
     const n = await sql(app, "SELECT nominal::int FROM pembayaran WHERE pemeriksaan_id = $1", [keduaPemeriksaanId]);
     assert(n.length === 1 && n[0].nominal === 150000, `pembayaran ${JSON.stringify(n)}`);
@@ -1172,7 +1197,7 @@ try {
     await page.getByLabel("Metode bukti", { exact: true }).click();
     await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
     await page.getByRole("button", { name: "Catat keputusan" }).click();
-    dialog = page.getByRole("dialog");
+    dialog = page.getByRole("dialog").last();
     await dialog.getByRole("radio", { name: "Setuju" }).click();
     await dialog.getByRole("button", { name: "Catat keputusan" }).click();
     await page.getByText("Keputusan consent dicatat").waitFor();
@@ -1202,10 +1227,10 @@ try {
     const panel = page.locator("[data-pembayaran]");
     await panel.getByRole("button", { name: "Ubah pembayaran" }).click();
     await page.getByLabel("Nominal pembayaran (Rp)").fill("175.000");
-    await panel.getByRole("button", { name: "Simpan pembayaran" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Simpan pembayaran" }).click();
     await page.getByText("Alasan minimal 5 karakter").waitFor();
     await page.getByLabel("Alasan perubahan").fill("Salah input nominal (data uji)");
-    await panel.getByRole("button", { name: "Simpan pembayaran" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Simpan pembayaran" }).click();
     await panel.locator("[data-nominal]").getByText("Rp175.000").waitFor();
     await panel.getByText("Rp150.000 → Rp175.000").waitFor();
     assert((await versiBerlaku()) === sebelum, "versi klinis berubah karena pembayaran");
@@ -1299,7 +1324,7 @@ try {
             WHERE p.status <> 'BATAL' AND b.tanggal_bayar = (now() AT TIME ZONE 'Asia/Jakarta')::date) AS bayar`,
     );
     const angka = async (id) =>
-      Number((await page.locator(`[data-kpi="${id}"] [data-nilai]`).innerText()).replace(/[^0-9]/g, ""));
+      Number((await page.locator(`[data-kpi="${id}"] [data-nilai][data-selesai]`).innerText()).replace(/[^0-9]/g, ""));
     assert((await angka("pasien")) === ref.pasien, `pasien ${await angka("pasien")} vs ${ref.pasien}`);
     assert((await angka("hari-ini")) === ref.hari_ini, `hari ini ${await angka("hari-ini")} vs ${ref.hari_ini}`);
     assert((await angka("draf")) === ref.draf, `draf ${await angka("draf")} vs ${ref.draf}`);
@@ -1328,7 +1353,7 @@ try {
     await page.getByText("Versi 2 berlaku").waitFor();
     await page.getByRole("tab", { name: "Anamnesis" }).click();
     await page.getByText("Subjektif setelah koreksi (data uji)").waitFor();
-    await page.getByRole("link", { name: /Versi 1 · awal · digantikan/ }).click();
+    await page.getByRole("link", { name: /Versi 1 · awal.*digantikan/ }).click();
     await page.getByText("Versi 1 telah digantikan").waitFor();
     await page.getByRole("tab", { name: "Anamnesis" }).click();
     await page.getByText("Subjektif kunjungan kedua (data uji)").waitFor();
@@ -1413,7 +1438,7 @@ try {
   const folderBackup = path.join(dirA, "..", `bd-e2e-backup-${Date.now()}`);
 
   await step("backup: manual terenkripsi ke folder pilihan dengan peringatan drive sama", async () => {
-    await page.goto(`${origin}/pengaturan#backup`);
+    await page.goto(`${origin}/pengaturan?bagian=backup`);
     await page.locator("[data-status-backup]").waitFor();
     await stubDialog(folderBackup);
     await page.getByRole("button", { name: "Pilih folder" }).click();
@@ -1471,6 +1496,62 @@ try {
     await page.getByRole("button", { name: "Verifikasi integritas" }).click();
     await page.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
     await page.screenshot({ path: path.join(evidence, "t9-audit.png") });
+  });
+
+  await step("satusehat: konfigurasi sandbox, tes koneksi, kirim, dan status per pemeriksaan (T11)", async () => {
+    await page.goto(`${origin}/riwayat/${keduaIdGlobal}`);
+    await page.locator('[data-status-satusehat="BELUM_DIKONFIGURASI"]').waitFor();
+    const [ps] = await sql(
+      app,
+      "SELECT ps.id, ps.nik FROM pemeriksaan p JOIN pasien ps ON ps.id = p.pasien_id WHERE p.id = $1",
+      [keduaIdGlobal],
+    );
+    let nik = ps.nik;
+    if (!nik) {
+      nik = "9900000000011101";
+      await sql(app, "UPDATE pasien SET nik = $1 WHERE id = $2", [nik, ps.id]);
+    }
+    pasienFhir[nik] = "P-E2E-0001";
+    await page.goto(`${origin}/pengaturan?bagian=satusehat`);
+    const panel = page.locator('[data-panel-satusehat="belum"]');
+    await panel.waitFor();
+    await page.getByLabel(/^Organization ID/).fill("ORG-UJI-1");
+    await page.getByLabel(/^Location ID/).fill("LOK-UJI-1");
+    await page.getByLabel(/^IHS number dokter/).fill("PRAK-UJI-1");
+    await page.getByLabel(/^Client ID/).fill("klien-uji");
+    await page.getByLabel(/^Client secret/).fill(rahasia.satusehat);
+    await page.getByRole("button", { name: "Simpan konfigurasi" }).click();
+    await page.locator('[data-panel-satusehat="terkonfigurasi"]').waitFor();
+    await page.getByRole("button", { name: "Tes koneksi" }).click();
+    await page.locator('[data-hasil-uji-satusehat="ok"]').waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Kirim sekarang" }).click();
+    await page
+      .locator("[data-antrean-satusehat]")
+      .getByText(/[1-9]d* terkirim/)
+      .waitFor({ timeout: 60_000 });
+    await page.screenshot({ path: path.join(evidence, "t11-pengaturan.png") });
+    const enc = [...fhir.simpanan.Encounter.values()].filter((e) => e.identifier[0].value === keduaIdGlobal);
+    assert(enc.length === 1 && enc[0].status === "finished", `encounter ${enc.length} ${enc[0]?.status}`);
+    assert(enc[0].subject.reference === "Patient/P-E2E-0001", "IHS pasien tidak dipakai");
+    await page.goto(`${origin}/riwayat/${keduaIdGlobal}`);
+    const status = page.locator("[data-status-satusehat]");
+    await status.waitFor();
+    const st = await status.getAttribute("data-status-satusehat");
+    assert(st === "BERHASIL" || st === "PERLU_TINJAUAN", `status ${st}`);
+    if (st === "PERLU_TINJAUAN") {
+      await status.getByText("kamus data uji", { exact: false }).first().waitFor();
+      const posts = fhir.permintaan.filter((r) => r.metode === "POST" && r.jalur.endsWith("/Encounter")).length;
+      await status.getByRole("button", { name: "Kirim ulang" }).click();
+      await page.getByText("Pengiriman ulang diproses").waitFor({ timeout: 30_000 });
+      const sesudah = fhir.permintaan.filter((r) => r.metode === "POST" && r.jalur.endsWith("/Encounter")).length;
+      assert(sesudah === posts, "kirim ulang membuat Encounter baru");
+    }
+    await page.screenshot({ path: path.join(evidence, "t11-status.png") });
+    const audit = await sql(app, "SELECT ringkasan::text AS r FROM audit_log WHERE aksi LIKE 'satusehat.%'");
+    assert(audit.length >= 3, `audit satusehat ${audit.length}`);
+    assert(!audit.some((x) => x.r.includes(rahasia.satusehat)), "client secret masuk audit");
+    const [cfg] = await sql(app, "SELECT client_secret_terenkripsi AS s FROM satusehat_config");
+    assert(!cfg.s.includes(rahasia.satusehat), "client secret tersimpan polos");
   });
 
   for (const size of SIZES) {
@@ -1644,7 +1725,7 @@ await step("restore: backup instalasi A dipulihkan ke instalasi baru B dengan ka
     assert(isi.ttd >= 2 && isi.pembayaran >= 1, `tanda tangan ${isi.ttd}, pembayaran ${isi.pembayaran}`);
     const aksi = (await sql(b.app, "SELECT aksi FROM audit_log WHERE aksi = 'restore.selesai'")).length;
     assert(aksi === 1, "pemulihan tidak tercatat di audit");
-    await p.goto(`${new URL(p.url()).origin}/pengaturan#audit`);
+    await p.goto(`${new URL(p.url()).origin}/pengaturan?bagian=audit`);
     await p.getByRole("button", { name: "Verifikasi integritas" }).click();
     await p.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
     await p.goto(`${new URL(p.url()).origin}/riwayat/${keduaIdGlobal}`);
@@ -1661,6 +1742,7 @@ await step("log dan konfigurasi bebas kata sandi, kode, dan token", async () => 
     rahasia.login,
     rahasia.loginBaru,
     rahasia.backup,
+    rahasia.satusehat,
     ...rahasia.kode,
     ...rahasia.kode.map((k) => k.replace(/-/g, "")),
   ];
@@ -1681,6 +1763,7 @@ await step("log dan konfigurasi bebas kata sandi, kode, dan token", async () => 
   assert(bocor.length === 0, `rahasia ditemukan di: ${[...new Set(bocor)].join(", ")}`);
 });
 
+await fhir.tutup();
 await rm(dirA, { recursive: true, force: true, maxRetries: 5 });
 await rm(dirB, { recursive: true, force: true, maxRetries: 5 });
 

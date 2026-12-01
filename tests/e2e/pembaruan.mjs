@@ -98,7 +98,6 @@ try {
   await langkah("pembaruan: setup instalasi versi 0.0.1", async () => {
     const lanjut = () => page.getByRole("button", { name: "Lanjut" }).click();
     await page.getByLabel(/Nama lengkap dan gelar/).fill("drg. Dokter Pembaruan");
-    await lanjut();
     await page.getByLabel(/Nama tempat praktik/).fill("Praktik Pembaruan");
     await page.getByLabel(/Alamat praktik/).fill("Jalan Pembaruan 1");
     await lanjut();
@@ -106,7 +105,6 @@ try {
     await page.getByLabel(/^Username/).fill("dokter.pembaruan");
     await page.locator("#passwordAkun").fill(sandi);
     await page.locator("#konfirmasiAkun").fill(sandi);
-    await lanjut();
     await page.locator("#passwordBackup").fill(sandiBackup);
     await page.locator("#konfirmasiBackup").fill(sandiBackup);
     await lanjut();
@@ -119,7 +117,7 @@ try {
   });
 
   await langkah("pembaruan: rilis baru terdeteksi, catatan tampil, dapat ditunda (AC-20)", async () => {
-    await page.goto(`${origin}/pengaturan#tentang`);
+    await page.goto(`${origin}/pengaturan?bagian=tentang`);
     await page.locator('[data-panel-pembaruan="idle"]').waitFor();
     await page.getByRole("button", { name: "Periksa pembaruan" }).click();
     const d = dialog(page, "tersedia");
@@ -163,7 +161,7 @@ try {
   });
 
   await langkah("pembaruan: verifikasi paket dan backup PRE_UPDATE sebelum konfirmasi pemasangan", async () => {
-    await page.goto(`${origin}/pengaturan#tentang`);
+    await page.goto(`${origin}/pengaturan?bagian=tentang`);
     await page.getByRole("button", { name: "Siapkan instalasi" }).click();
     const d = dialog(page, "siap-pasang");
     await d.waitFor({ timeout: 300_000 });
@@ -177,7 +175,7 @@ try {
     await d.getByRole("button", { name: "Nanti saja" }).click();
     await page.goto(`${origin}/pengaturan/audit?kategori=backup`);
     await page.locator('[data-audit="pembaruan.siap"]').first().waitFor();
-    await page.goto(`${origin}/pengaturan#backup`);
+    await page.goto(`${origin}/pengaturan?bagian=backup`);
     await page.getByText("Sebelum pembaruan").first().waitFor();
   });
 } finally {
@@ -193,7 +191,7 @@ try {
   const { page, origin } = sesi;
   await langkah("pembaruan: paket rusak ditolak dan tidak dinyatakan siap (AC-22)", async () => {
     await masuk(page);
-    await page.goto(`${origin}/pengaturan#tentang`);
+    await page.goto(`${origin}/pengaturan?bagian=tentang`);
     await page.getByRole("button", { name: "Periksa pembaruan" }).click();
     await dialog(page, "tersedia").getByRole("button", { name: "Unduh pembaruan" }).click();
     const d = dialog(page, "unduh-gagal");
@@ -225,7 +223,7 @@ try {
     "pembaruan: server rilis tidak terjangkau tampil sebagai offline, fungsi lokal tetap jalan",
     async () => {
       await masuk(page);
-      await page.goto(`${origin}/pengaturan#tentang`);
+      await page.goto(`${origin}/pengaturan?bagian=tentang`);
       await page.getByRole("button", { name: "Periksa pembaruan" }).click();
       await page
         .getByText("Tidak dapat memeriksa pembaruan saat offline", { exact: false })

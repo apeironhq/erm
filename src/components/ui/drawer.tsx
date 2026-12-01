@@ -15,7 +15,7 @@ export function DrawerContent({ className, children, ...props }: React.Component
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed top-10 right-0 bottom-7 z-50 flex w-[min(420px,100vw)] flex-col border-l border-border bg-surface outline-none",
+          "fixed top-10 right-0 bottom-7 z-50 flex w-[min(420px,100vw)] flex-col border-l glass-strong elevasi outline-none",
           "data-[state=open]:animate-[slide-in-right_200ms_cubic-bezier(0.2,0,0,1)]",
           className,
         )}

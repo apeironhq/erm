@@ -5,22 +5,23 @@ import * as React from "react";
 import { cn } from "@/lib/cn";
 
 export const buttonVariants = cva(
-  "relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-field font-medium transition-colors duration-150 select-none disabled:cursor-not-allowed disabled:opacity-55 [&_svg]:size-4 [&_svg]:shrink-0",
+  "relative inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-colors duration-150 select-none disabled:cursor-not-allowed disabled:opacity-55 [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         primary: "bg-primary-fill text-primary-on hover:bg-primary-hover",
         secondary: "bg-surface-subtle text-foreground hover:bg-surface-hover",
-        outline: "border border-border bg-surface text-foreground hover:bg-surface-hover",
+        outline:
+          "border border-field-line bg-field kilau text-foreground backdrop-blur-md hover:border-primary/35 hover:bg-field-hover",
         ghost: "text-foreground hover:bg-surface-hover",
         destructive: "bg-danger text-white hover:opacity-90 dark:text-[#2a1215]",
       },
       size: {
-        sm: "h-8 px-3 text-table",
-        md: "h-9 px-4 text-body",
-        lg: "h-11 px-5 text-body",
-        icon: "size-9",
-        "icon-sm": "size-8",
+        sm: "h-9 px-4 text-table",
+        md: "h-11 px-5 text-body",
+        lg: "h-12 px-6 text-panel",
+        icon: "size-11",
+        "icon-sm": "size-9",
       },
       pill: { true: "rounded-full", false: "" },
     },

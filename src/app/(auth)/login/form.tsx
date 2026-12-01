@@ -3,17 +3,17 @@
 import { useActionState } from "react";
 import { PasswordInput } from "@/components/auth/password-input";
 import { Button } from "@/components/ui/button";
-import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useNotifGalat } from "@/components/ui/toast";
 import type { ActionState } from "@/lib/action-state";
 import { aksiMasuk } from "../actions";
 
 export function FormMasuk() {
   const [state, action, pending] = useActionState<ActionState, FormData>(aksiMasuk, {});
+  useNotifGalat(state);
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
-      {state.error && <Alert tone="danger" title={state.error} />}
       <Field id="username" label="Username" error={state.fieldErrors?.username}>
         {(a) => (
           <Input

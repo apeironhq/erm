@@ -1,7 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FormPasien } from "@/components/pasien/form-pasien";
-import { PageHeader } from "@/components/shell/page-header";
+import { DialogFormPasien } from "@/components/pasien/dialog-form-pasien";
+import { HalamanDetailPasien } from "@/components/pasien/halaman-detail";
 import { devToolsEnabled } from "@/lib/env";
 import { ZONA_DEFAULT } from "@/lib/time";
 import { ambilPasien, daftarJenisPasien } from "@/server/pasien/service";
@@ -18,46 +17,38 @@ export default async function UbahPasienPage({ params }: { params: Promise<{ id:
     opsi.push({ value: String(p.jenisPasienId), label: p.jenisPasien.nama });
   return (
     <>
-      <nav aria-label="Lokasi" className="mb-2 text-caption text-muted-foreground">
-        <Link href="/pasien" className="hover:text-foreground hover:underline">
-          Data Pasien
-        </Link>{" "}
-        /{" "}
-        <Link href={`/pasien/${p.id}`} className="hover:text-foreground hover:underline">
-          {p.nama}
-        </Link>{" "}
-        / Ubah
-      </nav>
-      <PageHeader
-        title="Ubah data pasien"
-        description="Perubahan tercatat di riwayat perubahan dan tidak mengubah catatan pemeriksaan yang sudah disahkan."
-      />
-      <FormPasien
-        mode="ubah"
-        id={p.id}
-        revisi={p.revisi}
-        nomorRm={p.nomorRm}
-        awal={{
-          nama: p.nama,
-          nomorRmManual: "",
-          nik: p.nik ?? "",
-          tempatLahir: p.tempatLahir ?? "",
-          tanggalLahir: p.tanggalLahir,
-          jenisKelamin: p.jenisKelamin ?? "",
-          alamat: p.alamat ?? "",
-          agama: p.agama ?? "",
-          pekerjaan: p.pekerjaan ?? "",
-          statusPernikahan: p.statusPernikahan ?? "",
-          kontak: p.kontak ?? "",
-          jenisPasienId: String(p.jenisPasienId),
-          riwayatPenyakitStatus: p.riwayatPenyakitStatus,
-          riwayatPenyakit: p.riwayatPenyakit ?? "",
-          alergiStatus: p.alergiStatus,
-          alergi: p.alergi ?? "",
+      <HalamanDetailPasien id={p.id} />
+      <DialogFormPasien
+        judul="Ubah data pasien"
+        deskripsi="Perubahan tercatat di riwayat perubahan dan tidak mengubah catatan pemeriksaan yang sudah disahkan."
+        tutupKe={`/pasien/${p.id}`}
+        form={{
+          mode: "ubah",
+          id: p.id,
+          revisi: p.revisi,
+          nomorRm: p.nomorRm,
+          awal: {
+            nama: p.nama,
+            nomorRmManual: "",
+            nik: p.nik ?? "",
+            tempatLahir: p.tempatLahir ?? "",
+            tanggalLahir: p.tanggalLahir,
+            jenisKelamin: p.jenisKelamin ?? "",
+            alamat: p.alamat ?? "",
+            agama: p.agama ?? "",
+            pekerjaan: p.pekerjaan ?? "",
+            statusPernikahan: p.statusPernikahan ?? "",
+            kontak: p.kontak ?? "",
+            jenisPasienId: String(p.jenisPasienId),
+            riwayatPenyakitStatus: p.riwayatPenyakitStatus,
+            riwayatPenyakit: p.riwayatPenyakit ?? "",
+            alergiStatus: p.alergiStatus,
+            alergi: p.alergi ?? "",
+          },
+          jenisOpsi: opsi,
+          zona: profil?.zonaWaktu ?? ZONA_DEFAULT,
+          tandaiMenunggu: devToolsEnabled(),
         }}
-        jenisOpsi={opsi}
-        zona={profil?.zonaWaktu ?? ZONA_DEFAULT}
-        tandaiMenunggu={devToolsEnabled()}
       />
     </>
   );

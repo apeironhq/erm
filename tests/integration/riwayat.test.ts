@@ -196,8 +196,9 @@ describe("dashboard (AC-16)", () => {
     expect(r.pembayaranHariIni).toBe(Number(ref.bayar));
     expect(r.pembayaranHariIni).toBe(150000);
     expect(r.jumlahPembayaranHariIni).toBe(ref.n_bayar);
-    expect(r.tren.at(-1)).toEqual({ hari: hariIni, jumlah: 3 });
+    expect(r.tren.at(-1)).toEqual({ hari: hariIni, jumlah: 3, final: 1 });
     expect(r.tren.reduce((n, t) => n + t.jumlah, 0)).toBe(3);
+    expect(r.tren.reduce((n, t) => n + t.final, 0)).toBe(1);
     expect(r.kontrol.map((k) => k.instruksi)).toEqual(["Kontrol uji"]);
     expect(r.terbaru.map((t) => t.id)).toContain(f1);
     expect(r.terbaru.at(-1)?.id).toBe(lama.id);

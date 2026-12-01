@@ -10,7 +10,7 @@ export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
 
 const overlay =
-  "fixed inset-0 z-50 bg-overlay data-[state=open]:animate-[fade-in_150ms_ease-out] data-[state=closed]:animate-[fade-out_120ms_ease-in]";
+  "fixed inset-0 z-50 bg-overlay backdrop-blur-[3px] data-[state=open]:animate-[fade-in_150ms_ease-out] data-[state=closed]:animate-[fade-out_120ms_ease-in]";
 
 type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> & {
   size?: "sm" | "md" | "lg";
@@ -31,7 +31,7 @@ export function DialogContent({ className, size = "sm", dismissible = true, chil
         onEscapeKeyDown={dismissible ? undefined : (e) => e.preventDefault()}
         onPointerDownOutside={dismissible ? undefined : (e) => e.preventDefault()}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-48px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-modal border border-border bg-surface outline-none",
+          "glass-strong glass-edge elevasi fixed border top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-48px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-modal outline-none",
           widths[size],
           className,
         )}

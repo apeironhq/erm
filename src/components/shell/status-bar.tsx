@@ -44,7 +44,7 @@ export function StatusBar({ version, backupTerlambat = false }: { version: strin
     <footer
       role="status"
       aria-live="polite"
-      className="flex h-7 shrink-0 items-center gap-5 border-t border-border bg-surface px-4 text-caption text-muted-foreground"
+      className="glass flex h-8 shrink-0 items-center gap-5 border-t px-5 text-caption text-muted-foreground lg:px-8"
     >
       <span className={cn("flex items-center gap-1.5", db === "error" && "font-medium text-danger")}>
         {db === "checking" && <Loader2 aria-hidden className="size-3.5 animate-spin" />}
@@ -58,7 +58,7 @@ export function StatusBar({ version, backupTerlambat = false }: { version: strin
       </span>
       {backupTerlambat && (
         <Link
-          href="/pengaturan#backup"
+          href="/pengaturan?bagian=backup"
           className="flex items-center gap-1.5 font-medium text-warning hover:underline"
           data-backup-terlambat
         >

@@ -14,10 +14,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Select } from "@/components/ui/select";
-import { toast } from "@/components/ui/toast";
+import { toast, useNotifGalat } from "@/components/ui/toast";
 import type { ActionState } from "@/lib/action-state";
 import { IDLE_PILIHAN, PASSWORD_MIN } from "@/lib/schemas/auth";
 import { aksiGantiKodePemulihan, aksiGantiPassword, aksiUbahIdle } from "../actions";
@@ -36,11 +35,11 @@ function GantiPassword() {
     }
     return r;
   }, {});
+  useNotifGalat(state);
   const fe = state.fieldErrors ?? {};
   return (
-    <form ref={formRef} action={action} className="flex max-w-md flex-col gap-4" noValidate>
+    <form ref={formRef} action={action} className="sub-kartu h-full xl:row-span-2" noValidate>
       <Subjudul>Ganti kata sandi</Subjudul>
-      {state.error && <Alert tone="danger" title={state.error} />}
       <Field id="passwordLama" label="Kata sandi saat ini" error={fe.passwordLama}>
         {(a) => <PasswordInput {...a} name="passwordLama" autoComplete="current-password" />}
       </Field>
@@ -68,7 +67,7 @@ function DurasiIdle({ awal }: { awal: number }) {
   const [nilai, setNilai] = React.useState(String(awal));
   const [pending, start] = React.useTransition();
   return (
-    <div className="flex max-w-md flex-col gap-3">
+    <div className="sub-kartu">
       <Subjudul>Kunci otomatis</Subjudul>
       <Field
         id="idle"
@@ -107,6 +106,7 @@ function IsiDialogKode({ onSelesai, onKode }: { onSelesai: () => void; onKode: (
     return r;
   }, {});
   const [disimpan, setDisimpan] = React.useState(false);
+  useNotifGalat(state);
   const kode = state.ok ? state.data?.kode : undefined;
   return (
     <DialogContent size="md" dismissible={!kode}>
@@ -141,7 +141,6 @@ function IsiDialogKode({ onSelesai, onKode }: { onSelesai: () => void; onKode: (
       ) : (
         <form action={action} noValidate>
           <DialogBody className="flex flex-col gap-4">
-            {state.error && <Alert tone="danger" title={state.error} />}
             <Field id="passwordKode" label="Kata sandi saat ini" error={state.fieldErrors?.passwordLama}>
               {(a) => <PasswordInput {...a} name="passwordLama" autoComplete="current-password" autoFocus />}
             </Field>
@@ -165,7 +164,7 @@ function GantiKodePemulihan() {
   const [versi, setVersi] = React.useState(0);
   const [terkunci, setTerkunci] = React.useState(false);
   return (
-    <div className="flex max-w-md flex-col gap-3">
+    <div className="sub-kartu">
       <Subjudul>Kode pemulihan</Subjudul>
       <p className="text-body text-muted-foreground">
         Buat kode baru jika kode lama hilang atau mungkin diketahui orang lain. Kode lama langsung tidak berlaku.
@@ -201,7 +200,7 @@ function GantiKodePemulihan() {
 
 export function FormKeamanan({ idleMenit }: { idleMenit: number }) {
   return (
-    <div className="flex flex-col gap-8">
+    <div className="grid items-start gap-5 xl:grid-cols-2">
       <GantiPassword />
       <DurasiIdle awal={idleMenit} />
       <GantiKodePemulihan />

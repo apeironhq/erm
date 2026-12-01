@@ -131,7 +131,7 @@ describe("backup dan restore dengan pg_dump/pg_restore nyata (AC-19)", () => {
     const h = await svc.buat("MANUAL", path.join(dir, "keluar"));
     berkas = h.lokasi;
     expect(path.basename(berkas)).toMatch(/^BrinaDental-manual-\d{8}-\d{6}\.bdbak$/);
-    expect(h.schemaVersion).toMatch(/_backup$/);
+    expect(h.schemaVersion).toMatch(/^\d{14}_[a-z_]+$/);
     const isi = await readFile(berkas);
     expect(isi.includes(Buffer.from("Pasien Backup Satu"))).toBe(false);
     expect(isi.includes(Buffer.from("PGDMP"))).toBe(false);

@@ -4,19 +4,11 @@ import { History, Pencil, Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { pilihan, pilihanAktif, titikRadio, wadah } from "@/components/ui/pilihan";
 import { cn } from "@/lib/cn";
-import {
-  labelPermukaan,
-  LABEL_STATUS_GIGI,
-  PERMUKAAN,
-  type KodePermukaan,
-  type KodePermukaanTemuan,
-  type StatusGigi,
-} from "@/lib/odontogram";
+import { labelPermukaan, LABEL_STATUS_GIGI, PERMUKAAN, type KodePermukaan, type StatusGigi } from "@/lib/odontogram";
 import type { KondisiGigi, TemuanGigi } from "@/server/pemeriksaan/odontogram";
+import { GambarGigi, KepalaGigi } from "./detail-gigi";
 import { ContohSimbol } from "./visual";
 
 type Props = {
@@ -29,9 +21,9 @@ type Props = {
   sibuk: boolean;
   onPermukaan: (p: KodePermukaan | null) => void;
   onStatus: (s: StatusGigi) => void;
-  onTambah: (input: { permukaan: KodePermukaanTemuan; kondisiId: number; catatan: string }) => Promise<boolean>;
+  onTambah: () => void;
   onHapus: (id: string) => void;
-  onUbahCatatan: (id: string, catatan: string) => Promise<boolean>;
+  onUbahCatatan: (t: TemuanGigi) => void;
 };
 
 const STATUS: StatusGigi[] = ["BELUM_DIPERIKSA", "NORMAL", "ADA_TEMUAN"];
@@ -50,11 +42,6 @@ export function PanelGigi({
   onHapus,
   onUbahCatatan,
 }: Props) {
-  const cakupan = permukaan ? "PERMUKAAN" : "GIGI";
-  const pilihanKondisi = kamus.filter((k) => k.aktif && k.cakupan === cakupan);
-  const [kondisiId, setKondisiId] = React.useState<string>("");
-  const [catatan, setCatatan] = React.useState("");
-  const kondisiValid = pilihanKondisi.some((k) => String(k.id) === kondisiId) ? kondisiId : "";
   const peta = new Map(kamus.map((k) => [k.id, k]));
 
   const alasanStatus = (s: StatusGigi) => {
@@ -69,20 +56,21 @@ export function PanelGigi({
       className="flex flex-col gap-5 rounded-panel border border-border bg-surface p-4"
     >
       <div>
-        <h3 id="judul-panel-gigi" className="text-panel font-semibold" aria-live="polite">
+        <h3 id="judul-panel-gigi" className="text-caption font-medium text-muted-foreground" aria-live="polite">
           Gigi {fdi} — permukaan terpilih: {permukaan ? labelPermukaan(fdi, permukaan) : "seluruh gigi"}
         </h3>
-        <p className="text-caption text-muted-foreground">Status: {LABEL_STATUS_GIGI[status]}</p>
+        <div className="muncul mt-3 flex items-center gap-4" key={fdi}>
+          <div className="flex h-32 w-24 shrink-0 items-center justify-center overflow-hidden rounded-[14px] border border-field-line bg-[linear-gradient(180deg,var(--surface-selected),var(--surface))] p-3">
+            <GambarGigi fdi={fdi} />
+          </div>
+          <KepalaGigi fdi={fdi} status={status} ringkas />
+        </div>
       </div>
 
       {!readOnly && (
         <div className="flex flex-col gap-2">
           <span className="text-caption font-medium text-muted-foreground">Status gigi</span>
-          <div
-            role="radiogroup"
-            aria-label="Status gigi"
-            className="grid grid-cols-3 gap-1 rounded-field bg-surface-subtle p-1"
-          >
+          <div role="radiogroup" aria-label="Status gigi" className="flex flex-col gap-1.5">
             {STATUS.map((s) => {
               const alasan = alasanStatus(s);
               return (
@@ -95,12 +83,14 @@ export function PanelGigi({
                   title={alasan}
                   onClick={() => status !== s && onStatus(s)}
                   className={cn(
-                    "min-h-8 rounded-[6px] px-1.5 py-1 text-caption leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-                    status === s
-                      ? "bg-surface font-medium text-foreground shadow-[0_0_0_1px_var(--border)]"
-                      : "text-muted-foreground hover:text-foreground",
+                    "flex h-11 items-center gap-3 rounded-field px-3.5 text-left text-body disabled:cursor-not-allowed disabled:opacity-45",
+                    pilihan,
+                    status === s && pilihanAktif,
                   )}
                 >
+                  <span aria-hidden className={cn(titikRadio, status === s ? "border-primary" : "border-primary/35")}>
+                    {status === s && <span className="size-2 rounded-full bg-primary-fill" />}
+                  </span>
                   {LABEL_STATUS_GIGI[s]}
                 </button>
               );
@@ -119,12 +109,7 @@ export function PanelGigi({
               role="radio"
               aria-checked={permukaan === p}
               onClick={() => onPermukaan(p)}
-              className={cn(
-                "h-8 rounded-field border px-2.5 text-table transition-colors",
-                permukaan === p
-                  ? "border-primary bg-surface-selected font-medium text-primary-text"
-                  : "border-border hover:bg-surface-hover",
-              )}
+              className={cn("h-9 rounded-full px-3.5 text-table", pilihan, permukaan === p && pilihanAktif)}
             >
               {p ? labelPermukaan(fdi, p) : "Seluruh gigi"}
             </button>
@@ -133,53 +118,16 @@ export function PanelGigi({
       </div>
 
       {!readOnly && (
-        <div className="flex flex-col gap-3 border-t border-border pt-4">
-          {pilihanKondisi.length === 0 ? (
-            <p className="text-body text-muted-foreground">
-              {!kamus.some((k) => k.aktif)
-                ? "Kamus kondisi gigi belum tersedia."
-                : `Tidak ada kondisi untuk ${permukaan ? "permukaan" : "seluruh gigi"} di kamus. ${permukaan ? "Pilih “Seluruh gigi”" : "Pilih permukaan"} untuk kondisi lain.`}
-            </p>
-          ) : (
-            <>
-              <Field id="kondisi-gigi" label={`Kondisi ${permukaan ? "permukaan" : "seluruh gigi"}`}>
-                {(a) => (
-                  <Select
-                    {...a}
-                    value={kondisiValid || undefined}
-                    onValueChange={setKondisiId}
-                    placeholder="Pilih kondisi"
-                    options={pilihanKondisi.map((k) => ({ value: String(k.id), label: `${k.singkatan} — ${k.nama}` }))}
-                  />
-                )}
-              </Field>
-              <Field id="catatan-temuan" label="Catatan" optional>
-                {(a) => <Input {...a} value={catatan} maxLength={500} onChange={(e) => setCatatan(e.target.value)} />}
-              </Field>
-              <div>
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  loading={sibuk}
-                  disabled={!kondisiValid}
-                  onClick={async () => {
-                    const ok = await onTambah({
-                      permukaan: permukaan ?? "UTUH",
-                      kondisiId: Number(kondisiValid),
-                      catatan,
-                    });
-                    if (ok) {
-                      setCatatan("");
-                      setKondisiId("");
-                    }
-                  }}
-                >
-                  <Plus /> Tambah temuan
-                </Button>
-              </div>
-            </>
-          )}
+        <div className="border-t border-border pt-4">
+          <Button
+            type="button"
+            variant="primary"
+            className="w-full"
+            disabled={sibuk || !kamus.some((k) => k.aktif)}
+            onClick={onTambah}
+          >
+            <Plus /> Tambah temuan
+          </Button>
         </div>
       )}
 
@@ -223,50 +171,22 @@ function ItemTemuan({
   readOnly: boolean;
   sibuk: boolean;
   onHapus: (id: string) => void;
-  onUbahCatatan: (id: string, catatan: string) => Promise<boolean>;
+  onUbahCatatan: (t: TemuanGigi) => void;
 }) {
-  const [edit, setEdit] = React.useState<string | null>(null);
   return (
-    <li className="flex items-start gap-2.5 rounded-field border border-border p-2.5">
+    <li className={cn("flex items-start gap-2.5 rounded-field p-3", wadah)}>
       {k && <ContohSimbol simbol={k.simbol} warna={k.warna} cakupan={k.cakupan} />}
       <div className="min-w-0 flex-1 text-body">
         <p className="font-medium">{t.kondisiNama}</p>
         <p className="text-caption text-muted-foreground">{labelPermukaan(fdi, t.permukaan)}</p>
-        {edit === null ? (
-          t.catatan && <p className="mt-0.5 text-caption">{t.catatan}</p>
-        ) : (
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <Input
-              aria-label={`Catatan temuan ${t.kondisiNama}`}
-              value={edit}
-              maxLength={500}
-              autoFocus
-              onChange={(e) => setEdit(e.target.value)}
-              className="h-8"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="primary"
-              disabled={sibuk}
-              onClick={async () => {
-                if (await onUbahCatatan(t.id, edit)) setEdit(null);
-              }}
-            >
-              Simpan
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setEdit(null)}>
-              Batal
-            </Button>
-          </div>
-        )}
+        {t.catatan && <p className="mt-0.5 text-caption">{t.catatan}</p>}
         {t.dariBaseline && (
           <Badge tone="info" className="mt-1">
             <History aria-hidden /> Dari kunjungan sebelumnya
           </Badge>
         )}
       </div>
-      {!readOnly && edit === null && (
+      {!readOnly && (
         <div className="flex">
           <Button
             type="button"
@@ -274,7 +194,7 @@ function ItemTemuan({
             size="icon-sm"
             disabled={sibuk}
             aria-label={`Ubah catatan temuan ${t.kondisiNama} pada gigi ${fdi}`}
-            onClick={() => setEdit(t.catatan ?? "")}
+            onClick={() => onUbahCatatan(t)}
           >
             <Pencil />
           </Button>

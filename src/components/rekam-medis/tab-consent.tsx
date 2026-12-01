@@ -1,6 +1,16 @@
 "use client";
 
-import { FileSignature, MonitorSmartphone, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import {
+  Check,
+  FileSignature,
+  MonitorSmartphone,
+  Pencil,
+  Plus,
+  Save,
+  Trash2,
+  TriangleAlert,
+  Undo2,
+} from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -30,6 +40,7 @@ import { Alert, EmptyState } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RadioCards } from "@/components/ui/radio-group";
+import { wadah } from "@/components/ui/pilihan";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
@@ -45,6 +56,7 @@ import {
   type MetodeBukti,
   type PemberiConsent,
 } from "@/lib/consent";
+import { cn } from "@/lib/cn";
 import { formatJam, formatTanggal, type ZonaPraktik } from "@/lib/time";
 import type { DataConsent } from "@/server/consent/service";
 
@@ -119,6 +131,8 @@ export function TabConsent({
   const [sibuk, mulai] = React.useTransition();
   const rantai = susunRantai(daftar);
   const bisaBaru = statusPemeriksaan === "DRAF";
+  const [bukaId, setBukaId] = React.useState<string | null>(null);
+  const drafBuka = daftar.find((c) => c.id === bukaId && !c.keputusan) ?? null;
 
   const jalankan = (fn: () => Promise<HasilConsent>, sukses?: string) =>
     new Promise<HasilConsent>((selesai) => {
@@ -132,25 +146,37 @@ export function TabConsent({
       });
     });
 
+  const buatLaluBuka = async (fn: () => Promise<HasilConsent>) => {
+    const lama = new Set(daftar.map((c) => c.id));
+    const r = await jalankan(fn);
+    const baru = r.ok ? r.daftar?.find((c) => !lama.has(c.id)) : undefined;
+    if (baru) setBukaId(baru.id);
+  };
+
   return (
     <div className="flex flex-col gap-5">
-      <Alert tone="warning" title="Template dan metode bukti menunggu validasi SOP">
-        Susunan isi consent dan metode bukti belum disahkan sesuai SOP praktik. Tanda tangan di layar adalah salah satu
-        cara merekam bukti, bukan tanda tangan elektronik tersertifikasi.
-      </Alert>
-
-      {bisaBaru && (
-        <div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-panel border border-border bg-surface px-4 py-3">
+        {bisaBaru && (
           <Button
             type="button"
             variant="primary"
             loading={sibuk}
-            onClick={() => void jalankan(() => aksiBuatConsent(pemeriksaanId))}
+            onClick={() => void buatLaluBuka(() => aksiBuatConsent(pemeriksaanId))}
           >
             <Plus /> Consent baru
           </Button>
-        </div>
-      )}
+        )}
+        <p role="note" className="flex min-w-0 flex-1 items-center gap-2 text-body">
+          <TriangleAlert aria-hidden className="size-4 shrink-0 text-warning" />
+          <span>
+            <span className="font-semibold">Template dan metode bukti menunggu validasi SOP</span>
+            <span className="text-muted-foreground">
+              {" "}
+              — tanda tangan di layar merekam bukti, bukan tanda tangan elektronik tersertifikasi.
+            </span>
+          </span>
+        </p>
+      </div>
 
       {rantai.length === 0 ? (
         <div className="rounded-panel border border-border bg-surface">
@@ -175,11 +201,24 @@ export function TabConsent({
             namaPasien={namaPasien}
             zona={zona}
             sibuk={sibuk}
-            jalankan={jalankan}
-            onKotor={onKotor}
-            tindakanUsulan={tindakanUsulan}
+            onBuka={setBukaId}
+            onTarik={(id) => void buatLaluBuka(() => aksiBuatPenarikan(pemeriksaanId, id))}
           />
         ))
+      )}
+
+      {drafBuka && (
+        <FormConsent
+          key={drafBuka.id}
+          c={drafBuka}
+          pemeriksaanId={pemeriksaanId}
+          namaPasien={namaPasien}
+          sibuk={sibuk}
+          jalankan={jalankan}
+          onKotor={onKotor}
+          tindakanUsulan={tindakanUsulan}
+          onTutup={() => setBukaId(null)}
+        />
       )}
     </div>
   );
@@ -188,14 +227,11 @@ export function TabConsent({
 function KartuConsent({
   urutan,
   efektif,
-  pemeriksaanId,
   statusPemeriksaan,
-  namaPasien,
   zona,
   sibuk,
-  jalankan,
-  onKotor,
-  tindakanUsulan,
+  onBuka,
+  onTarik,
 }: {
   urutan: DataConsent[];
   efektif: DataConsent | null;
@@ -204,9 +240,8 @@ function KartuConsent({
   namaPasien: string;
   zona: ZonaPraktik;
   sibuk: boolean;
-  jalankan: (fn: () => Promise<HasilConsent>, sukses?: string) => Promise<HasilConsent>;
-  onKotor: (kotor: boolean) => void;
-  tindakanUsulan: string[];
+  onBuka: (id: string) => void;
+  onTarik: (id: string) => void;
 }) {
   const terakhir = urutan[urutan.length - 1];
   const draf = terakhir.keputusan ? null : terakhir;
@@ -234,7 +269,7 @@ function KartuConsent({
             size="sm"
             className="ml-auto"
             disabled={sibuk}
-            onClick={() => void jalankan(() => aksiBuatPenarikan(pemeriksaanId, efektif.id))}
+            onClick={() => onTarik(efektif.id)}
           >
             <Undo2 /> Catat penarikan
           </Button>
@@ -252,17 +287,58 @@ function KartuConsent({
       )}
 
       {draf && (
-        <FormConsent
-          key={draf.id}
-          c={draf}
-          pemeriksaanId={pemeriksaanId}
-          namaPasien={namaPasien}
-          sibuk={sibuk}
-          jalankan={jalankan}
-          onKotor={onKotor}
-          tindakanUsulan={tindakanUsulan}
-        />
+        <div className={cn("flex flex-wrap items-center gap-3 rounded-field px-4 py-3", wadah)}>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-selected text-primary-text">
+            <FileSignature aria-hidden className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-body font-medium">
+              {draf.consentSebelumnyaId ? "Draf penarikan persetujuan" : "Draf consent belum lengkap"}
+            </p>
+            <p className="text-caption text-muted-foreground">
+              {draf.isi.tindakan.length ? draf.isi.tindakan.join(", ") : "Belum ada tindakan terkait"}
+            </p>
+          </div>
+          <Button type="button" variant="primary" size="sm" disabled={sibuk} onClick={() => onBuka(draf.id)}>
+            <Pencil /> Lanjutkan pengisian
+          </Button>
+        </div>
       )}
+    </section>
+  );
+}
+
+function BagianConsent({
+  no,
+  judul,
+  deskripsi,
+  selesai,
+  children,
+}: {
+  no: number;
+  judul: string;
+  deskripsi: string;
+  selesai: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="grid gap-4 xl:grid-cols-[260px_minmax(0,1fr)] xl:gap-8">
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className={cn(
+            "flex size-8 shrink-0 items-center justify-center rounded-full text-table font-semibold transition-colors duration-300",
+            selesai ? "bg-primary-fill text-primary-on" : "border border-field-line bg-field text-primary-text",
+          )}
+        >
+          {selesai ? <Check className="size-4" /> : no}
+        </span>
+        <div className="flex flex-col gap-0.5">
+          <h4 className="text-body font-semibold">{judul}</h4>
+          <p className="text-caption text-muted-foreground">{deskripsi}</p>
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">{children}</div>
     </section>
   );
 }
@@ -272,7 +348,7 @@ function ItemKeputusan({ c, zona }: { c: DataConsent; zona: ZonaPraktik }) {
   return (
     <li
       data-keputusan={k}
-      className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 rounded-field border border-border bg-surface-subtle p-4"
+      className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 rounded-field border border-field-line bg-field p-4 backdrop-blur-md"
     >
       <div className="flex min-w-0 flex-col gap-1 text-body">
         <p className="font-medium">
@@ -333,6 +409,7 @@ function FormConsent({
   jalankan,
   onKotor,
   tindakanUsulan,
+  onTutup,
 }: {
   c: DataConsent;
   pemeriksaanId: string;
@@ -341,6 +418,7 @@ function FormConsent({
   jalankan: (fn: () => Promise<HasilConsent>, sukses?: string) => Promise<HasilConsent>;
   onKotor: (kotor: boolean) => void;
   tindakanUsulan: string[];
+  onTutup: () => void;
 }) {
   const router = useRouter();
   const penarikan = !!c.consentSebelumnyaId;
@@ -390,221 +468,271 @@ function FormConsent({
     setTindakanBaru("");
   };
 
+  const tutup = async () => {
+    if (kotor && (await simpan()) === null) return;
+    onTutup();
+  };
+
   return (
-    <div className="flex flex-col gap-5 border-t border-border pt-4">
-      {penarikan ? (
-        <Alert tone="info" title="Penarikan persetujuan">
-          Isi penjelasan disalin dari persetujuan sebelumnya. Lengkapi pemberi keputusan dan metode bukti, lalu
-          tampilkan kepada pasien atau catat keputusan.
-        </Alert>
-      ) : (
-        <>
-          <Field
-            id={`tindakan-${c.id}`}
-            label="Tindakan terkait"
-            error={err.tindakan}
-            hint="Tekan Enter untuk menambah."
-          >
-            {(a) => (
-              <div className="flex flex-col gap-2">
-                {form.tindakan.length > 0 && (
-                  <ul className="flex flex-wrap gap-1.5" aria-label="Daftar tindakan terkait">
-                    {form.tindakan.map((t) => (
-                      <li
-                        key={t}
-                        className="flex items-center gap-1 rounded-full bg-surface-selected py-1 pr-1 pl-3 text-table"
-                      >
-                        {t}
-                        <button
-                          type="button"
-                          aria-label={`Hapus tindakan ${t}`}
-                          className="grid size-6 place-items-center rounded-full hover:bg-surface-hover"
-                          onClick={() => ubah({ tindakan: form.tindakan.filter((x) => x !== t) })}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {usulan.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-caption">
-                    <span className="text-muted-foreground">Dari tab Tindakan:</span>
-                    {usulan.map((t) => (
-                      <Button
-                        key={t}
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        aria-label={`Tambahkan tindakan ${t}`}
-                        onClick={() => ubah({ tindakan: [...form.tindakan, t] })}
-                      >
-                        <Plus /> {t}
-                      </Button>
+    <>
+      <Dialog open onOpenChange={(o) => !o && void tutup()}>
+        <DialogContent className="w-[min(1120px,calc(100vw-48px))]" data-dialog-consent>
+          <DialogHeader className="flex-row items-center gap-4">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-primary-fill text-primary-on">
+              <FileSignature aria-hidden className="size-6" />
+            </span>
+            <div className="flex min-w-0 flex-col gap-1">
+              <DialogTitle className="text-section">
+                {penarikan ? "Catat penarikan persetujuan" : "Informed consent"}
+              </DialogTitle>
+              <DialogDescription>Isian tersimpan sebagai draf saat popup ditutup.</DialogDescription>
+            </div>
+          </DialogHeader>
+          <DialogBody className="flex flex-col gap-6">
+            {penarikan ? (
+              <Alert tone="info" title="Penarikan persetujuan">
+                Isi penjelasan disalin dari persetujuan sebelumnya. Lengkapi pemberi keputusan dan metode bukti, lalu
+                tampilkan kepada pasien atau catat keputusan.
+              </Alert>
+            ) : (
+              <>
+                <BagianConsent
+                  no={1}
+                  judul="Tindakan terkait"
+                  deskripsi="Tindakan yang memerlukan persetujuan."
+                  selesai={form.tindakan.length > 0}
+                >
+                  <Field
+                    id={`tindakan-${c.id}`}
+                    label="Tindakan terkait"
+                    error={err.tindakan}
+                    hint="Tekan Enter untuk menambah."
+                  >
+                    {(a) => (
+                      <div className="flex flex-col gap-2">
+                        {form.tindakan.length > 0 && (
+                          <ul className="flex flex-wrap gap-1.5" aria-label="Daftar tindakan terkait">
+                            {form.tindakan.map((t) => (
+                              <li
+                                key={t}
+                                className="flex items-center gap-1 rounded-full bg-surface-selected py-1 pr-1 pl-3 text-table"
+                              >
+                                {t}
+                                <button
+                                  type="button"
+                                  aria-label={`Hapus tindakan ${t}`}
+                                  className="grid size-6 place-items-center rounded-full hover:bg-surface-hover"
+                                  onClick={() => ubah({ tindakan: form.tindakan.filter((x) => x !== t) })}
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {usulan.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-caption">
+                            <span className="text-muted-foreground">Dari tab Tindakan:</span>
+                            {usulan.map((t) => (
+                              <Button
+                                key={t}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Tambahkan tindakan ${t}`}
+                                onClick={() => ubah({ tindakan: [...form.tindakan, t] })}
+                              >
+                                <Plus /> {t}
+                              </Button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <Input
+                            {...a}
+                            value={tindakanBaru}
+                            maxLength={200}
+                            placeholder="Nama tindakan"
+                            onChange={(e) => setTindakanBaru(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                tambahTindakan();
+                              }
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={tambahTindakan}
+                            disabled={!tindakanBaru.trim()}
+                          >
+                            <Plus /> Tambah
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </Field>
+                </BagianConsent>
+                <BagianConsent
+                  no={2}
+                  judul="Penjelasan"
+                  deskripsi="Disampaikan dokter kepada pasien atau wali."
+                  selesai={!!(form.indikasi && form.manfaat && form.risiko && form.alternatif)}
+                >
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {(
+                      [
+                        ["indikasi", "Indikasi dan tujuan"],
+                        ["manfaat", "Manfaat"],
+                        ["risiko", "Risiko"],
+                        ["alternatif", "Alternatif"],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <Field key={k} id={`${k}-${c.id}`} label={label} error={err[k]}>
+                        {(a) => (
+                          <Textarea
+                            {...a}
+                            rows={4}
+                            maxLength={4000}
+                            value={form[k]}
+                            onChange={(e) => ubah({ [k]: e.target.value })}
+                          />
+                        )}
+                      </Field>
                     ))}
                   </div>
+                </BagianConsent>
+              </>
+            )}
+
+            <BagianConsent
+              no={penarikan ? 1 : 3}
+              judul="Keputusan dan bukti"
+              deskripsi="Siapa yang memutuskan dan cara bukti direkam."
+              selesai={!!(form.pemberiHubungan && form.pemberiNama && form.metodeBukti)}
+            >
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field id={`pemberi-${c.id}`} label="Pemberi keputusan" error={err.pemberiHubungan}>
+                  {(a) => (
+                    <Select
+                      {...a}
+                      value={form.pemberiHubungan || undefined}
+                      placeholder="Pilih pemberi keputusan"
+                      onValueChange={(v) => {
+                        const h = v as PemberiConsent;
+                        ubah({
+                          pemberiHubungan: h,
+                          pemberiNama: h === "PASIEN" && !form.pemberiNama ? namaPasien : form.pemberiNama,
+                        });
+                      }}
+                      options={(["PASIEN", "WALI"] as const).map((v) => ({ value: v, label: LABEL_PEMBERI[v] }))}
+                    />
+                  )}
+                </Field>
+                <Field id={`nama-pemberi-${c.id}`} label="Nama pemberi keputusan" error={err.pemberiNama}>
+                  {(a) => (
+                    <Input
+                      {...a}
+                      value={form.pemberiNama}
+                      maxLength={200}
+                      onChange={(e) => ubah({ pemberiNama: e.target.value })}
+                    />
+                  )}
+                </Field>
+                {form.pemberiHubungan === "WALI" && (
+                  <Field id={`wali-${c.id}`} label="Hubungan dengan pasien" error={err.waliKeterangan}>
+                    {(a) => (
+                      <Input
+                        {...a}
+                        value={form.waliKeterangan}
+                        maxLength={200}
+                        placeholder="Contoh: orang tua"
+                        onChange={(e) => ubah({ waliKeterangan: e.target.value })}
+                      />
+                    )}
+                  </Field>
                 )}
-                <div className="flex gap-2">
-                  <Input
-                    {...a}
-                    value={tindakanBaru}
-                    maxLength={200}
-                    placeholder="Nama tindakan"
-                    onChange={(e) => setTindakanBaru(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        tambahTindakan();
-                      }
-                    }}
-                  />
-                  <Button type="button" variant="outline" onClick={tambahTindakan} disabled={!tindakanBaru.trim()}>
-                    <Plus /> Tambah
-                  </Button>
-                </div>
+                <Field id={`metode-${c.id}`} label="Metode bukti" error={err.metodeBukti} hint="Menunggu validasi SOP">
+                  {(a) => (
+                    <Select
+                      {...a}
+                      value={form.metodeBukti || undefined}
+                      placeholder="Pilih metode bukti"
+                      onValueChange={(v) => ubah({ metodeBukti: v as MetodeBukti })}
+                      options={(["TANDA_TANGAN_LAYAR", "FORMULIR_KERTAS", "LAINNYA"] as const).map((v) => ({
+                        value: v,
+                        label: LABEL_METODE[v],
+                      }))}
+                    />
+                  )}
+                </Field>
+                {(form.metodeBukti === "FORMULIR_KERTAS" || form.metodeBukti === "LAINNYA") && (
+                  <Field
+                    id={`bukti-${c.id}`}
+                    label={form.metodeBukti === "LAINNYA" ? "Keterangan metode bukti" : "Keterangan formulir"}
+                    optional={form.metodeBukti === "FORMULIR_KERTAS"}
+                    error={err.buktiKeterangan}
+                    hint={
+                      form.metodeBukti === "FORMULIR_KERTAS"
+                        ? "Misalnya nomor atau lokasi penyimpanan formulir."
+                        : undefined
+                    }
+                  >
+                    {(a) => (
+                      <Input
+                        {...a}
+                        value={form.buktiKeterangan}
+                        maxLength={500}
+                        onChange={(e) => ubah({ buktiKeterangan: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                )}
               </div>
-            )}
-          </Field>
-          <div className="grid gap-4 md:grid-cols-2">
-            {(
-              [
-                ["indikasi", "Indikasi dan tujuan"],
-                ["manfaat", "Manfaat"],
-                ["risiko", "Risiko"],
-                ["alternatif", "Alternatif"],
-              ] as const
-            ).map(([k, label]) => (
-              <Field key={k} id={`${k}-${c.id}`} label={label} error={err[k]}>
-                {(a) => (
-                  <Textarea
-                    {...a}
-                    rows={4}
-                    maxLength={4000}
-                    value={form[k]}
-                    onChange={(e) => ubah({ [k]: e.target.value })}
-                  />
-                )}
-              </Field>
-            ))}
-          </div>
-        </>
-      )}
+            </BagianConsent>
+          </DialogBody>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field id={`pemberi-${c.id}`} label="Pemberi keputusan" error={err.pemberiHubungan}>
-          {(a) => (
-            <Select
-              {...a}
-              value={form.pemberiHubungan || undefined}
-              placeholder="Pilih pemberi keputusan"
-              onValueChange={(v) => {
-                const h = v as PemberiConsent;
-                ubah({
-                  pemberiHubungan: h,
-                  pemberiNama: h === "PASIEN" && !form.pemberiNama ? namaPasien : form.pemberiNama,
-                });
+          <DialogFooter className="items-center">
+            <Button type="button" variant="ghost" className="mr-auto" disabled={sibuk} onClick={() => setHapus(true)}>
+              <Trash2 /> Hapus draf
+            </Button>
+            <Button type="button" variant="outline" loading={sibuk} disabled={!kotor} onClick={() => void simpan()}>
+              <Save /> Simpan draf consent
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={sibuk}
+              onClick={async () => {
+                const rev = kotor ? await simpan() : revisi;
+                if (rev === null) return;
+                const r = await aksiMulaiLayarPasien(c.id);
+                if (!r.ok) {
+                  setErr(r.fieldErrors ?? {});
+                  toast.error(r.error ?? "Layar pasien tidak dapat dibuka");
+                  return;
+                }
+                onKotor(false);
+                router.replace(`/layar-pasien/${c.id}`);
               }}
-              options={(["PASIEN", "WALI"] as const).map((v) => ({ value: v, label: LABEL_PEMBERI[v] }))}
-            />
-          )}
-        </Field>
-        <Field id={`nama-pemberi-${c.id}`} label="Nama pemberi keputusan" error={err.pemberiNama}>
-          {(a) => (
-            <Input
-              {...a}
-              value={form.pemberiNama}
-              maxLength={200}
-              onChange={(e) => ubah({ pemberiNama: e.target.value })}
-            />
-          )}
-        </Field>
-        {form.pemberiHubungan === "WALI" && (
-          <Field id={`wali-${c.id}`} label="Hubungan dengan pasien" error={err.waliKeterangan}>
-            {(a) => (
-              <Input
-                {...a}
-                value={form.waliKeterangan}
-                maxLength={200}
-                placeholder="Contoh: orang tua"
-                onChange={(e) => ubah({ waliKeterangan: e.target.value })}
-              />
-            )}
-          </Field>
-        )}
-        <Field id={`metode-${c.id}`} label="Metode bukti" error={err.metodeBukti} hint="Menunggu validasi SOP">
-          {(a) => (
-            <Select
-              {...a}
-              value={form.metodeBukti || undefined}
-              placeholder="Pilih metode bukti"
-              onValueChange={(v) => ubah({ metodeBukti: v as MetodeBukti })}
-              options={(["TANDA_TANGAN_LAYAR", "FORMULIR_KERTAS", "LAINNYA"] as const).map((v) => ({
-                value: v,
-                label: LABEL_METODE[v],
-              }))}
-            />
-          )}
-        </Field>
-        {(form.metodeBukti === "FORMULIR_KERTAS" || form.metodeBukti === "LAINNYA") && (
-          <Field
-            id={`bukti-${c.id}`}
-            label={form.metodeBukti === "LAINNYA" ? "Keterangan metode bukti" : "Keterangan formulir"}
-            optional={form.metodeBukti === "FORMULIR_KERTAS"}
-            error={err.buktiKeterangan}
-            hint={
-              form.metodeBukti === "FORMULIR_KERTAS" ? "Misalnya nomor atau lokasi penyimpanan formulir." : undefined
-            }
-          >
-            {(a) => (
-              <Input
-                {...a}
-                value={form.buktiKeterangan}
-                maxLength={500}
-                onChange={(e) => ubah({ buktiKeterangan: e.target.value })}
-              />
-            )}
-          </Field>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" loading={sibuk} disabled={!kotor} onClick={() => void simpan()}>
-          <Save /> Simpan draf consent
-        </Button>
-        <Button
-          type="button"
-          variant="primary"
-          disabled={sibuk}
-          onClick={async () => {
-            const rev = kotor ? await simpan() : revisi;
-            if (rev === null) return;
-            const r = await aksiMulaiLayarPasien(c.id);
-            if (!r.ok) {
-              setErr(r.fieldErrors ?? {});
-              toast.error(r.error ?? "Layar pasien tidak dapat dibuka");
-              return;
-            }
-            onKotor(false);
-            router.replace(`/layar-pasien/${c.id}`);
-          }}
-        >
-          <MonitorSmartphone /> Tampilkan ke pasien
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={sibuk}
-          onClick={async () => {
-            if (kotor && (await simpan()) === null) return;
-            setDialog(true);
-          }}
-        >
-          <FileSignature /> Catat keputusan
-        </Button>
-        <Button type="button" variant="ghost" className="ml-auto" disabled={sibuk} onClick={() => setHapus(true)}>
-          <Trash2 /> Hapus draf
-        </Button>
-      </div>
+            >
+              <MonitorSmartphone /> Tampilkan ke pasien
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={sibuk}
+              onClick={async () => {
+                if (kotor && (await simpan()) === null) return;
+                setDialog(true);
+              }}
+            >
+              <FileSignature /> Catat keputusan
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <DialogKeputusan
         open={dialog}
@@ -656,7 +784,7 @@ function FormConsent({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }
 
