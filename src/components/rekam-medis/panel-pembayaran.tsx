@@ -38,7 +38,6 @@ import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -342,7 +341,7 @@ export function PanelPembayaran({
           )}
           <RingkasanRingkas data={data} zona={zona} />
           <Dialog open={lihat} onOpenChange={setLihat}>
-            <DialogContent className="w-[min(960px,calc(100vw-32px))]">
+            <DialogContent className="w-[min(1040px,calc(100vw-32px))]">
               <DialogHeader className="flex-row items-center gap-4">
                 <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-primary-fill text-primary-on">
                   <ReceiptText aria-hidden className="size-6" />
@@ -357,8 +356,8 @@ export function PanelPembayaran({
                   <DialogDescription className="font-mono">{data.nomorTransaksi}</DialogDescription>
                 </div>
               </DialogHeader>
-              <DialogBody data-lihat-tagihan>
-                <RingkasanTersimpan data={data} zona={zona} />
+              <DialogBody data-lihat-tagihan className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <RingkasanTersimpan data={data} zona={zona} kunjungan={kunjungan} />
               </DialogBody>
               <DialogFooter>
                 <DialogClose asChild>
@@ -499,11 +498,6 @@ function Baris({
   );
 }
 
-/** Garis putus-putus seperti sobekan struk, memisahkan rincian dari total. */
-function GarisStruk() {
-  return <div aria-hidden className="my-1 border-t border-dashed border-control-border" />;
-}
-
 /** Ringkasan satu baris di panel; rincian lengkap dibuka lewat tombol lihat. */
 function RingkasanRingkas({ data, zona }: { data: DataPembayaran; zona: ZonaPraktik }) {
   const t = data.tagihan;
@@ -588,123 +582,6 @@ function RingkasanRingkas({ data, zona }: { data: DataPembayaran; zona: ZonaPrak
   );
 }
 
-function RingkasanTersimpan({ data, zona }: { data: DataPembayaran; zona: ZonaPraktik }) {
-  const t = data.tagihan;
-  const metode = data.metode
-    ? data.metode === "LAINNYA" && data.metodeKeterangan
-      ? data.metodeKeterangan
-      : LABEL_METODE[data.metode]
-    : "Tidak dicatat";
-  return (
-    <div className="flex flex-col gap-4">
-      <dl className="grid gap-x-8 gap-y-1 text-body sm:grid-cols-[repeat(2,max-content)]" data-meta-pembayaran>
-        <div className="flex gap-2">
-          <dt className="text-muted-foreground">Tanggal bayar</dt>
-          <dd>{formatTanggal(new Date(`${data.tanggalBayar}T12:00:00Z`), zona, "panjang")}</dd>
-        </div>
-        <div className="flex gap-2">
-          <dt className="text-muted-foreground">Metode</dt>
-          <dd>{metode}</dd>
-        </div>
-      </dl>
-      {t ? (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <div className="overflow-hidden rounded-[16px] border border-border">
-            <Table aria-label="Rincian tagihan">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Rincian</TableHead>
-                  <TableHead className="w-16 text-right">Jumlah</TableHead>
-                  <TableHead className="w-28 text-right">Tarif</TableHead>
-                  <TableHead className="w-28 text-right">Subtotal</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {t.item.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-muted-foreground">
-                      Tidak ada rincian biaya
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  t.item.map((i, n) => (
-                    <TableRow key={n} data-item-tagihan={i.jenis}>
-                      <TableCell>
-                        <span className="font-medium">{i.nama}</span>
-                        {(i.jenis !== "TINDAKAN" || (i.tarifMaster !== null && i.tarifMaster !== i.tarif)) && (
-                          <span className="block text-caption text-muted-foreground tabular">
-                            {i.jenis !== "TINDAKAN"
-                              ? LABEL_JENIS_ITEM[i.jenis]
-                              : `Disesuaikan dari master ${formatRupiah(i.tarifMaster!)}`}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right tabular">{i.jumlah}</TableCell>
-                      <TableCell className="text-right tabular">{formatRupiah(i.tarif)}</TableCell>
-                      <TableCell className="text-right tabular">{formatRupiah(i.subtotal)}</TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-          <dl className="flex flex-col gap-2 rounded-[16px] bg-surface-subtle p-5 text-body" data-ringkasan-tagihan>
-            <Baris label="Subtotal" nilai={formatRupiah(t.subtotal)} redup />
-            {t.potongan && (
-              <Baris
-                label={
-                  <span>
-                    Pengurangan{t.potongan.jenis === "PERSEN" ? ` ${t.potongan.nilai}%` : ""}
-                    <span className="block text-caption text-muted-foreground">{t.potongan.alasan}</span>
-                  </span>
-                }
-                nilai={`−${formatRupiah(t.potongan.rupiah)}`}
-                redup
-              />
-            )}
-            <GarisStruk />
-            <Baris
-              label="Total tagihan"
-              nilai={<span className="text-section">{formatRupiah(t.total)}</span>}
-              kuat
-              data-total
-            />
-            <Baris
-              label={data.metode === "TUNAI" ? "Uang diterima" : "Dibayar"}
-              nilai={formatRupiah(t.uangDiterima)}
-              data-nominal
-              redup
-            />
-            {t.kembalian > 0 && <Baris label="Kembalian" nilai={formatRupiah(t.kembalian)} redup />}
-            {t.sisa > 0 && (
-              <Baris label="Sisa pembayaran" nilai={formatRupiah(t.sisa)} className="text-warning" kuat data-sisa />
-            )}
-          </dl>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2 rounded-[16px] bg-surface-subtle p-5 text-body lg:max-w-[420px]">
-          <Baris
-            label="Nominal tercatat"
-            nilai={<span className="text-section">{formatRupiah(data.nominal)}</span>}
-            kuat
-            data-nominal
-          />
-          <p className="text-caption text-muted-foreground">
-            Dicatat sebelum rincian tagihan tersedia, jadi tidak ada subtotal atau status lunas. Lengkapi rincian bila
-            perlu.
-          </p>
-        </div>
-      )}
-      {data.catatan && (
-        <p className="text-body">
-          <span className="text-muted-foreground">Catatan </span>
-          <span className="whitespace-pre-wrap">{data.catatan}</span>
-        </p>
-      )}
-    </div>
-  );
-}
-
 export type InfoKunjungan = { nama: string; nomorRm: string; nomorKunjungan: number; waktuKunjungan: string };
 
 const LABEL_METODE_PENDEK: Record<MetodeBayar, string> = {
@@ -714,6 +591,186 @@ const LABEL_METODE_PENDEK: Record<MetodeBayar, string> = {
   DEBIT: "Kartu debit",
   LAINNYA: "Lainnya",
 };
+
+function RingkasanTersimpan({
+  data,
+  zona,
+  kunjungan,
+}: {
+  data: DataPembayaran;
+  zona: ZonaPraktik;
+  kunjungan: InfoKunjungan;
+}) {
+  const t = data.tagihan;
+  const metode = data.metode
+    ? data.metode === "LAINNYA" && data.metodeKeterangan
+      ? data.metodeKeterangan
+      : LABEL_METODE[data.metode]
+    : "Tidak dicatat";
+  return (
+    <>
+      <dl
+        className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[16px] border border-border bg-surface px-4 py-3 text-body lg:col-span-2"
+        data-meta-pembayaran
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground">
+            <UserRound aria-hidden className="size-4" />
+          </span>
+          <dt className="sr-only">Pasien</dt>
+          <dd className="truncate font-semibold">{kunjungan.nama}</dd>
+        </div>
+        <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
+        <div className="flex gap-2">
+          <dt className="text-muted-foreground">No. RM</dt>
+          <dd className="font-mono">{kunjungan.nomorRm}</dd>
+        </div>
+        <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
+        <div className="flex gap-2">
+          <dt className="text-muted-foreground">Kunjungan</dt>
+          <dd>
+            Ke-{kunjungan.nomorKunjungan} · {formatTanggal(new Date(kunjungan.waktuKunjungan), zona, "pendek")}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <section aria-labelledby="judul-lihat-rincian" className={kartu}>
+          <JudulBagian
+            id="judul-lihat-rincian"
+            ikon={ReceiptText}
+            aksi={t && <span className="text-caption text-muted-foreground tabular">{t.item.length} item</span>}
+          >
+            Rincian tagihan
+          </JudulBagian>
+          {t ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] table-fixed text-table" aria-label="Rincian tagihan">
+                <colgroup>
+                  <col />
+                  <col className="w-16" />
+                  <col className="w-28" />
+                  <col className="w-28" />
+                </colgroup>
+                <thead>
+                  <tr className="text-left text-caption text-muted-foreground">
+                    <th className="rounded-l-[10px] bg-surface-subtle px-3 py-2 font-medium">Tindakan / biaya</th>
+                    <th className="bg-surface-subtle px-2 py-2 text-center font-medium">Jumlah</th>
+                    <th className="bg-surface-subtle px-2 py-2 text-right font-medium">Tarif</th>
+                    <th className="rounded-r-[10px] bg-surface-subtle px-3 py-2 text-right font-medium">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {t.item.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-3 py-4 text-muted-foreground">
+                        Tidak ada rincian biaya
+                      </td>
+                    </tr>
+                  ) : (
+                    t.item.map((i, n) => (
+                      <tr key={n} data-item-tagihan={i.jenis}>
+                        <td className="px-3 py-2.5">
+                          <p className="font-medium">{i.nama}</p>
+                          <p className="text-caption text-muted-foreground">
+                            {i.jenis === "TINDAKAN"
+                              ? i.tarifMaster !== null && i.tarifMaster !== i.tarif
+                                ? `Tindakan · disesuaikan dari ${formatRupiah(i.tarifMaster)}`
+                                : "Tindakan"
+                              : LABEL_JENIS_ITEM[i.jenis]}
+                          </p>
+                        </td>
+                        <td className="px-2 py-2.5 text-center tabular">{i.jumlah}</td>
+                        <td className="px-2 py-2.5 text-right tabular">{formatRupiah(i.tarif)}</td>
+                        <td className="px-3 py-2.5 text-right tabular">{formatRupiah(i.subtotal)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-body text-muted-foreground">
+              Dicatat sebelum rincian tagihan tersedia, jadi tidak ada subtotal atau status lunas
+            </p>
+          )}
+        </section>
+        {data.catatan && (
+          <section aria-labelledby="judul-lihat-catatan" className={kartu}>
+            <JudulBagian id="judul-lihat-catatan" ikon={StickyNote}>
+              Catatan
+            </JudulBagian>
+            <p className="text-body whitespace-pre-wrap">{data.catatan}</p>
+          </section>
+        )}
+      </div>
+
+      <section aria-labelledby="judul-lihat-ringkasan" className={cn(kartu, "gap-4")} data-ringkasan-tagihan>
+        <JudulBagian id="judul-lihat-ringkasan" ikon={Wallet}>
+          Ringkasan pembayaran
+        </JudulBagian>
+        <dl className="flex flex-col gap-2 text-body">
+          {t ? (
+            <>
+              <Baris label="Subtotal" nilai={formatRupiah(t.subtotal)} redup />
+              <Baris
+                label={`Pengurangan${t.potongan?.jenis === "PERSEN" ? ` (${t.potongan.nilai}%)` : ""}`}
+                nilai={t.potongan ? `−${formatRupiah(t.potongan.rupiah)}` : formatRupiah(0)}
+                redup
+              />
+              {t.potongan && <p className="-mt-1 text-caption text-muted-foreground">{t.potongan.alasan}</p>}
+              <div
+                className="mt-1 flex items-center justify-between gap-3 rounded-field bg-surface-selected px-4 py-3"
+                data-total
+              >
+                <dt className="font-medium text-primary-text">Total tagihan</dt>
+                <dd className="text-section font-semibold text-primary-text tabular">{formatRupiah(t.total)}</dd>
+              </div>
+            </>
+          ) : (
+            <div
+              className="flex items-center justify-between gap-3 rounded-field bg-surface-selected px-4 py-3"
+              data-nominal
+            >
+              <dt className="font-medium text-primary-text">Nominal tercatat</dt>
+              <dd className="text-section font-semibold text-primary-text tabular">{formatRupiah(data.nominal)}</dd>
+            </div>
+          )}
+        </dl>
+        <dl className="flex flex-col gap-2 border-t border-border pt-4 text-body">
+          <Baris label="Metode" nilai={metode} redup />
+          <Baris
+            label="Tanggal bayar"
+            nilai={formatTanggal(new Date(`${data.tanggalBayar}T12:00:00Z`), zona, "pendek")}
+            redup
+          />
+          {t && (
+            <Baris
+              label={data.metode === "TUNAI" ? "Uang diterima" : "Dibayar"}
+              nilai={formatRupiah(t.uangDiterima)}
+              redup
+            />
+          )}
+          {t && t.kembalian > 0 && <Baris label="Kembalian" nilai={formatRupiah(t.kembalian)} kuat />}
+          {t && t.sisa > 0 && (
+            <div className="flex items-baseline justify-between gap-4" data-sisa>
+              <dt className="font-medium">Sisa pembayaran</dt>
+              <dd className="font-semibold text-warning tabular">{formatRupiah(t.sisa)}</dd>
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-4">
+            <dt className="text-muted-foreground">Status</dt>
+            <dd>
+              <Badge tone={NADA_STATUS[data.status]} titik>
+                {LABEL_STATUS_BAYAR[data.status]}
+              </Badge>
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </>
+  );
+}
 
 function JudulBagian({
   id,
@@ -864,6 +921,11 @@ function EditorTagihan({
   const indeks = (kunci: string) => f.item.findIndex((i) => i.kunci === kunci);
   const galat = (kunci: string, kolom: string) => err[`item.${indeks(kunci)}.${kolom}`];
   const uangDiisi = f.uangDiterima.trim() !== "";
+  // Non-tunai tidak punya kembalian; server juga menolak nominal di atas total.
+  const lebihNonTunai = !tunai && f.metode !== null && (angka(f.uangDiterima) ?? 0) > h.total;
+  const galatUang =
+    err.uangDiterima ??
+    (lebihNonTunai ? `Non-tunai tidak memiliki kembalian, maksimal ${formatRupiah(h.total)}` : undefined);
 
   const pilihMetode = (m: MetodeBayar) => {
     const uang = angka(f.uangDiterima);
@@ -1246,7 +1308,7 @@ function EditorTagihan({
                 />
               </BarisIsian>
             )}
-            <BarisIsian id="uang-diterima" label={tunai ? "Uang diterima" : "Nominal dibayar"} error={err.uangDiterima}>
+            <BarisIsian id="uang-diterima" label={tunai ? "Uang diterima" : "Nominal dibayar"} error={galatUang}>
               <div className="relative">
                 <span
                   aria-hidden
@@ -1256,7 +1318,7 @@ function EditorTagihan({
                 </span>
                 <Input
                   id="uang-diterima"
-                  aria-invalid={!!err.uangDiterima}
+                  aria-invalid={!!galatUang}
                   inputMode="numeric"
                   className="pl-10 text-right tabular"
                   maxLength={20}
@@ -1275,26 +1337,20 @@ function EditorTagihan({
                 className="text-caption font-medium text-primary-text underline-offset-4 hover:underline"
                 onClick={() => ubah({ uangDiterima: formatAngka(h.total) })}
               >
-                Isi uang pas
+                {tunai ? "Isi uang pas" : "Isi sesuai total"}
               </button>
             </div>
           </div>
 
           <dl className="flex flex-col gap-2 text-body" aria-live="polite">
-            {h.kembalian > 0 && (
-              <div
-                className="flex items-center justify-between gap-3 rounded-field bg-surface-subtle px-4 py-3"
-                data-kembalian
-              >
+            {h.kembalian > 0 && !lebihNonTunai && (
+              <div className="flex items-baseline justify-between gap-3" data-kembalian>
                 <dt className="font-medium">Kembalian</dt>
                 <dd className="text-panel font-semibold tabular">{formatRupiah(h.kembalian)}</dd>
               </div>
             )}
             {h.sisa > 0 && uangDiisi && (
-              <div
-                className="flex items-center justify-between gap-3 rounded-field bg-surface-subtle px-4 py-3"
-                data-sisa
-              >
+              <div className="flex items-baseline justify-between gap-3" data-sisa>
                 <dt className="font-medium">Sisa pembayaran</dt>
                 <dd className="text-panel font-semibold text-warning tabular">{formatRupiah(h.sisa)}</dd>
               </div>
@@ -1308,8 +1364,8 @@ function EditorTagihan({
             <div className="grid grid-cols-[minmax(0,1fr)_184px] items-center gap-3">
               <span className="text-body text-muted-foreground">Status</span>
               <span className="flex justify-end">
-                <Badge tone={NADA_STATUS[h.status]} titik>
-                  {uangDiisi ? LABEL_STATUS_BAYAR[h.status] : "Belum diisi"}
+                <Badge tone={lebihNonTunai ? "danger" : NADA_STATUS[h.status]} titik>
+                  {!uangDiisi ? "Belum diisi" : lebihNonTunai ? "Melebihi total" : LABEL_STATUS_BAYAR[h.status]}
                 </Badge>
               </span>
             </div>

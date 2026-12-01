@@ -1211,6 +1211,12 @@ try {
       await editor.getByLabel("Alasan pengurangan").fill("Keluarga staf (data uji)");
       await editor.locator("[data-total]").getByText("Rp382.500").waitFor();
       await editor.getByLabel("Metode pembayaran").click();
+      await page.getByRole("option", { name: "Transfer bank" }).click();
+      await editor.getByLabel("Nominal dibayar").fill("9000000");
+      await editor.getByText("Non-tunai tidak memiliki kembalian, maksimal Rp382.500").waitFor();
+      await editor.getByText("Melebihi total").waitFor();
+      assert((await editor.locator("[data-kembalian]").count()) === 0, "non-tunai menampilkan kembalian");
+      await editor.getByLabel("Metode pembayaran").click();
       await page.getByRole("option", { name: "Tunai" }).click();
       await editor.getByLabel("Uang diterima").fill("400000");
       await editor.locator("[data-kembalian]").getByText("Rp17.500").waitFor();
