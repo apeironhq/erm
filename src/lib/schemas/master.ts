@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { parseRupiah } from "../format";
+import { NOMINAL_MAKS } from "./pembayaran";
 
 const nama = (label: string, max = 200) =>
   z.string().trim().min(1, `${label} wajib diisi`).max(max, `${label} maksimal ${max} karakter`);
@@ -12,6 +14,19 @@ export const masterTindakanSchema = z.object({
     .transform((v) => (v === "" ? null : v.toUpperCase()))
     .refine((v) => v === null || /^[A-Z0-9][A-Z0-9.-]*$/.test(v), "Kode hanya huruf, angka, titik, atau tanda hubung"),
   memerlukanConsent: z.boolean({ error: "Tentukan apakah tindakan memerlukan consent" }),
+  tarif: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v) return null;
+      const n = parseRupiah(v);
+      if (n === null || n > BigInt(NOMINAL_MAKS)) {
+        ctx.addIssue({ code: "custom", message: "Tarif hanya berisi angka rupiah tanpa desimal" });
+        return z.NEVER;
+      }
+      return n;
+    }),
   aktif: z.boolean(),
 });
 

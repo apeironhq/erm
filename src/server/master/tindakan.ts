@@ -6,13 +6,16 @@ export type MasterTindakanItem = {
   nama: string;
   kodeIcd9cm: string | null;
   memerlukanConsent: boolean;
+  /** Tarif Data Master saat ini; null bila praktik belum mengisi tarif untuk tindakan ini. */
+  tarif: number | null;
   sintetis: boolean;
 };
 
 export async function daftarMasterTindakan(): Promise<MasterTindakanItem[]> {
-  return db.masterTindakan.findMany({
+  const rows = await db.masterTindakan.findMany({
     where: { aktif: true },
     orderBy: [{ urutan: "asc" }, { nama: "asc" }],
-    select: { id: true, nama: true, kodeIcd9cm: true, memerlukanConsent: true, sintetis: true },
+    select: { id: true, nama: true, kodeIcd9cm: true, memerlukanConsent: true, tarif: true, sintetis: true },
   });
+  return rows.map((r) => ({ ...r, tarif: r.tarif === null ? null : Number(r.tarif) }));
 }

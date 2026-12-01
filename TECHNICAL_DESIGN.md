@@ -123,7 +123,8 @@ erDiagram
     PASIEN ||--o{ PEMERIKSAAN : memiliki
     PEMERIKSAAN ||--|{ PEMERIKSAAN_VERSI : versi
     PEMERIKSAAN ||--o{ CONSENT : bukti
-    PEMERIKSAAN ||--o| PEMBAYARAN : nominal
+    PEMERIKSAAN ||--o| PEMBAYARAN : tagihan
+    PEMBAYARAN ||--o{ PEMBAYARAN_ITEM : rincian
     PEMBAYARAN ||--o{ PEMBAYARAN_REVISI : koreksi
     PEMERIKSAAN_VERSI ||--o{ DIAGNOSIS : berisi
     PEMERIKSAAN_VERSI ||--o| ODONTOGRAM : berisi
@@ -218,14 +219,19 @@ Aturan:
 
 | Tabel | Kolom penting |
 |---|---|
-| `pembayaran` | pemeriksaan_id (unique), nominal (bigint, `CHECK >= 0`), tanggal_bayar (date), catatan, revisi |
-| `pembayaran_revisi` | pembayaran_id, nominal_sebelum, nominal_sesudah, tanggal_sebelum, tanggal_sesudah, alasan |
+| `pembayaran` | pemeriksaan_id (unique), nomor_transaksi (unique), nominal (bigint, jumlah yang diakui = uang diterima dikurangi kembalian), tanggal_bayar (date), catatan, metode (`MetodeBayar`), metode_keterangan, subtotal, potongan_jenis (`NOMINAL`/`PERSEN`), potongan_nilai, potongan_alasan, potongan (rupiah), total, uang_diterima, revisi |
+| `pembayaran_item` | pembayaran_id (cascade), urutan, jenis (`TINDAKAN`/`OBAT`/`BAHAN`/`LAINNYA`), master_tindakan_id, nama, jumlah 1–999, tarif, tarif_master (salinan tarif master saat transaksi), subtotal |
+| `nomor_transaksi_harian` | tanggal (pk), terakhir — penghitung nomor per tanggal bayar |
+| `pembayaran_revisi` | pemeriksaan_id, nominal_sebelum/sesudah, tanggal_sebelum/sesudah, catatan_sebelum/sesudah, rincian_sebelum/sesudah (jsonb), alasan |
 
-- Satu entri per kunjungan (KEPUTUSAN #1–2). **Tidak ada baris = belum diisi**; `nominal = 0` adalah pembayaran nol yang disengaja.
+- Satu pembayaran per kunjungan, tanpa cicilan (KEPUTUSAN #1–2). **Tidak ada baris = belum ada tagihan**; total 0 berstatus "Tanpa biaya".
+- Perhitungan ada di `src/lib/tagihan.ts` dan dipakai bersama oleh form dan server; server selalu menghitung ulang dari rincian dan tidak menerima angka total dari klien. Potongan persen dibulatkan ke rupiah terdekat (setengah ke atas) dan dibatasi subtotal. Status diturunkan dari `total` dan `nominal`, tidak disimpan.
+- Konsistensi angka dijaga juga di database: `pembayaran_tagihan_valid` (total = subtotal − potongan, nominal = min(uang diterima, total), metode wajib), `pembayaran_potongan_valid` (persen 1–100, alasan wajib), `pembayaran_item_valid` (subtotal = jumlah × tarif).
+- Pembayaran lama (sebelum migrasi `20261201130000_tagihan_pembayaran`) punya `total` NULL: tidak diberi status lunas, nominal dan tanggalnya tidak diubah, dan nomor transaksinya diisi nomor kuitansi `KW-…` yang dulu tercetak.
 - `pemeriksaan_id` unique + `revisi` mencegah pembayaran ganda karena klik berulang.
-- Mengubah pembayaran setelah finalisasi wajib alasan, menulis `pembayaran_revisi` dan audit, dan tidak menyentuh versi klinis (AC-12).
+- Mengubah pembayaran setelah finalisasi wajib alasan, menulis `pembayaran_revisi` dan audit, dan tidak menyentuh versi klinis (AC-12). Trigger `pembayaran_item_jaga` menerapkan aturan yang sama pada rincian: setelah final, rincian hanya boleh berubah dalam transaksi yang juga menulis revisi, kecuali baris pembayaran induknya dibuat di transaksi itu.
 - Dashboard menjumlah `nominal` berdasarkan `tanggal_bayar` di zona praktik.
-- Mode tarif [O] tidak diimplementasikan; kolom `tarif` di `master_tindakan` disiapkan nullable dan tersembunyi di UI.
+- Mode tarif [O] aktif sejak 1 Desember 2026. `master_tindakan.tarif` (nullable) diisi di Data Master dan menjadi nilai awal tagihan; tindakan tanpa tarif master harus diisi dokter saat membuat tagihan, sistem tidak mengarang tarif.
 
 ### 4.8 Data master
 
@@ -233,7 +239,7 @@ Aturan:
 |---|---|
 | `icd10_sumber` | nama, versi, tanggal_import, checksum_file, jumlah_kode, aktif |
 | `icd10` | sumber_id, kode, nama, nama_cari (generated, lower/unaccent) |
-| `master_tindakan` | nama, kode_icd9cm (nullable), memerlukan_consent, tarif (nullable, tidak dipakai), aktif |
+| `master_tindakan` | nama, kode_icd9cm (nullable), memerlukan_consent, tarif (nullable, nilai awal tagihan), aktif |
 
 - ICD-10 **read-only** di UI; hanya diisi lewat importer dari file resmi yang disediakan klien (KEPUTUSAN, teknis). Importer memvalidasi format, menghitung checksum, membuat sumber baru, dan menandai sumber lama nonaktif tanpa menghapusnya (diagnosis lama tetap menunjuk sumbernya).
 - Pencarian offline: indeks GIN `pg_trgm` pada `kode` dan `nama_cari`, dengan prioritas kecocokan awalan kode.
@@ -295,7 +301,7 @@ Dirinci di §9.
 - **Pratinjau.** `/cetak?jenis=&id=` menggambar setiap halaman PDF yang sama ke kanvas dengan pdf.js (`pdfjs-dist`, dipaku versinya, worker dijalankan di thread utama, tanpa jaringan), sehingga pratinjau, berkas PDF, dan hasil cetak identik termasuk pemenggalan halaman, tanpa memakai penampil PDF bawaan Chromium dan tanpa `plugins` pada jendela utama.
 - **Cetak** memanggil `webContents.print` pada jendela dokumen yang sama (dialog printer Windows). **Simpan PDF** memakai `showSaveDialog` ke folder Dokumen dengan nama `Jenis_NomorRM_Tanggal.pdf` (tanpa nama pasien di nama berkas) dan menulis buffer PDF yang sudah dipratinjau.
 - **Status dokumen.** Draf: tanda air DRAF, keterangan "belum disahkan", identitas dari data pasien terkini. Final: identitas dan dokter dari snapshot saat disahkan, pernyataan pengesahan elektronik dengan waktu dan versi. Dibatalkan dan versi yang digantikan diberi tanda air dan keterangan. Tanda tangan hanya dari rekaman consent; ruang tanda tangan dokter dibiarkan kosong untuk tanda tangan basah.
-- **Kuitansi pembayaran.** `/dokumen/pembayaran/<id>?ukuran=58|80|a5|a4` (ukuran hanya diterima untuk jenis ini). Isi dari transaksi tercatat: nomor kuitansi deterministik `KW-<tanggal bayar>-<RM>-<kunjungan>[-R<revisi>]` (tanpa tabel atau migrasi baru), pasien, RM, dokter, rincian tindakan dan jumlahnya dari versi yang berlaku, satu total dibayar beserta terbilang, status "Diterima". Tidak ada tarif per tindakan, total tagihan, status lunas (PRD AC-11), diagnosis, NIK, alergi, atau nomor gigi. Cetak ulang ditandai berdasarkan jumlah `dokumen.cetak` sebelumnya di audit. Mencetak tidak menulis apa pun ke tabel pembayaran.
+- **Kuitansi dan struk pembayaran.** `/dokumen/pembayaran/<id>?ukuran=58|80|a5|a4` (ukuran hanya diterima untuk jenis ini). Kop dari Profil Praktik. Isi dari transaksi tercatat: nomor transaksi, tanggal bayar, pasien, RM, dokter, metode, status, rincian biaya (nama, jumlah, tarif, subtotal; biaya tambahan diberi jenisnya), subtotal, pengurangan beserta alasan, total tagihan, uang diterima/dibayar, kembalian, sisa, dan terbilang. Struk thermal menulis nama rincian di barisnya sendiri dan `jumlah × tarif` serta subtotal di bawahnya agar muat di 48 mm. Pembayaran lama tanpa rincian dicetak dengan format lama (nama tindakan dan satu total dibayar). Tidak ada diagnosis, NIK, alergi, catatan klinis, atau nomor gigi. Cetak ulang ditandai berdasarkan jumlah `dokumen.cetak` sebelumnya di audit. Mencetak tidak menulis apa pun ke tabel pembayaran.
 - **Thermal 58/80 mm.** Template struk hitam pekat; jendela dokumen mengukur tinggi isi lalu menetapkan `@page` selebar kertas dan setinggi isi, sehingga PDF dan cetakan satu lembar tanpa sisa kosong. Cetak memakai `pageSize` dalam mikron dan margin nol; A5/A4 memakai `pageSize` bernama.
 - **Printer.** Pengaturan per komputer di `config.json` (`printer`: perangkat, ukuran, salinan 1–5, cetak otomatis) lewat IPC `printer:daftar` (`getPrintersAsync`), `printer:pengaturan`, `printer:simpan`, `printer:tes` (halaman tes tanpa data pasien). `dokumen:cetak` dapat memakai printer dan salinan dari pengaturan (dialog Windows tetap tampil); `dokumen:cetak-langsung` mencetak senyap ke printer pengaturan dan dipakai untuk cetak otomatis setelah pembayaran disimpan.
 - **Audit.** `dokumen.pratinjau`, `dokumen.cetak`, dan `dokumen.pdf` (jenis, entitas, versi) melalui hash chain; kategori "Dokumen dan cetak" di halaman Audit.

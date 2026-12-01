@@ -45,6 +45,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LABEL_JALUR, LABEL_KEPUTUSAN, LABEL_METODE, LABEL_PEMBERI, susunRantai } from "@/lib/consent";
 import { jalurPratinjau } from "@/lib/dokumen";
 import { formatRupiah } from "@/lib/format";
+import { LABEL_METODE as LABEL_METODE_BAYAR, LABEL_STATUS_BAYAR } from "@/lib/tagihan";
 import { labelPermukaan, LABEL_DENTISI } from "@/lib/odontogram";
 import { JENIS_KELAMIN, LABEL_STATUS_INFO, type StatusInfo } from "@/lib/schemas/pasien";
 import { formatJam, formatTanggal, formatTanggalIso, formatUmur, type ZonaPraktik } from "@/lib/time";
@@ -406,22 +407,33 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
             <Panel judul="Pembayaran kunjungan" ikon={Wallet} nada="teal">
               {d.pembayaran ? (
                 <dl className="grid gap-4 md:grid-cols-3">
-                  <Baris label="Nominal" ikon={Wallet}>
-                    {formatRupiah(d.pembayaran.nominal)}
+                  <Baris label="Nomor transaksi" ikon={Hash}>
+                    <span className="font-mono">{d.pembayaran.nomorTransaksi}</span>
+                  </Baris>
+                  <Baris label={d.pembayaran.tagihan ? "Total tagihan" : "Nominal"} ikon={Wallet}>
+                    {formatRupiah(d.pembayaran.tagihan?.total ?? d.pembayaran.nominal)}
+                    {d.pembayaran.tagihan && (
+                      <span className="block text-caption text-muted-foreground">
+                        Dibayar {formatRupiah(d.pembayaran.nominal)} · {LABEL_STATUS_BAYAR[d.pembayaran.status]}
+                        {d.pembayaran.metode ? ` · ${LABEL_METODE_BAYAR[d.pembayaran.metode]}` : ""}
+                      </span>
+                    )}
                   </Baris>
                   <Baris label="Tanggal bayar" ikon={CalendarDays}>
                     {formatTanggalIso(d.pembayaran.tanggalBayar)}
                   </Baris>
-                  <Baris label="Catatan" ikon={StickyNote}>
-                    {d.pembayaran.catatan}
-                  </Baris>
+                  {d.pembayaran.catatan && (
+                    <Baris label="Catatan" ikon={StickyNote} lebar>
+                      {d.pembayaran.catatan}
+                    </Baris>
+                  )}
                 </dl>
               ) : null}
               {d.pembayaran ? (
                 <div>
                   <Button asChild variant="outline" size="sm">
                     <Link href={jalurPratinjau("pembayaran", d.pemeriksaan.id)}>
-                      <Printer /> Cetak ulang bukti
+                      <Printer /> Cetak ulang struk
                     </Link>
                   </Button>
                 </div>

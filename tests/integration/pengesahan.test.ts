@@ -352,8 +352,41 @@ describe("pembatalan", () => {
 });
 
 describe("pembayaran", () => {
+  type Item = {
+    jenis: "TINDAKAN" | "OBAT" | "BAHAN" | "LAINNYA";
+    masterTindakanId?: number | null;
+    nama: string;
+    jumlah?: string;
+    tarif: string;
+  };
+  const tagihan = (
+    item: Item[],
+    lain: Partial<{
+      potongan: { jenis: "NOMINAL" | "PERSEN"; nilai: string; alasan: string } | null;
+      metode: string;
+      metodeKeterangan: string;
+      uangDiterima: string;
+      tanggalBayar: string;
+      catatan: string;
+    }> = {},
+  ) =>
+    pembayaranSchema.parse({
+      item: item.map((i) => ({ masterTindakanId: null, jumlah: "1", ...i })),
+      potongan: null,
+      metode: "TUNAI",
+      metodeKeterangan: "",
+      uangDiterima: "0",
+      tanggalBayar: "2026-11-29",
+      catatan: "",
+      ...lain,
+    });
+  // Satu baris biaya yang langsung dibayar pas, setara catatan nominal lama.
   const data = (nominal: string, tanggal = "2026-11-29", catatan = "") =>
-    pembayaranSchema.parse({ nominal, tanggalBayar: tanggal, catatan });
+    tagihan([{ jenis: "LAINNYA", nama: "Biaya kunjungan", tarif: nominal }], {
+      uangDiterima: nominal,
+      tanggalBayar: tanggal,
+      catatan,
+    });
 
   it("belum diisi berbeda dari nol dan klik berulang tidak membuat entri ganda", async () => {
     const { id } = await periksa();
@@ -363,20 +396,120 @@ describe("pembayaran", () => {
       bayar.simpanPembayaran(id, 0, data("0"), null),
       bayar.simpanPembayaran(id, 0, data("0"), null),
     ]);
-    expect(hasil.every((h) => h.nominal === 0 && h.revisi === 1)).toBe(true);
+    expect(hasil.every((h) => h.nominal === 0 && h.revisi === 1 && h.status === "TANPA_BIAYA")).toBe(true);
+    expect(new Set(hasil.map((h) => h.nomorTransaksi)).size).toBe(1);
     expect(await sql(`SELECT 1 FROM pembayaran WHERE pemeriksaan_id = $1`, [id])).toHaveLength(1);
     await expect(bayar.simpanPembayaran(id, 0, data("5.000"), null)).rejects.toThrow(/diubah di tempat lain/);
     const ubah = await bayar.simpanPembayaran(id, 1, data("Rp150.000", "2026-11-29", "Tunai"), null);
-    expect(ubah).toMatchObject({ nominal: 150000, revisi: 2, catatan: "Tunai" });
+    expect(ubah).toMatchObject({ nominal: 150000, revisi: 2, catatan: "Tunai", status: "LUNAS" });
+    expect(ubah.nomorTransaksi).toBe(hasil[0].nomorTransaksi);
     expect((await bayar.ambilPembayaran(id)).riwayat).toHaveLength(0);
   });
 
-  it("nominal divalidasi", () => {
+  it("nominal, potongan, dan metode divalidasi", () => {
     expect(() => data("-1")).toThrow();
     expect(() => data("1.500,50")).toThrow();
     expect(() => data("")).toThrow();
     expect(() => data("1000000000000")).toThrow();
-    expect(data("1.500.000").nominal).toBe(1500000);
+    expect(data("1.500.000").uangDiterima).toBe(1500000);
+    const satu: Item[] = [{ jenis: "OBAT", nama: "Obat kumur", tarif: "10.000" }];
+    expect(() => tagihan(satu, { potongan: { jenis: "PERSEN", nilai: "101", alasan: "Uji" } })).toThrow(/maksimal 100/);
+    expect(() => tagihan(satu, { potongan: { jenis: "NOMINAL", nilai: "1.000", alasan: "" } })).toThrow(/Alasan/);
+    expect(() => tagihan(satu, { metode: "LAINNYA" })).toThrow(/Sebutkan/);
+    expect(() => tagihan(satu, { metode: "CEK" })).toThrow();
+    expect(() => tagihan([{ jenis: "OBAT", nama: "", tarif: "1" }])).toThrow(/Nama biaya/);
+    expect(() => tagihan([{ jenis: "OBAT", nama: "X", jumlah: "0", tarif: "1" }])).toThrow(/Jumlah/);
+  });
+
+  it("menghitung subtotal, potongan persen, total, kembalian, dan menyalin tarif master", async () => {
+    const { id } = await periksa();
+    const mid = Object.values(master)[0];
+    await sql(`UPDATE master_tindakan SET tarif = 150000 WHERE id = $1`, [mid]);
+    const r = await bayar.simpanPembayaran(
+      id,
+      0,
+      tagihan(
+        [
+          { jenis: "TINDAKAN", masterTindakanId: mid, nama: "Tindakan master", jumlah: "2", tarif: "140.000" },
+          { jenis: "OBAT", nama: "Obat kumur", jumlah: "1", tarif: "25.333" },
+          { jenis: "BAHAN", nama: "Bahan tambal", jumlah: "3", tarif: "5.000" },
+        ],
+        { potongan: { jenis: "PERSEN", nilai: "10", alasan: "Keluarga staf" }, uangDiterima: "300.000" },
+      ),
+      null,
+    );
+    // 2×140.000 + 25.333 + 3×5.000 = 320.333; 10% = 32.033,3 → 32.033; total 288.300
+    expect(r.tagihan).toMatchObject({
+      subtotal: 320333,
+      potongan: { jenis: "PERSEN", nilai: 10, alasan: "Keluarga staf", rupiah: 32033 },
+      total: 288300,
+      uangDiterima: 300000,
+      kembalian: 11700,
+      sisa: 0,
+    });
+    expect(r).toMatchObject({ nominal: 288300, status: "LUNAS", metode: "TUNAI" });
+    expect(r.nomorTransaksi).toMatch(/^TRX-20261129-\d{4}$/);
+    expect(r.tagihan!.item[0]).toMatchObject({ tarif: 140000, tarifMaster: 150000, subtotal: 280000 });
+
+    await sql(`UPDATE master_tindakan SET tarif = 999000 WHERE id = $1`, [mid]);
+    const lagi = (await bayar.ambilPembayaran(id)).pembayaran!;
+    expect(lagi.tagihan!.item[0]).toMatchObject({ tarif: 140000, tarifMaster: 150000 });
+    expect(lagi.tagihan!.total).toBe(288300);
+    await sql(`UPDATE master_tindakan SET tarif = NULL WHERE id = $1`, [mid]);
+  });
+
+  it("pembayaran sebagian menyisakan tagihan; non-tunai dan potongan berlebih ditolak", async () => {
+    const { id } = await periksa();
+    const item: Item[] = [{ jenis: "LAINNYA", nama: "Perawatan", tarif: "500.000" }];
+    const r = await bayar.simpanPembayaran(id, 0, tagihan(item, { metode: "TRANSFER", uangDiterima: "200.000" }), null);
+    expect(r).toMatchObject({ nominal: 200000, status: "SEBAGIAN" });
+    expect(r.tagihan).toMatchObject({ total: 500000, sisa: 300000, kembalian: 0 });
+    await expect(
+      bayar.simpanPembayaran(id, 1, tagihan(item, { metode: "QRIS", uangDiterima: "600.000" }), null),
+    ).rejects.toThrow(/non-tunai/);
+    await expect(
+      bayar.simpanPembayaran(
+        id,
+        1,
+        tagihan(item, { potongan: { jenis: "NOMINAL", nilai: "600.000", alasan: "Uji" }, uangDiterima: "0" }),
+        null,
+      ),
+    ).rejects.toThrow(/melebihi subtotal/);
+    const belum = await bayar.simpanPembayaran(id, 1, tagihan(item, { metode: "DEBIT", uangDiterima: "0" }), null);
+    expect(belum).toMatchObject({ status: "BELUM_DIBAYAR", nominal: 0 });
+    const lain = await bayar.simpanPembayaran(
+      id,
+      2,
+      tagihan(item, { metode: "LAINNYA", metodeKeterangan: "Dompet digital", uangDiterima: "500.000" }),
+      null,
+    );
+    expect(lain).toMatchObject({ status: "LUNAS", metode: "LAINNYA", metodeKeterangan: "Dompet digital" });
+  });
+
+  it("database menolak angka tagihan yang tidak konsisten", async () => {
+    const { id } = await periksa();
+    await bayar.simpanPembayaran(id, 0, data("100.000"), null);
+    await expect(sql(`UPDATE pembayaran SET total = 1 WHERE pemeriksaan_id = $1`, [id])).rejects.toThrow(
+      /pembayaran_tagihan_valid/,
+    );
+    await expect(
+      sql(
+        `UPDATE pembayaran_item SET tarif = 5
+         WHERE pembayaran_id = (SELECT id FROM pembayaran WHERE pemeriksaan_id = $1)`,
+        [id],
+      ),
+    ).rejects.toThrow(/pembayaran_item_valid/);
+  });
+
+  it("nomor transaksi berurutan per tanggal dan tidak dipakai ulang setelah dihapus", async () => {
+    const tgl = "2026-10-15";
+    const a = await periksa();
+    const b = await periksa();
+    const na = (await bayar.simpanPembayaran(a.id, 0, data("1.000", tgl), null)).nomorTransaksi;
+    await bayar.hapusPembayaran(a.id, 1, null);
+    const nb = (await bayar.simpanPembayaran(b.id, 0, data("1.000", tgl), null)).nomorTransaksi;
+    const na2 = (await bayar.simpanPembayaran(a.id, 0, data("1.000", tgl), null)).nomorTransaksi;
+    expect([na, nb, na2]).toEqual(["TRX-20261015-0001", "TRX-20261015-0002", "TRX-20261015-0003"]);
   });
 
   it("perubahan setelah final wajib alasan, tercatat, dan tidak mengubah versi klinis (AC-12)", async () => {
@@ -394,11 +527,22 @@ describe("pembayaran", () => {
     await expect(sql(`DELETE FROM pembayaran WHERE pemeriksaan_id = $1`, [id])).rejects.toThrow(
       /wajib disertai alasan/,
     );
+    await expect(
+      sql(`DELETE FROM pembayaran_item WHERE pembayaran_id = (SELECT id FROM pembayaran WHERE pemeriksaan_id = $1)`, [
+        id,
+      ]),
+    ).rejects.toThrow(/wajib disertai alasan/);
     const r = await bayar.simpanPembayaran(id, 1, data("120.000"), "Salah input nominal");
     expect(r.nominal).toBe(120000);
     const { riwayat } = await bayar.ambilPembayaran(id);
     expect(riwayat).toEqual([
-      expect.objectContaining({ nominalSebelum: 100000, nominalSesudah: 120000, alasan: "Salah input nominal" }),
+      expect.objectContaining({
+        nominalSebelum: 100000,
+        nominalSesudah: 120000,
+        totalSebelum: 100000,
+        totalSesudah: 120000,
+        alasan: "Salah input nominal",
+      }),
     ]);
     await expect(sql(`UPDATE pembayaran_revisi SET alasan = 'x'`)).rejects.toThrow();
     await expect(sql(`DELETE FROM pembayaran_revisi`)).rejects.toThrow();

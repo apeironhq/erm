@@ -36,12 +36,17 @@ export async function daftarSemuaTindakan() {
       nama: true,
       kodeIcd9cm: true,
       memerlukanConsent: true,
+      tarif: true,
       aktif: true,
       sintetis: true,
       _count: { select: { tindakan: true } },
     },
   });
-  return rows.map(({ _count, ...r }) => ({ ...r, dipakai: _count.tindakan }));
+  return rows.map(({ _count, tarif, ...r }) => ({
+    ...r,
+    tarif: tarif === null ? null : Number(tarif),
+    dipakai: _count.tindakan,
+  }));
 }
 
 export async function simpanMasterTindakan(id: number | null, d: z.output<typeof masterTindakanSchema>) {
@@ -68,10 +73,11 @@ export async function simpanMasterTindakan(id: number | null, d: z.output<typeof
                   nama: sebelum.nama,
                   kodeIcd9cm: sebelum.kodeIcd9cm,
                   memerlukanConsent: sebelum.memerlukanConsent,
+                  tarif: sebelum.tarif === null ? null : Number(sebelum.tarif),
                   aktif: sebelum.aktif,
                 }
               : null,
-            sesudah: d,
+            sesudah: { ...d, tarif: d.tarif === null ? null : Number(d.tarif) },
           },
         });
         return hasil.id;

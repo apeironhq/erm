@@ -16,7 +16,6 @@ import {
   Pembayaran,
   Pengesahan,
   Rencana,
-  RiwayatPembayaran,
   RingkasanConsent,
   TindakLanjut,
   Tindakan,
@@ -101,18 +100,6 @@ export function DokumenPemeriksaan({
           <>
             <IdentitasKunjungan {...umum} />
             <Tindakan d={d} />
-          </>
-        );
-      case "pembayaran":
-        return (
-          <>
-            <IdentitasKunjungan {...umum} />
-            <Pembayaran d={d} zona={zona} />
-            <Tindakan d={d} />
-            <RiwayatPembayaran d={d} zona={zona} />
-            <p className="dk-meta">
-              Bukti ini mencatat nominal yang dibayarkan untuk kunjungan. Aplikasi tidak menghitung tarif atau tagihan.
-            </p>
           </>
         );
       default:

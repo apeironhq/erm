@@ -588,7 +588,7 @@ Kriteria tambahan untuk mode tarif/cicilan, cetak, atau fitur opsional disusun j
 | Nomor RM | Format unik dan kebutuhan migrasi nomor/data lama belum ditetapkan. |
 | Odontogram | Standar simbol/kondisi, kebutuhan dentisi anak/campuran, dan data klinis pendukung perlu persetujuan dokter. |
 | Informed consent | Template, pihak yang menyetujui, metode bukti, kapan wajib, dan validitas hukum perlu konfirmasi. |
-| Pembayaran | Nominal manual sebagai default. Tarif, tagihan, cicilan, cetak kuitansi belum diminta. |
+| Pembayaran | Mode tarif, tagihan, pengurangan, metode, dan cetak struk/kuitansi diminta dan diaktifkan 1 Desember 2026 (KEPUTUSAN #1–2). Cicilan tetap tidak digunakan. |
 | Tindak lanjut | Catatan dan tanggal kontrol bila diperlukan; tidak ada sistem reservasi terpisah. |
 | Cetak/ekspor | Format salinan medis dan kebutuhan cetak rutin perlu disepakati; mekanisme salinan yang diwajibkan harus dipenuhi. |
 | Backup dan recovery | Media/lokasi terpisah, pemegang kunci, jadwal, serta SOP pemulihan belum disepakati. |

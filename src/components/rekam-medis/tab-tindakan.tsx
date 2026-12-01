@@ -1,15 +1,10 @@
 "use client";
 
-import { Pencil, Plus, Printer, Save, Stethoscope, Trash2, Wallet } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Pencil, Plus, Save, Stethoscope, Trash2 } from "lucide-react";
 import * as React from "react";
-import { aksiCatatDokumen } from "@/app/(app)/cetak/actions";
-import { aksiHapusPembayaran, aksiSimpanPembayaran } from "@/app/(app)/rekam-medis/pengesahan-actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
-import { DateInput } from "@/components/ui/date-input";
 import {
   Dialog,
   DialogBody,
@@ -20,19 +15,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
-import { toast } from "@/components/ui/toast";
-import { jalurDokumen, jalurPratinjau } from "@/lib/dokumen";
-import { formatAngka, formatRupiah, parseRupiah } from "@/lib/format";
+import { formatRupiah } from "@/lib/format";
 import { isFdiValid } from "@/lib/odontogram";
-import { formatJam, formatTanggal, tanggalKey, type ZonaPraktik } from "@/lib/time";
 import type { MasterTindakanItem } from "@/server/master/tindakan";
-import type { DataPembayaran, RevisiPembayaran } from "@/server/pembayaran/service";
 import type { IsiWorkspace } from "./tipe";
 
 let urutKunci = 0;
@@ -140,8 +129,13 @@ function IsiDialogTindakan({
                     value: String(m.id),
                     label: m.nama,
                     detail:
-                      [m.kodeIcd9cm, m.memerlukanConsent ? "perlu consent" : null].filter(Boolean).join(" · ") ||
-                      undefined,
+                      [
+                        m.kodeIcd9cm,
+                        m.memerlukanConsent ? "perlu consent" : null,
+                        m.tarif === null ? null : formatRupiah(m.tarif),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ") || undefined,
                   }))}
                   placeholder="Pilih tindakan"
                   searchPlaceholder="Cari tindakan…"
@@ -345,323 +339,4 @@ export function TabTindakan({
       />
     </section>
   );
-}
-
-type FormBayar = { nominal: string; tanggalBayar: string | null; catatan: string };
-
-export function PanelPembayaran({
-  pemeriksaanId,
-  awal,
-  riwayatAwal,
-  statusPemeriksaan,
-  zona,
-  onKotor,
-}: {
-  pemeriksaanId: string;
-  awal: DataPembayaran | null;
-  riwayatAwal: RevisiPembayaran[];
-  statusPemeriksaan: string;
-  zona: ZonaPraktik;
-  onKotor: (kotor: boolean) => void;
-}) {
-  const [data, setData] = React.useState(awal);
-  const router = useRouter();
-  const riwayat = riwayatAwal;
-  const [edit, setEdit] = React.useState(false);
-  const [form, setForm] = React.useState<FormBayar>({ nominal: "", tanggalBayar: null, catatan: "" });
-  const [alasan, setAlasan] = React.useState("");
-  const [err, setErr] = React.useState<Record<string, string>>({});
-  const [hapus, setHapus] = React.useState(false);
-  const [sibuk, mulai] = React.useTransition();
-  const final = statusPemeriksaan === "FINAL";
-  const batal = statusPemeriksaan === "BATAL";
-
-  React.useEffect(() => {
-    onKotor(edit);
-    return () => onKotor(false);
-  }, [edit, onKotor]);
-
-  const buka = () => {
-    setForm(
-      data
-        ? { nominal: formatAngka(data.nominal), tanggalBayar: data.tanggalBayar, catatan: data.catatan ?? "" }
-        : { nominal: "", tanggalBayar: tanggalKey(new Date(), zona), catatan: "" },
-    );
-    setAlasan("");
-    setErr({});
-    setEdit(true);
-  };
-
-  const simpan = () =>
-    mulai(async () => {
-      const r = await aksiSimpanPembayaran(
-        pemeriksaanId,
-        data?.revisi ?? 0,
-        { nominal: form.nominal, tanggalBayar: form.tanggalBayar ?? "", catatan: form.catatan },
-        final && data ? alasan : null,
-      );
-      if (r.ok && r.pembayaran) {
-        setData(r.pembayaran);
-        setEdit(false);
-        toast.success("Pembayaran disimpan");
-        void cetakOtomatis(pemeriksaanId);
-        if (final && data) router.refresh();
-      } else {
-        setErr(r.fieldErrors ?? {});
-        toast.error(r.error ?? "Pembayaran gagal disimpan");
-      }
-    });
-
-  return (
-    <section
-      aria-labelledby="judul-pembayaran"
-      className="flex flex-col gap-4 rounded-panel border border-border bg-surface p-5"
-      data-pembayaran
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 id="judul-pembayaran" className="text-panel font-semibold">
-          Pembayaran kunjungan
-        </h3>
-        {!batal && (
-          <div className="ml-auto flex gap-2">
-            <Button type="button" variant={data ? "outline" : "primary"} size="sm" onClick={buka}>
-              {data ? <Pencil /> : <Wallet />} {data ? "Ubah pembayaran" : "Catat pembayaran"}
-            </Button>
-            {data && (
-              <Button asChild variant="outline" size="sm">
-                <Link href={jalurPratinjau("pembayaran", pemeriksaanId)}>
-                  <Printer /> Cetak bukti
-                </Link>
-              </Button>
-            )}
-            {data && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setHapus(true)}>
-                <Trash2 /> Hapus
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-      <p className="text-caption text-muted-foreground">
-        Satu nominal per kunjungan, terpisah dari status rekam medis. Aplikasi tidak menghitung tagihan atau status
-        lunas.
-      </p>
-
-      {data ? (
-        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-body">
-          <dt className="text-muted-foreground">Nominal</dt>
-          <dd className="font-semibold tabular" data-nominal>
-            {formatRupiah(data.nominal)}
-          </dd>
-          <dt className="text-muted-foreground">Tanggal bayar</dt>
-          <dd>{formatTanggal(new Date(`${data.tanggalBayar}T12:00:00Z`), zona, "panjang")}</dd>
-          {data.catatan && (
-            <>
-              <dt className="text-muted-foreground">Catatan</dt>
-              <dd className="whitespace-pre-wrap">{data.catatan}</dd>
-            </>
-          )}
-        </dl>
-      ) : (
-        <p className="text-body" data-nominal>
-          Belum diisi
-        </p>
-      )}
-
-      <Dialog open={edit} onOpenChange={setEdit}>
-        <DialogContent size="md">
-          <form
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              simpan();
-            }}
-            className="flex min-h-0 flex-col"
-          >
-            <DialogHeader className="flex-row items-center gap-4">
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-primary-fill text-primary-on">
-                <Wallet aria-hidden className="size-6" />
-              </span>
-              <div className="flex min-w-0 flex-col gap-1">
-                <DialogTitle className="text-section">{data ? "Ubah pembayaran" : "Catat pembayaran"}</DialogTitle>
-                <DialogDescription>Satu nominal per kunjungan, berdasarkan tanggal bayar.</DialogDescription>
-              </div>
-            </DialogHeader>
-            <DialogBody className="flex flex-col gap-4">
-              {final && data && (
-                <Alert tone="info" title="Pemeriksaan sudah final">
-                  Perubahan pembayaran dicatat dengan alasan dan tidak mengubah isi rekam medis.
-                </Alert>
-              )}
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field
-                  id="nominal-bayar"
-                  label="Nominal pembayaran (Rp)"
-                  error={err.nominal}
-                  hint="Isi 0 jika tidak ada biaya."
-                >
-                  {(a) => (
-                    <Input
-                      {...a}
-                      inputMode="numeric"
-                      value={form.nominal}
-                      maxLength={20}
-                      onChange={(e) => setForm({ ...form, nominal: e.target.value })}
-                      onBlur={() => {
-                        const n = parseRupiah(form.nominal);
-                        if (n !== null) setForm((f) => ({ ...f, nominal: formatAngka(n) }));
-                      }}
-                    />
-                  )}
-                </Field>
-                <Field id="tanggal-bayar" label="Tanggal bayar" error={err.tanggalBayar}>
-                  {(a) => (
-                    <DateInput
-                      {...a}
-                      value={form.tanggalBayar}
-                      onValueChange={(v) => setForm({ ...form, tanggalBayar: v })}
-                    />
-                  )}
-                </Field>
-                <Field
-                  id="catatan-bayar"
-                  label="Catatan pembayaran"
-                  optional
-                  error={err.catatan}
-                  className="md:col-span-2"
-                >
-                  {(a) => (
-                    <Input
-                      {...a}
-                      value={form.catatan}
-                      maxLength={500}
-                      onChange={(e) => setForm({ ...form, catatan: e.target.value })}
-                    />
-                  )}
-                </Field>
-              </div>
-              {final && data && (
-                <Field id="alasan-bayar" label="Alasan perubahan" error={err.alasan}>
-                  {(a) => (
-                    <Textarea
-                      {...a}
-                      rows={2}
-                      maxLength={500}
-                      value={alasan}
-                      onChange={(e) => setAlasan(e.target.value)}
-                    />
-                  )}
-                </Field>
-              )}
-            </DialogBody>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" variant="outline">
-                  Batal
-                </Button>
-              </DialogClose>
-              <Button type="submit" variant="primary" loading={sibuk}>
-                <Save /> Simpan pembayaran
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {riwayat.length > 0 && (
-        <div className="flex flex-col gap-2 border-t border-border pt-4">
-          <h4 className="text-caption font-medium text-muted-foreground">Riwayat perubahan setelah finalisasi</h4>
-          <ul className="flex flex-col gap-2 text-body" aria-label="Riwayat perubahan pembayaran">
-            {riwayat.map((r) => (
-              <li key={r.id} className="rounded-field bg-surface-subtle p-3">
-                <p>
-                  {r.nominalSebelum === null ? "Belum diisi" : formatRupiah(r.nominalSebelum)} →{" "}
-                  {r.nominalSesudah === null ? "Dihapus" : formatRupiah(r.nominalSesudah)}
-                </p>
-                <p className="text-caption text-muted-foreground">
-                  {formatTanggal(new Date(r.dibuatAt), zona, "panjang")} {formatJam(new Date(r.dibuatAt), zona)} ·
-                  Alasan: {r.alasan}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <Dialog open={hapus} onOpenChange={setHapus}>
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle>Hapus catatan pembayaran?</DialogTitle>
-            <DialogDescription>Pembayaran kunjungan ini akan kembali berstatus belum diisi.</DialogDescription>
-          </DialogHeader>
-          {final && (
-            <DialogBody>
-              <Field id="alasan-hapus-bayar" label="Alasan" error={err.alasan}>
-                {(a) => (
-                  <Textarea
-                    {...a}
-                    rows={2}
-                    maxLength={500}
-                    value={alasan}
-                    onChange={(e) => setAlasan(e.target.value)}
-                  />
-                )}
-              </Field>
-            </DialogBody>
-          )}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline" autoFocus>
-                Batal
-              </Button>
-            </DialogClose>
-            <Button
-              type="button"
-              variant="destructive"
-              loading={sibuk}
-              onClick={() =>
-                mulai(async () => {
-                  const r = await aksiHapusPembayaran(pemeriksaanId, data?.revisi ?? 0, final ? alasan : null);
-                  if (r.ok) {
-                    setData(null);
-                    setHapus(false);
-                    toast.success("Catatan pembayaran dihapus");
-                    if (final) router.refresh();
-                  } else {
-                    setErr(r.fieldErrors ?? {});
-                    toast.error(r.error ?? "Pembayaran gagal dihapus");
-                  }
-                })
-              }
-            >
-              Hapus pembayaran
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </section>
-  );
-}
-
-async function cetakOtomatis(pemeriksaanId: string) {
-  const j = window.brinadental;
-  if (!j?.printer || !j.dokumen) return;
-  try {
-    const p = await j.printer.pengaturan();
-    if (!p.otomatis) return;
-    const r = await j.dokumen.cetakLangsung(
-      jalurDokumen("pembayaran", pemeriksaanId, null, p.ukuran),
-      "Bukti-pembayaran.pdf",
-    );
-    if (r.ok) {
-      await aksiCatatDokumen("pembayaran", pemeriksaanId, "cetak", null);
-      toast.success(`Bukti pembayaran dicetak ke ${r.perangkat ?? "printer bawaan"}`);
-    } else {
-      toast.error(
-        `Bukti pembayaran belum tercetak${r.alasan ? `: ${r.alasan}` : ""}. Cetak ulang dari tombol Cetak bukti.`,
-      );
-    }
-  } catch {
-    toast.error("Bukti pembayaran belum tercetak. Cetak ulang dari tombol Cetak bukti.");
-  }
 }

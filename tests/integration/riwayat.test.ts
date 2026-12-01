@@ -6,6 +6,17 @@ import { seedTindakanSintetis } from "../../scripts/tindakan.mjs";
 import { siapkanDatabase } from "../support/db";
 import { jenisPasienSchema, kondisiBaruSchema, kondisiUbahSchema, masterTindakanSchema } from "@/lib/schemas/master";
 import { pembayaranSchema } from "@/lib/schemas/pembayaran";
+
+const bayarPas = (nominal: string, tanggalBayar: string) =>
+  pembayaranSchema.parse({
+    item: [{ jenis: "LAINNYA", masterTindakanId: null, nama: "Biaya kunjungan", jumlah: "1", tarif: nominal }],
+    potongan: null,
+    metode: "TUNAI",
+    metodeKeterangan: "",
+    uangDiterima: nominal,
+    tanggalBayar,
+    catatan: "",
+  });
 import { pasienSchema } from "@/lib/schemas/pasien";
 import { drafSchema, type DrafInput } from "@/lib/schemas/pemeriksaan";
 import { addHari, tanggalKey } from "@/lib/time";
@@ -139,35 +150,15 @@ describe("dashboard (AC-16)", () => {
     const f1 = await finalkan(a, {
       tindakLanjut: { tidakAda: false, instruksi: "Kontrol uji", tanggalKontrol: addHari(hariIni, 7) },
     });
-    await bayar.simpanPembayaran(
-      f1,
-      0,
-      pembayaranSchema.parse({ nominal: "100.000", tanggalBayar: hariIni, catatan: "" }),
-      null,
-    );
+    await bayar.simpanPembayaran(f1, 0, bayarPas("100.000", hariIni), null);
     const d = await kunjungan(b);
-    await bayar.simpanPembayaran(
-      d.id,
-      0,
-      pembayaranSchema.parse({ nominal: "50.000", tanggalBayar: hariIni, catatan: "" }),
-      null,
-    );
+    await bayar.simpanPembayaran(d.id, 0, bayarPas("50.000", hariIni), null);
     const kemarin = await kunjungan(b);
-    await bayar.simpanPembayaran(
-      kemarin.id,
-      0,
-      pembayaranSchema.parse({ nominal: "70.000", tanggalBayar: addHari(hariIni, -1), catatan: "" }),
-      null,
-    );
+    await bayar.simpanPembayaran(kemarin.id, 0, bayarPas("70.000", addHari(hariIni, -1)), null);
     const batal = await kunjungan(a, {
       tindakLanjut: { tidakAda: false, instruksi: "Kontrol batal", tanggalKontrol: addHari(hariIni, 3) },
     });
-    await bayar.simpanPembayaran(
-      batal.id,
-      0,
-      pembayaranSchema.parse({ nominal: "999", tanggalBayar: hariIni, catatan: "" }),
-      null,
-    );
+    await bayar.simpanPembayaran(batal.id, 0, bayarPas("999", hariIni), null);
     await sah.batalkanPemeriksaan(batal.id, "Batal untuk uji dashboard");
     const lama = await kunjungan(a, {
       waktuKunjungan: new Date(Date.now() - 20 * 86_400_000).toISOString(),
@@ -313,7 +304,13 @@ describe("data master", () => {
     });
     await master.simpanMasterTindakan(
       id,
-      masterTindakanSchema.parse({ nama: "Nama diganti", kodeIcd9cm: "SIN.78", memerlukanConsent: true, aktif: false }),
+      masterTindakanSchema.parse({
+        nama: "Nama diganti",
+        kodeIcd9cm: "SIN.78",
+        memerlukanConsent: true,
+        tarif: "",
+        aktif: false,
+      }),
     );
     const { daftarMasterTindakan } = await import("@/server/master/tindakan");
     expect((await daftarMasterTindakan()).some((m) => m.id === id)).toBe(false);

@@ -6,8 +6,8 @@ Keputusan yang melengkapi `PRD.md` dan `DESIGN_SYSTEM.md`. Ditetapkan 29 Novembe
 
 | # | Topik | Keputusan |
 |---|---|---|
-| 1 | Nominal pembayaran | Satu nominal total per kunjungan. Tabel tindakan hanya berisi nama, jumlah, gigi terkait (opsional). |
-| 2 | Entri pembayaran | Satu entri per kunjungan (nominal + tanggal bayar + catatan opsional); koreksi tercatat di audit dengan alasan. |
+| 1 | Nominal pembayaran | **Diperbarui 1 Desember 2026: mode tarif PRD §6.6 diaktifkan.** Tagihan per kunjungan berisi tindakan dari pemeriksaan (tarif awal dari Data Master bila diisi, dapat disesuaikan dokter) dan biaya tambahan manual (obat, bahan medis, lainnya). Satu pengurangan per tagihan, nominal atau persen, wajib alasan. Subtotal, total, kembalian, sisa, dan status (Belum dibayar, Dibayar sebagian, Lunas, Tanpa biaya) dihitung sistem. Tarif disalin saat transaksi sehingga perubahan Data Master tidak mengubah histori. Pembayaran lama tetap tampil sebagai "Nominal tercatat" tanpa status lunas. Sebelumnya: satu nominal total per kunjungan tanpa tarif. |
+| 2 | Entri pembayaran | Satu pembayaran per kunjungan, tanpa cicilan (dipilih 1 Desember 2026). Bila kurang, status "Dibayar sebagian" dan sisa ditampilkan; pelunasan dicatat dengan mengubah pembayaran itu (wajib alasan setelah final). Metode Tunai, Transfer, QRIS, Debit, Lainnya (dengan keterangan); non-tunai tidak boleh melebihi total. Nomor transaksi `TRX-YYYYMMDD-NNNN` per tanggal bayar, tidak dipakai ulang; pembayaran lama mempertahankan nomor kuitansi `KW-…` yang dulu tercetak. Koreksi tercatat di audit dan `pembayaran_revisi` dengan rincian sebelum/sesudah. |
 | 3 | Kewajiban consent | Master Tindakan memiliki flag `memerlukan consent`. Tindakan di luar master ditentukan dokter saat input. |
 | 4 | Status kunjungan | Draf, Final, Koreksi, Batal (Batal wajib alasan). Terpisah dari status pembayaran dan SATUSEHAT. |
 | 5 | Alergi/riwayat baru saat pemeriksaan | Dapat diubah dari workspace; memperbarui profil pasien (dengan riwayat perubahan) dan tersimpan di snapshot kunjungan. |

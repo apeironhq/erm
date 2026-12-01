@@ -1180,22 +1180,73 @@ try {
         ]),
       `tindakan ${JSON.stringify(rows)}`,
     );
-    const teks = await page.locator("main").innerText();
-    assert(!/Lunas|Belum lunas|Total tagihan|Subtotal|Tarif/.test(teks), "tampil tagihan atau status lunas");
+    await page.locator("[data-pembayaran]").getByText("Belum ada tagihan").waitFor();
   });
 
-  await step("pembayaran: belum diisi berbeda dari nol dan klik ganda satu entri", async () => {
-    const panel = page.locator("[data-pembayaran]");
-    assert((await panel.locator("[data-nominal]").innerText()) === "Belum diisi", "nominal awal bukan belum diisi");
-    await panel.getByRole("button", { name: "Catat pembayaran" }).click();
-    await page.getByLabel("Nominal pembayaran (Rp)").fill("150000");
-    await page.getByLabel("Nominal pembayaran (Rp)").press("Tab");
-    assert((await page.getByLabel("Nominal pembayaran (Rp)").inputValue()) === "150.000", "format rupiah");
-    await page.getByRole("dialog").getByRole("button", { name: "Simpan pembayaran" }).dblclick();
-    await panel.locator("[data-nominal]").getByText("Rp150.000").waitFor();
-    const n = await sql(app, "SELECT nominal::int FROM pembayaran WHERE pemeriksaan_id = $1", [keduaPemeriksaanId]);
-    assert(n.length === 1 && n[0].nominal === 150000, `pembayaran ${JSON.stringify(n)}`);
-  });
+  await step(
+    "pembayaran: tagihan dari tindakan, biaya tambahan, potongan, kembalian, klik ganda satu entri",
+    async () => {
+      await sql(app, "UPDATE master_tindakan SET tarif = 125000 WHERE nama = 'Tindakan sintetis A (data uji)'");
+      await page.reload();
+      const panel = page.locator("[data-pembayaran]");
+      await panel.getByText("Belum ada tagihan").waitFor();
+      await panel.getByRole("button", { name: "Buat tagihan" }).click();
+      const editor = panel.locator("[data-editor-tagihan]");
+      const tarifA = editor.getByLabel("Tarif Tindakan sintetis A (data uji)");
+      assert((await tarifA.inputValue()) === "125.000", `tarif master ${await tarifA.inputValue()}`);
+      const tarifManual = editor.getByLabel("Tarif Tindakan manual uji (data uji)");
+      assert((await tarifManual.inputValue()) === "", "tindakan manual mendapat tarif karangan");
+      await tarifManual.fill("50000");
+      await tarifManual.press("Tab");
+      assert((await tarifManual.inputValue()) === "50.000", "format rupiah");
+      await editor.getByRole("button", { name: "Biaya tambahan" }).click();
+      await editor.getByLabel("Nama biaya").fill("Obat kumur (data uji)");
+      await editor.getByLabel("Tarif Obat kumur (data uji)").fill("25000");
+      // 2×125.000 + 3×50.000 + 25.000
+      await editor.locator("[data-subtotal]").getByText("Rp425.000").waitFor();
+      await editor.getByRole("button", { name: "Tambah pengurangan" }).click();
+      await editor.getByRole("radio", { name: "%" }).click();
+      await editor.getByLabel("Persentase pengurangan").fill("10");
+      await editor.getByLabel("Alasan pengurangan").fill("Keluarga staf (data uji)");
+      await editor.locator("[data-total]").getByText("Rp382.500").waitFor();
+      await editor.getByRole("radio", { name: "Tunai" }).click();
+      await editor.getByLabel("Uang diterima (Rp)").fill("400000");
+      await editor.locator("[data-kembalian]").getByText("Rp17.500").waitFor();
+      await page.screenshot({ path: path.join(evidence, "pembayaran-editor.png") });
+      await editor.getByRole("button", { name: "Simpan pembayaran" }).dblclick();
+      await panel.locator("[data-total]").getByText("Rp382.500").waitFor();
+      await panel.locator('[data-status-bayar="LUNAS"]').waitFor();
+      const n = await sql(
+        app,
+        `SELECT nominal::int, total::int, uang_diterima::int, potongan::int, metode::text, nomor_transaksi,
+              (SELECT count(*)::int FROM pembayaran_item i WHERE i.pembayaran_id = b.id) AS item,
+              (SELECT tarif_master::int FROM pembayaran_item i WHERE i.pembayaran_id = b.id AND urutan = 0) AS tarif_master
+         FROM pembayaran b WHERE pemeriksaan_id = $1`,
+        [keduaPemeriksaanId],
+      );
+      assert(
+        n.length === 1 &&
+          n[0].nominal === 382500 &&
+          n[0].total === 382500 &&
+          n[0].uang_diterima === 400000 &&
+          n[0].potongan === 42500 &&
+          n[0].metode === "TUNAI" &&
+          n[0].item === 3 &&
+          n[0].tarif_master === 125000 &&
+          /^TRX-\d{8}-\d{4}$/.test(n[0].nomor_transaksi),
+        `pembayaran ${JSON.stringify(n)}`,
+      );
+      await page.screenshot({ path: path.join(evidence, "pembayaran-tersimpan.png") });
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(evidence, "pembayaran-tersimpan-gelap.png") });
+      await page.emulateMedia({ colorScheme: null });
+      await sql(app, "UPDATE master_tindakan SET tarif = 999000 WHERE nama = 'Tindakan sintetis A (data uji)'");
+      await page.reload();
+      await page.locator("[data-pembayaran] [data-total]").getByText("Rp382.500").waitFor();
+      await page.locator("[data-pembayaran]").getByText("2 × Rp125.000").waitFor();
+    },
+  );
 
   await step("finalisasi: dialog tinjau menolak data belum lengkap lalu mengunci (AC-14)", async () => {
     await page.getByRole("button", { name: "Finalisasi" }).click();
@@ -1262,14 +1313,22 @@ try {
     const sebelum = await versiBerlaku();
     await page.getByRole("tab", { name: "Tindakan" }).click();
     const panel = page.locator("[data-pembayaran]");
-    await panel.getByRole("button", { name: "Ubah pembayaran" }).click();
-    await page.getByLabel("Nominal pembayaran (Rp)").fill("175.000");
-    await page.getByRole("dialog").getByRole("button", { name: "Simpan pembayaran" }).click();
+    await panel.getByRole("button", { name: "Ubah tagihan" }).click();
+    const editor = panel.locator("[data-editor-tagihan]");
+    await editor.getByLabel("Uang diterima (Rp)").fill("300000");
+    await editor.locator("[data-sisa]").getByText("Rp82.500").waitFor();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForTimeout(400);
+    await editor.locator("[data-sisa]").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(evidence, "pembayaran-editor-gelap.png") });
+    await page.emulateMedia({ colorScheme: null });
+    await editor.getByRole("button", { name: "Simpan perubahan" }).click();
     await page.getByText("Alasan minimal 5 karakter").waitFor();
-    await page.getByLabel("Alasan perubahan").fill("Salah input nominal (data uji)");
-    await page.getByRole("dialog").getByRole("button", { name: "Simpan pembayaran" }).click();
-    await panel.locator("[data-nominal]").getByText("Rp175.000").waitFor();
-    await panel.getByText("Rp150.000 → Rp175.000").waitFor();
+    await editor.getByLabel("Alasan perubahan").fill("Salah input nominal (data uji)");
+    await editor.getByRole("button", { name: "Simpan perubahan" }).click();
+    await panel.locator('[data-status-bayar="SEBAGIAN"]').waitFor();
+    await panel.locator("[data-sisa]").getByText("Rp82.500").waitFor();
+    await panel.getByText("Dibayar Rp382.500 dari Rp382.500 → Dibayar Rp300.000 dari Rp382.500").waitFor();
     assert((await versiBerlaku()) === sebelum, "versi klinis berubah karena pembayaran");
     const r = await sql(app, "SELECT alasan FROM pembayaran_revisi WHERE pemeriksaan_id = $1", [keduaPemeriksaanId]);
     assert(r.length === 1 && r[0].alasan === "Salah input nominal (data uji)", `revisi ${JSON.stringify(r)}`);
@@ -1366,7 +1425,7 @@ try {
     assert((await angka("hari-ini")) === ref.hari_ini, `hari ini ${await angka("hari-ini")} vs ${ref.hari_ini}`);
     assert((await angka("draf")) === ref.draf, `draf ${await angka("draf")} vs ${ref.draf}`);
     assert((await angka("pembayaran")) === Number(ref.bayar), `bayar ${await angka("pembayaran")} vs ${ref.bayar}`);
-    assert(Number(ref.bayar) === 175000, `pembayaran hari ini ${ref.bayar}`);
+    assert(Number(ref.bayar) === 300000, `pembayaran hari ini ${ref.bayar}`);
     assert(
       !(await page.getByText("Belum ada pemeriksaan untuk periode ini.").isVisible()),
       "tren kosong padahal ada data",
@@ -1397,7 +1456,11 @@ try {
     await page.getByRole("tab", { name: "Identitas" }).click();
     await page.getByText("Identitas saat disahkan").waitFor();
     await page.getByRole("tab", { name: "Tindakan" }).click();
-    await page.getByText("Rp175.000").first().waitFor();
+    await page.getByText("Rp382.500").first().waitFor();
+    await page
+      .getByText(/Dibayar Rp300.000 · Dibayar sebagian/)
+      .first()
+      .waitFor();
     await page.screenshot({ path: path.join(evidence, "t8-riwayat-detail.png") });
     await page.goto(`${origin}/riwayat?q=tidak-ada-pasien`);
     await page.getByText("Tidak ada riwayat yang cocok").waitFor();

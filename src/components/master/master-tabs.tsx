@@ -46,7 +46,7 @@ import { KELAS_NADA, type Nada } from "@/components/ui/identitas";
 import { toast } from "@/components/ui/toast";
 import type { ActionState } from "@/lib/action-state";
 import { cn } from "@/lib/cn";
-import { formatAngka } from "@/lib/format";
+import { formatAngka, formatRupiah, parseRupiah } from "@/lib/format";
 import { LABEL_SIMBOL, LABEL_WARNA, SIMBOL_GIGI, SIMBOL_PERMUKAAN, WARNA_KONDISI } from "@/lib/schemas/master";
 import { formatTanggal, type ZonaPraktik } from "@/lib/time";
 
@@ -56,6 +56,7 @@ export type DataMaster = {
     nama: string;
     kodeIcd9cm: string | null;
     memerlukanConsent: boolean;
+    tarif: number | null;
     aktif: boolean;
     sintetis: boolean;
     dipakai: number;
@@ -515,7 +516,13 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
   );
 }
 
-type FormTindakan = { nama: string; kodeIcd9cm: string; memerlukanConsent: "" | "ya" | "tidak"; aktif: boolean };
+type FormTindakan = {
+  nama: string;
+  kodeIcd9cm: string;
+  memerlukanConsent: "" | "ya" | "tidak";
+  tarif: string;
+  aktif: boolean;
+};
 
 function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
   const [edit, setEdit] = React.useState<{ id: number | null; form: FormTindakan } | null>(null);
@@ -529,9 +536,10 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
             nama: t.nama,
             kodeIcd9cm: t.kodeIcd9cm ?? "",
             memerlukanConsent: t.memerlukanConsent ? "ya" : "tidak",
+            tarif: t.tarif === null ? "" : formatAngka(t.tarif),
             aktif: t.aktif,
           }
-        : { nama: "", kodeIcd9cm: "", memerlukanConsent: "", aktif: true },
+        : { nama: "", kodeIcd9cm: "", memerlukanConsent: "", tarif: "", aktif: true },
     });
   };
   const f = edit?.form;
@@ -548,8 +556,8 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
         </Button>
       </div>
       <p className="px-5 pb-3 text-caption text-muted-foreground">
-        Nama dan kebutuhan consent disalin ke pemeriksaan saat dipilih, sehingga perubahan di sini tidak mengubah
-        catatan lama. Tarif tidak digunakan.
+        Nama, kebutuhan consent, dan tarif disalin saat dipakai, sehingga perubahan di sini tidak mengubah catatan atau
+        tagihan lama. Tarif menjadi nilai awal tagihan dan tetap bisa disesuaikan per kunjungan.
       </p>
       {daftar.length === 0 ? (
         <EmptyState
@@ -564,6 +572,7 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
               <TableHead>Nama tindakan</TableHead>
               <TableHead className="w-32">ICD-9-CM</TableHead>
               <TableHead className="w-36">Consent</TableHead>
+              <TableHead className="w-36 text-right">Tarif</TableHead>
               <TableHead className="w-28 text-right">Dipakai</TableHead>
               <TableHead className="w-28">Status</TableHead>
               <TableHead className="w-16">
@@ -579,6 +588,13 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
                 </TableCell>
                 <TableCell className="font-mono">{t.kodeIcd9cm ?? "—"}</TableCell>
                 <TableCell>{t.memerlukanConsent ? "Perlu consent" : "Tidak perlu"}</TableCell>
+                <TableCell className="text-right tabular">
+                  {t.tarif === null ? (
+                    <span className="text-muted-foreground">Belum diisi</span>
+                  ) : (
+                    formatRupiah(t.tarif)
+                  )}
+                </TableCell>
                 <TableCell className="text-right tabular">{formatAngka(t.dipakai)}</TableCell>
                 <TableCell>
                   <StatusAktif aktif={t.aktif} />
@@ -612,6 +628,7 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
                   nama: f.nama,
                   kodeIcd9cm: f.kodeIcd9cm,
                   memerlukanConsent: f.memerlukanConsent === "" ? null : f.memerlukanConsent === "ya",
+                  tarif: f.tarif,
                   aktif: f.aktif,
                 }),
               "Master tindakan disimpan",
@@ -629,6 +646,27 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
                 value={f.kodeIcd9cm}
                 maxLength={20}
                 onChange={(e) => ubah({ kodeIcd9cm: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field
+            id="tarif-master-tindakan"
+            label="Tarif (Rp)"
+            optional
+            error={err.tarif}
+            hint="Kosongkan bila tarif ditentukan saat pembayaran"
+          >
+            {(a) => (
+              <Input
+                {...a}
+                inputMode="numeric"
+                value={f.tarif}
+                maxLength={20}
+                onChange={(e) => ubah({ tarif: e.target.value })}
+                onBlur={() => {
+                  const n = parseRupiah(f.tarif);
+                  if (n !== null) ubah({ tarif: formatAngka(n) });
+                }}
               />
             )}
           </Field>

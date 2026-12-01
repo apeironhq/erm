@@ -4,6 +4,8 @@ Tanggal uji: 1 Desember 2026. Mesin: Windows 11 Home x64. Seluruh data uji sinte
 
 ## Batasan dari keputusan proyek
 
+> Diperbarui 1 Desember 2026: batasan di bawah tidak berlaku lagi sejak mode tarif diaktifkan. Lihat `PEMBAYARAN-REPORT.md`.
+
 PRD AC-11 dan KEPUTUSAN #1 menetapkan satu nominal pembayaran per kunjungan, tanpa tarif per tindakan, total tagihan, atau status lunas. Kuitansi karena itu memuat rincian tindakan dengan jumlahnya, satu **Total dibayar** dari transaksi tercatat beserta terbilang, dan status **Diterima** (ditambah "dikoreksi" bila pembayaran pernah diubah). Tidak ada nominal per tindakan yang dikarang.
 
 ## Yang dibangun

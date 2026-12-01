@@ -3,6 +3,7 @@ import { LegendaOdontogram } from "@/components/odontogram/legenda";
 import { LABEL_KEPUTUSAN, LABEL_METODE, LABEL_PEMBERI, susunRantai } from "@/lib/consent";
 import { formatRupiah } from "@/lib/format";
 import { LABEL_DENTISI, labelPermukaan } from "@/lib/odontogram";
+import { LABEL_METODE as LABEL_METODE_BAYAR, LABEL_STATUS_BAYAR } from "@/lib/tagihan";
 import { JENIS_KELAMIN, LABEL_STATUS_INFO, type StatusInfo } from "@/lib/schemas/pasien";
 import { formatTanggalIso, formatUmur, hitungUmur, type ZonaPraktik } from "@/lib/time";
 import type { KopDokumen, StatusDokumen } from "@/server/dokumen";
@@ -336,11 +337,20 @@ export function Pembayaran({ d, zona }: { d: DetailRiwayat; zona: ZonaPraktik })
       ) : (
         <>
           <div className="dk-nominal">
-            <span>Nominal dibayar</span>
-            <strong>{formatRupiah(b.nominal)}</strong>
+            <span>{b.tagihan ? "Total tagihan" : "Nominal dibayar"}</span>
+            <strong>{formatRupiah(b.tagihan?.total ?? b.nominal)}</strong>
           </div>
           <Rincian
             baris={[
+              ["Nomor transaksi", b.nomorTransaksi, { mono: true }],
+              ["Status", LABEL_STATUS_BAYAR[b.status]],
+              ...(b.tagihan
+                ? ([
+                    ["Dibayar", formatRupiah(b.nominal)],
+                    ["Sisa", b.tagihan.sisa > 0 ? formatRupiah(b.tagihan.sisa) : null],
+                  ] satisfies BarisRincian[])
+                : []),
+              ["Metode", b.metode ? LABEL_METODE_BAYAR[b.metode] : null],
               ["Tanggal bayar", formatTanggalIso(b.tanggalBayar)],
               ["Terakhir diubah", waktuLengkap(b.diubahAt, zona)],
               ["Catatan", b.catatan],

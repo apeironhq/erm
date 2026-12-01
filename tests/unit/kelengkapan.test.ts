@@ -72,9 +72,18 @@ describe("skema tindakan dan pembayaran", () => {
   });
 
   it("nominal rupiah: nol sah, belum diisi ditolak", () => {
-    const p = (nominal: string) => pembayaranSchema.safeParse({ nominal, tanggalBayar: "2026-11-29", catatan: "" });
-    expect(p("0").data?.nominal).toBe(0);
-    expect(p("Rp 1.250.000").data?.nominal).toBe(1250000);
+    const p = (nominal: string) =>
+      pembayaranSchema.safeParse({
+        item: [],
+        potongan: null,
+        metode: "TUNAI",
+        metodeKeterangan: "",
+        uangDiterima: nominal,
+        tanggalBayar: "2026-11-29",
+        catatan: "",
+      });
+    expect(p("0").data?.uangDiterima).toBe(0);
+    expect(p("Rp 1.250.000").data?.uangDiterima).toBe(1250000);
     expect(p("").success).toBe(false);
     expect(p("1,5").success).toBe(false);
     expect(formatRupiah(0)).toBe("Rp0");

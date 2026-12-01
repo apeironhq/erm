@@ -311,18 +311,29 @@ Textarea instruksi/catatan dokter, tanggal kontrol bila diperlukan, serta penand
 
 #### Tab 6 — Tindakan & Pembayaran
 
-Default sesuai kebutuhan klien: tabel baris tindakan dengan `Nama tindakan`, `Jumlah`, dan aksi edit/hapus dalam draf; tombol `Tambah tindakan`. Dokter memasukkan nominal pembayaran secara manual pada area terpisah dengan format rupiah. Jumlah adalah bilangan bulat positif. Nominal belum diisi berbeda dari Rp0. Tidak perlu menampilkan keranjang kasir, metode pembayaran online, total tagihan atau badge lunas tanpa data tagihan.
+Tabel baris tindakan dengan `Nama tindakan`, `Jumlah`, dan aksi edit/hapus dalam draf; tombol `Tambah tindakan`. Jumlah adalah bilangan bulat positif. Di bawahnya panel **Pembayaran kunjungan** (mode tarif aktif sejak 1 Desember 2026, KEPUTUSAN #1–2), bukan modul kasir terpisah:
+
+- **Belum ada tagihan**: kotak garis putus-putus berisi jumlah tindakan yang akan masuk dan tombol `Buat tagihan`.
+- **Editor inline** dua kolom (≥ 1280 px; menumpuk di bawahnya). Kiri: tabel rincian. Baris tindakan dari pemeriksaan hanya mengizinkan ubah tarif, dengan keterangan asal tarif (`tarif master`, `Disesuaikan dari master Rp…`, atau `tarif master belum diisi`). Biaya tambahan memiliki jenis (Obat, Bahan medis, Biaya lain), nama, jumlah, tarif, dan tombol hapus. `Samakan dengan tindakan` muncul bila tindakan berubah. Kanan: ringkasan di permukaan `surface-subtle` yang menempel saat menggulir: subtotal, pengurangan (Rp/% + alasan), garis putus-putus ala struk, total tagihan ukuran `section`, metode sebagai pilihan tersegmentasi, uang diterima dengan tombol `Uang pas`, kembalian/sisa yang diperbarui langsung (`aria-live`), status, tanggal, catatan, dan alasan perubahan bila sudah final.
+- **Tersimpan**: badge status bertitik di judul (Lunas = success, Dibayar sebagian = warning, Belum dibayar = danger, Tanpa biaya dan Nominal tercatat = neutral), baris meta `TRX-… · tanggal · metode` dengan nomor transaksi mono, daftar rincian, dan ringkasan angka. Sisa pembayaran memakai warna warning. Peringatan muncul bila tindakan kunjungan berubah setelah tagihan dicatat.
+- Angka selalu tabular dan rata kanan; satu aksen (primary) hanya untuk aksi utama dan pilihan aktif.
 
 ```
 Tindakan medis                                       [+ Tambah tindakan]
 Nama tindakan                    Jumlah               Aksi
 [ Pilih / isi tindakan    ]      [ 1  ]                [Hapus]
 ─────────────────────────────────────────────────────────────────────
-Nominal pembayaran (Rp)          [                     ]
-Catatan pembayaran               [opsional sesuai kebutuhan]
+Pembayaran kunjungan  ● Lunas                [Ubah tagihan] [Cetak struk]
+Rincian            Jml   Tarif (Rp)  Subtotal │ Subtotal        Rp425.000
+Tambal komposit      2   [125.000]   250.000  │ Pengurangan 10%  −42.500
+Obat kumur (obat)    1   [ 25.000]    25.000  │ - - - - - - - - - - - - -
+[+ Biaya tambahan]                            │ Total tagihan   Rp382.500
+                                              │ Metode [Tunai|Transfer|QRIS…]
+                                              │ Uang diterima [400.000][Uang pas]
+                                              │ Kembalian        Rp17.500
 ```
 
-Jika mode tarif disetujui, barulah tampilkan tarif satuan, subtotal, total tagihan dan status pembayaran yang dihitung dari data sah. Jangan tampilkan mode tarif secara default. Pembayaran yang dikoreksi setelah finalisasi medis mengikuti alur koreksi/audit, tanpa membuka ulang isi klinis final. Dokter dapat menyimpan catatan medis meskipun pembayaran belum dicatat.
+Pembayaran lama yang tercatat sebelum mode tarif ditampilkan sebagai `Nominal tercatat` tanpa status lunas, dengan aksi `Lengkapi rincian`. Pembayaran yang dikoreksi setelah finalisasi medis mengikuti alur koreksi/audit, tanpa membuka ulang isi klinis final. Dokter dapat menyimpan catatan medis meskipun pembayaran belum dicatat.
 
 #### Finalisasi dan koreksi
 
@@ -514,7 +525,7 @@ Jika pengguna menutup jendela, berpindah pasien atau logout saat ada perubahan b
 - [ ] Identitas pasien, alergi, status draf/final dan konteks kunjungan jelas.
 - [ ] Odontogram diuji nomor FDI, permukaan, orientasi, simbol, mode dentisi, riwayat dan keyboard.
 - [ ] Consent tidak tercentang otomatis; metode bukti dan isi disetujui dokter.
-- [ ] Nominal pembayaran manual adalah default; tidak muncul status lunas tanpa tagihan.
+- [ ] Status lunas hanya muncul bila tagihan tercatat; tarif tidak dikarang bila Data Master kosong.
 - [ ] Dashboard dan tabel menangani loading, empty, error, data panjang dan data besar tanpa mock produksi.
 - [ ] Fokus, kontras, label, tooltip, urutan keyboard dan reduced motion diuji pada kedua tema.
 - [ ] Dialog update mendukung semua state, tidak mengganggu pemeriksaan aktif dan tidak mengklaim sukses palsu.

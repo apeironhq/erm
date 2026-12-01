@@ -289,6 +289,10 @@ body:has(.dk-dokumen, .dk-struk) [data-sonner-toaster] {
   white-space: nowrap;
 }
 
+.dk-tabel th.dk-angka {
+  text-align: right;
+}
+
 .dk-kode {
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: 8.5pt;
@@ -576,4 +580,115 @@ body:has(.dk-dokumen, .dk-struk) [data-sonner-toaster] {
 
 .dk-dokumen[data-kertas="a5"] .dk-tabel td {
   padding: 1.2mm 2mm;
+}
+
+/* Perhitungan tagihan pada kuitansi A4/A5: blok rata kanan, angka tabular. */
+.dk-penutup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86mm;
+  gap: 10mm;
+  align-items: start;
+  break-inside: avoid;
+}
+
+.dk-penutup-kiri {
+  display: flex;
+  flex-direction: column;
+  gap: 3mm;
+}
+
+.dk-hitung {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2mm;
+  font-size: 9.5pt;
+}
+
+.dk-hitung > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6mm;
+}
+
+.dk-hitung dt,
+.dk-hitung dd {
+  margin: 0;
+}
+
+.dk-hitung dt {
+  color: var(--muted-foreground);
+}
+
+.dk-hitung dd {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dk-hitung-ket {
+  display: block;
+  font-size: 8pt;
+}
+
+.dk-hitung-total {
+  margin: 1mm 0;
+  padding: 2mm 0;
+  border-top: 0.3mm dashed var(--dk-garis);
+  border-bottom: 0.3mm dashed var(--dk-garis);
+}
+
+.dk-hitung-total dt {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.dk-hitung-total dd {
+  font-size: 14pt;
+  font-weight: 600;
+}
+
+.dk-hitung-sisa dt,
+.dk-hitung-sisa dd {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-penutup {
+  grid-template-columns: minmax(0, 1fr) 62mm;
+  gap: 6mm;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-hitung {
+  gap: 0.8mm;
+  font-size: 8.5pt;
+}
+
+.dk-dokumen[data-kertas="a5"] .dk-hitung-total dd {
+  font-size: 12pt;
+}
+
+/* Rincian struk thermal: nama di baris sendiri, jumlah × tarif dan subtotal di bawahnya. */
+.dk-struk-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1mm;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dk-struk-item li {
+  break-inside: avoid;
+}
+
+.dk-struk-item-nama {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.dk-struk-item-hitung {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+  font-variant-numeric: tabular-nums;
 }

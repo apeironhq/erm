@@ -51,12 +51,18 @@ const TABEL = [
   "profil_praktik",
 ];
 
+// Kolom asli yang harus tetap sama; kolom baru dari migrasi berikutnya diperiksa terpisah.
+const KOLOM_ASLI: Record<string, string> = {
+  pembayaran: "id, pemeriksaan_id, nominal, tanggal_bayar, catatan, revisi, dibuat_at, diubah_at",
+};
+
 async function sidik(db: string) {
   const hasil: Record<string, string> = {};
   for (const t of TABEL) {
+    const sumber = KOLOM_ASLI[t] ? `(SELECT ${KOLOM_ASLI[t]} FROM "${t}")` : `"${t}"`;
     const [r] = await sql<{ n: number; h: string | null }>(
       db,
-      `SELECT count(*)::int AS n, md5(string_agg(row_to_json(x)::text, '|' ORDER BY row_to_json(x)::text)) AS h FROM "${t}" x`,
+      `SELECT count(*)::int AS n, md5(string_agg(row_to_json(x)::text, '|' ORDER BY row_to_json(x)::text)) AS h FROM ${sumber} x`,
     );
     hasil[t] = `${r.n}:${r.h}`;
   }
@@ -153,6 +159,13 @@ beforeAll(async () => {
       ],
     }),
   );
+  // Pembayaran format lama: satu nominal tanpa rincian, sudah pernah dikoreksi (revisi 2).
+  await sql(
+    DB,
+    `INSERT INTO pembayaran (id, pemeriksaan_id, nominal, tanggal_bayar, catatan, revisi, diubah_at)
+     VALUES (gen_random_uuid(), $1, 175000, '2026-11-20', 'Tunai', 2, now())`,
+    [id],
+  );
 });
 
 afterAll(async () => {
@@ -171,6 +184,23 @@ describe("pembaruan struktur data", () => {
     const { verifikasiRantaiAudit } = await import("@/server/audit");
     expect((await verifikasiRantaiAudit()).utuh).toBe(true);
     expect(await sql(DB, `SELECT 1 FROM pengaturan_backup WHERE id = 1`)).toHaveLength(1);
+    const [rm] = await sql<{ nomor_rm: string }>(DB, `SELECT nomor_rm FROM pasien LIMIT 1`);
+    expect(await sql(DB, `SELECT nomor_transaksi, nominal::int, total, subtotal, metode FROM pembayaran`)).toEqual([
+      {
+        nomor_transaksi: `KW-20261120-${rm.nomor_rm.replace(/[^A-Za-z0-9]/g, "").toUpperCase()}-01-R2`,
+        nominal: 175000,
+        total: null,
+        subtotal: null,
+        metode: null,
+      },
+    ]);
+    const bayar = await import("@/server/pembayaran/service");
+    const [{ pemeriksaan_id }] = await sql<{ pemeriksaan_id: string }>(DB, `SELECT pemeriksaan_id FROM pembayaran`);
+    expect((await bayar.ambilPembayaran(pemeriksaan_id)).pembayaran).toMatchObject({
+      nominal: 175000,
+      tagihan: null,
+      status: "TERCATAT",
+    });
   });
 
   it("migrasi yang gagal dibatalkan seluruhnya dan data dapat dipulihkan dari backup PRE_UPDATE (AC-23)", async () => {

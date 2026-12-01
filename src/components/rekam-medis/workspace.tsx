@@ -37,7 +37,8 @@ import { TabConsent } from "./tab-consent";
 import { TabIdentitas } from "./tab-identitas";
 import { TabOdontogram } from "./tab-odontogram";
 import { TabTindakLanjut } from "./tab-tindak-lanjut";
-import { PanelPembayaran, TabTindakan } from "./tab-tindakan";
+import { PanelPembayaran } from "./panel-pembayaran";
+import { TabTindakan } from "./tab-tindakan";
 import type { DataWorkspace, IsiWorkspace, PasienWorkspace } from "./tipe";
 import { useAutosave, type StatusSimpan } from "./use-autosave";
 
@@ -312,6 +313,8 @@ export function Workspace({ data }: { data: DataWorkspace }) {
                 statusPemeriksaan={data.status}
                 zona={data.zona}
                 onKotor={setBayarKotor}
+                tindakan={isi.tindakan}
+                master={data.masterTindakan}
               />
             </div>
           </TabsContent>

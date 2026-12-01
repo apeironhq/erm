@@ -466,19 +466,77 @@ model Tindakan {
   @@map("tindakan")
 }
 
+enum MetodeBayar {
+  TUNAI
+  TRANSFER
+  QRIS
+  DEBIT
+  LAINNYA
+}
+
+enum JenisPotongan {
+  NOMINAL
+  PERSEN
+}
+
+enum JenisItemBayar {
+  TINDAKAN
+  OBAT
+  BAHAN
+  LAINNYA
+}
+
+/// nominal = jumlah yang diakui sebagai pembayaran (uang diterima dikurangi kembalian).
+/// total NULL berarti pembayaran lama tanpa rincian tagihan.
 model Pembayaran {
-  id            String      @id @default(uuid(7)) @db.Uuid
-  pemeriksaanId String      @unique @map("pemeriksaan_id") @db.Uuid
-  pemeriksaan   Pemeriksaan @relation(fields: [pemeriksaanId], references: [id])
-  nominal       BigInt
-  tanggalBayar  DateTime    @map("tanggal_bayar") @db.Date
-  catatan       String?
-  revisi        Int         @default(1)
-  dibuatAt      DateTime    @default(now()) @map("dibuat_at") @db.Timestamptz(6)
-  diubahAt      DateTime    @updatedAt @map("diubah_at") @db.Timestamptz(6)
+  id               String           @id @default(uuid(7)) @db.Uuid
+  pemeriksaanId    String           @unique @map("pemeriksaan_id") @db.Uuid
+  pemeriksaan      Pemeriksaan      @relation(fields: [pemeriksaanId], references: [id])
+  nomorTransaksi   String           @unique @map("nomor_transaksi")
+  nominal          BigInt
+  tanggalBayar     DateTime         @map("tanggal_bayar") @db.Date
+  catatan          String?
+  metode           MetodeBayar?
+  metodeKeterangan String?          @map("metode_keterangan")
+  subtotal         BigInt?
+  potonganJenis    JenisPotongan?   @map("potongan_jenis")
+  potonganNilai    BigInt?          @map("potongan_nilai")
+  potonganAlasan   String?          @map("potongan_alasan")
+  potongan         BigInt?
+  total            BigInt?
+  uangDiterima     BigInt?          @map("uang_diterima")
+  revisi           Int              @default(1)
+  dibuatAt         DateTime         @default(now()) @map("dibuat_at") @db.Timestamptz(6)
+  diubahAt         DateTime         @updatedAt @map("diubah_at") @db.Timestamptz(6)
+  item             PembayaranItem[]
 
   @@index([tanggalBayar])
   @@map("pembayaran")
+}
+
+/// Rincian tagihan. Tarif disalin saat dicatat sehingga perubahan Data Master tidak mengubah histori.
+model PembayaranItem {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  pembayaranId     String         @map("pembayaran_id") @db.Uuid
+  pembayaran       Pembayaran     @relation(fields: [pembayaranId], references: [id], onDelete: Cascade)
+  urutan           Int
+  jenis            JenisItemBayar
+  masterTindakanId Int?           @map("master_tindakan_id")
+  nama             String
+  jumlah           Int
+  tarif            BigInt
+  tarifMaster      BigInt?        @map("tarif_master")
+  subtotal         BigInt
+
+  @@unique([pembayaranId, urutan])
+  @@map("pembayaran_item")
+}
+
+model NomorTransaksiHarian {
+  tanggal  DateTime @id @db.Date
+  terakhir Int
+
+  @@map("nomor_transaksi_harian")
 }
 
 model PembayaranRevisi {
@@ -491,6 +549,8 @@ model PembayaranRevisi {
   tanggalSesudah DateTime?   @map("tanggal_sesudah") @db.Date
   catatanSebelum String?     @map("catatan_sebelum")
   catatanSesudah String?     @map("catatan_sesudah")
+  rincianSebelum Json?       @map("rincian_sebelum")
+  rincianSesudah Json?       @map("rincian_sesudah")
   alasan         String
   dibuatAt       DateTime    @default(now()) @map("dibuat_at") @db.Timestamptz(6)
 
