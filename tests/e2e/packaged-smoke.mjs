@@ -188,10 +188,17 @@ try {
       { timeout: 20_000 },
     );
     const panel = page.locator("[data-pembayaran]");
-    await panel.getByRole("button", { name: "Catat pembayaran" }).click();
-    await page.getByLabel("Nominal pembayaran (Rp)").fill("0");
-    await page.getByRole("dialog").getByRole("button", { name: "Simpan pembayaran" }).click();
-    await panel.locator("[data-nominal]").getByText("Rp0").waitFor();
+    await panel.getByRole("button", { name: "Buat tagihan" }).click();
+    const editor = panel.locator("[data-editor-tagihan]");
+    await editor.getByLabel("Tarif Tindakan paket").fill("75000");
+    await editor.getByRole("radio", { name: "QRIS" }).click();
+    await editor.locator("[data-total]").getByText("Rp75.000").waitFor();
+    await editor.getByRole("button", { name: "Simpan pembayaran" }).click();
+    await panel.locator('[data-status-bayar="LUNAS"]').waitFor();
+    await panel
+      .locator("[data-nomor-transaksi]")
+      .getByText(/^TRX-\d{8}-\d{4}$/)
+      .waitFor();
     await page.getByRole("button", { name: "Finalisasi" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByText("Minimal satu diagnosis").waitFor({ timeout: 30_000 });

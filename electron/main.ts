@@ -376,6 +376,7 @@ function createWindow() {
     minHeight: min.height,
     show: false,
     title: "BrinaDental ERM",
+    icon: paths.icon,
     titleBarStyle: "hidden",
     titleBarOverlay: colors.titleBarOverlay,
     backgroundColor: colors.backgroundColor,
