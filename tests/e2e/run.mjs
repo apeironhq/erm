@@ -1191,7 +1191,7 @@ try {
       const panel = page.locator("[data-pembayaran]");
       await panel.getByText("Belum ada tagihan").waitFor();
       await panel.getByRole("button", { name: "Buat tagihan" }).click();
-      const editor = panel.locator("[data-editor-tagihan]");
+      const editor = page.locator("[data-editor-tagihan]");
       const tarifA = editor.getByLabel("Tarif Tindakan sintetis A (data uji)");
       assert((await tarifA.inputValue()) === "125.000", `tarif master ${await tarifA.inputValue()}`);
       const tarifManual = editor.getByLabel("Tarif Tindakan manual uji (data uji)");
@@ -1199,18 +1199,20 @@ try {
       await tarifManual.fill("50000");
       await tarifManual.press("Tab");
       assert((await tarifManual.inputValue()) === "50.000", "format rupiah");
-      await editor.getByRole("button", { name: "Biaya tambahan" }).click();
+      await editor.getByRole("button", { name: "Tambah biaya" }).click();
       await editor.getByLabel("Nama biaya").fill("Obat kumur (data uji)");
       await editor.getByLabel("Tarif Obat kumur (data uji)").fill("25000");
       // 2×125.000 + 3×50.000 + 25.000
       await editor.locator("[data-subtotal]").getByText("Rp425.000").waitFor();
       await editor.getByRole("button", { name: "Tambah pengurangan" }).click();
-      await editor.getByRole("radio", { name: "%" }).click();
+      await editor.getByLabel("Jenis pengurangan").click();
+      await page.getByRole("option", { name: "Persen (%)" }).click();
       await editor.getByLabel("Persentase pengurangan").fill("10");
       await editor.getByLabel("Alasan pengurangan").fill("Keluarga staf (data uji)");
       await editor.locator("[data-total]").getByText("Rp382.500").waitFor();
-      await editor.getByRole("radio", { name: "Tunai" }).click();
-      await editor.getByLabel("Uang diterima (Rp)").fill("400000");
+      await editor.getByLabel("Metode pembayaran").click();
+      await page.getByRole("option", { name: "Tunai" }).click();
+      await editor.getByLabel("Uang diterima").fill("400000");
       await editor.locator("[data-kembalian]").getByText("Rp17.500").waitFor();
       await page.screenshot({ path: path.join(evidence, "pembayaran-editor.png") });
       await editor.getByRole("button", { name: "Simpan pembayaran" }).dblclick();
@@ -1236,6 +1238,9 @@ try {
           /^TRX-\d{8}-\d{4}$/.test(n[0].nomor_transaksi),
         `pembayaran ${JSON.stringify(n)}`,
       );
+      await page.locator("[data-editor-tagihan]").waitFor({ state: "detached" });
+      await panel.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(300);
       await page.screenshot({ path: path.join(evidence, "pembayaran-tersimpan.png") });
       await page.emulateMedia({ colorScheme: "dark" });
       await page.waitForTimeout(400);
@@ -1244,7 +1249,15 @@ try {
       await sql(app, "UPDATE master_tindakan SET tarif = 999000 WHERE nama = 'Tindakan sintetis A (data uji)'");
       await page.reload();
       await page.locator("[data-pembayaran] [data-total]").getByText("Rp382.500").waitFor();
-      await page.locator("[data-pembayaran]").getByText("2 × Rp125.000").waitFor();
+      await page.locator("[data-pembayaran]").getByRole("button", { name: "Lihat rincian tagihan" }).click();
+      const lihat = page.locator("[data-lihat-tagihan]");
+      await lihat.locator("[data-total]").getByText("Rp382.500").waitFor();
+      await page.screenshot({ path: path.join(evidence, "pembayaran-lihat.png") });
+      const barisA = lihat.locator('[data-item-tagihan="TINDAKAN"]').first();
+      await barisA.getByText("Rp125.000", { exact: true }).waitFor();
+      assert(!(await barisA.innerText()).includes("999.000"), "tarif master baru menulis ulang histori");
+      await page.keyboard.press("Escape");
+      await lihat.waitFor({ state: "detached" });
     },
   );
 
@@ -1314,9 +1327,49 @@ try {
     await page.getByRole("tab", { name: "Tindakan" }).click();
     const panel = page.locator("[data-pembayaran]");
     await panel.getByRole("button", { name: "Ubah tagihan" }).click();
-    const editor = panel.locator("[data-editor-tagihan]");
-    await editor.getByLabel("Uang diterima (Rp)").fill("300000");
+    const editor = page.locator("[data-editor-tagihan]");
+    await editor.getByLabel("Uang diterima").fill("300000");
     await editor.locator("[data-sisa]").getByText("Rp82.500").waitFor();
+    const ukuranAsal = await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.isVisible())
+        .getContentSize(),
+    );
+    for (const [w, h, nama] of [
+      [1366, 720, "pembayaran-editor-1366.png"],
+      [1093, 576, "pembayaran-editor-1366-125.png"],
+    ]) {
+      await app.evaluate(
+        ({ BrowserWindow }, s) => {
+          const win = BrowserWindow.getAllWindows().find((x) => x.isVisible());
+          if (win.isMaximized()) win.unmaximize();
+          win.setMinimumSize(400, 300);
+          win.setContentSize(s.w, s.h);
+        },
+        { w, h },
+      );
+      await page.waitForFunction((s) => Math.abs(window.innerHeight - s.h) <= 2, { h }, { timeout: 5_000 });
+      await page.waitForTimeout(200);
+      const muat = await page.evaluate(() => {
+        const d = document.querySelector("[data-editor-tagihan]")?.closest('[role="dialog"]');
+        const r = d?.getBoundingClientRect();
+        const body = d?.querySelector(
+          "[data-editor-tagihan] > div.overflow-y-auto, [data-editor-tagihan] > div:nth-child(2)",
+        );
+        return {
+          dalam: !!r && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth,
+          gulirX: body ? body.scrollWidth - body.clientWidth : 0,
+        };
+      });
+      assert(muat.dalam, `modal tagihan keluar layar pada ${w}×${h}`);
+      assert(muat.gulirX <= 1, `modal tagihan bergulir horizontal pada ${w}×${h}`);
+      await page.screenshot({ path: path.join(evidence, nama) });
+    }
+    await app.evaluate(({ BrowserWindow }, [w, h]) => {
+      BrowserWindow.getAllWindows()
+        .find((x) => x.isVisible())
+        .setContentSize(w, h);
+    }, ukuranAsal);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForTimeout(400);
     await editor.locator("[data-sisa]").scrollIntoViewIfNeeded();

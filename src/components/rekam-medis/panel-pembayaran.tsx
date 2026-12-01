@@ -1,7 +1,21 @@
 "use client";
 
-import { RadioGroup as RadioPrimitive } from "radix-ui";
-import { Pencil, Plus, Printer, RefreshCw, Save, Trash2, Wallet, X } from "lucide-react";
+import {
+  Eye,
+  Minus,
+  Pencil,
+  Percent,
+  Plus,
+  Printer,
+  ReceiptText,
+  RefreshCw,
+  Save,
+  StickyNote,
+  Trash2,
+  UserRound,
+  Wallet,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -23,8 +37,8 @@ import {
 import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { pilihan, pilihanRadix } from "@/components/ui/pilihan";
 import { Select } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -141,7 +155,7 @@ function formAwal(
     potonganJenis: t?.potongan?.jenis ?? "NOMINAL",
     potonganNilai: t?.potongan ? formatAngka(t.potongan.nilai) : "",
     potonganAlasan: t?.potongan?.alasan ?? "",
-    metode: data?.metode ?? null,
+    metode: data ? data.metode : "TUNAI",
     metodeKeterangan: data?.metodeKeterangan ?? "",
     uangDiterima: data ? formatAngka(t?.uangDiterima ?? data.nominal) : "",
     tanggalBayar: data?.tanggalBayar ?? tanggalKey(new Date(), zona),
@@ -166,6 +180,7 @@ export function PanelPembayaran({
   onKotor,
   tindakan,
   master,
+  kunjungan,
 }: {
   pemeriksaanId: string;
   awal: DataPembayaran | null;
@@ -175,6 +190,7 @@ export function PanelPembayaran({
   onKotor: (kotor: boolean) => void;
   tindakan: TindakanWorkspace[];
   master: MasterTindakanItem[];
+  kunjungan: InfoKunjungan;
 }) {
   const [data, setData] = React.useState(awal);
   const router = useRouter();
@@ -182,6 +198,7 @@ export function PanelPembayaran({
   const [alasan, setAlasan] = React.useState("");
   const [err, setErr] = React.useState<Record<string, string>>({});
   const [hapus, setHapus] = React.useState(false);
+  const [lihat, setLihat] = React.useState(false);
   const [sibuk, mulai] = React.useTransition();
   const final = statusPemeriksaan === "FINAL";
   const batal = statusPemeriksaan === "BATAL";
@@ -250,44 +267,65 @@ export function PanelPembayaran({
             {LABEL_STATUS_BAYAR[data.status]}
           </Badge>
         )}
-        {!batal && !form && (
+        {!batal && (
           <div className="ml-auto flex flex-wrap gap-2">
-            <Button type="button" variant={data ? "outline" : "primary"} size="sm" onClick={buka}>
-              {data ? <Pencil /> : <Wallet />}{" "}
-              {data ? (data.tagihan ? "Ubah tagihan" : "Lengkapi rincian") : "Buat tagihan"}
-            </Button>
-            {data && (
-              <Button asChild variant="outline" size="sm">
-                <Link href={jalurPratinjau("pembayaran", pemeriksaanId)}>
-                  <Printer /> Cetak struk
-                </Link>
-              </Button>
-            )}
-            {data && (
-              <Button type="button" variant="ghost" size="sm" onClick={() => setHapus(true)}>
-                <Trash2 /> Hapus
+            {data ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Lihat rincian tagihan"
+                  title="Lihat rincian tagihan"
+                  onClick={() => setLihat(true)}
+                >
+                  <Eye />
+                </Button>
+                <Button type="button" variant="outline" onClick={buka}>
+                  <Pencil /> {data.tagihan ? "Ubah tagihan" : "Lengkapi rincian"}
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href={jalurPratinjau("pembayaran", pemeriksaanId)}>
+                    <Printer /> Lihat &amp; cetak struk
+                  </Link>
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setHapus(true)}>
+                  <Trash2 /> Hapus
+                </Button>
+              </>
+            ) : (
+              <Button type="button" variant="primary" onClick={buka}>
+                <Plus /> Buat tagihan
               </Button>
             )}
           </div>
         )}
       </div>
 
-      {form ? (
-        <EditorTagihan
-          form={form}
-          setForm={setForm}
-          err={err}
-          tindakan={tindakan}
-          master={master}
-          perluAlasan={final && !!data}
-          alasan={alasan}
-          setAlasan={setAlasan}
-          sibuk={sibuk}
-          baru={!data}
-          onBatal={() => setForm(null)}
-          onSimpan={() => simpan(form)}
-        />
-      ) : data ? (
+      <Dialog open={form !== null} onOpenChange={(o) => !o && setForm(null)}>
+        <DialogContent dismissible={false} className="w-[min(1100px,calc(100vw-32px))]">
+          {form && (
+            <EditorTagihan
+              form={form}
+              setForm={setForm}
+              err={err}
+              tindakan={tindakan}
+              master={master}
+              kunjungan={kunjungan}
+              zona={zona}
+              perluAlasan={final && !!data}
+              alasan={alasan}
+              setAlasan={setAlasan}
+              sibuk={sibuk}
+              baru={!data}
+              onBatal={() => setForm(null)}
+              onSimpan={() => simpan(form)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {data ? (
         <>
           {berubah && !batal && (
             <Alert
@@ -302,10 +340,55 @@ export function PanelPembayaran({
               Tagihan tersimpan tidak ikut berubah. Sesuaikan agar rincian sama dengan tindakan yang dilakukan.
             </Alert>
           )}
-          <RingkasanTersimpan data={data} zona={zona} />
+          <RingkasanRingkas data={data} zona={zona} />
+          <Dialog open={lihat} onOpenChange={setLihat}>
+            <DialogContent className="w-[min(960px,calc(100vw-32px))]">
+              <DialogHeader className="flex-row items-center gap-4">
+                <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-primary-fill text-primary-on">
+                  <ReceiptText aria-hidden className="size-6" />
+                </span>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <DialogTitle className="flex flex-wrap items-center gap-3 text-section">
+                    Rincian tagihan
+                    <Badge tone={NADA_STATUS[data.status]} titik>
+                      {LABEL_STATUS_BAYAR[data.status]}
+                    </Badge>
+                  </DialogTitle>
+                  <DialogDescription className="font-mono">{data.nomorTransaksi}</DialogDescription>
+                </div>
+              </DialogHeader>
+              <DialogBody data-lihat-tagihan>
+                <RingkasanTersimpan data={data} zona={zona} />
+              </DialogBody>
+              <DialogFooter>
+                <DialogClose asChild>
+                  <Button type="button" variant="outline">
+                    Tutup
+                  </Button>
+                </DialogClose>
+                <Button asChild variant="outline">
+                  <Link href={jalurPratinjau("pembayaran", pemeriksaanId)}>
+                    <Printer /> Lihat &amp; cetak struk
+                  </Link>
+                </Button>
+                {!batal && (
+                  <Button
+                    type="button"
+                    variant="primary"
+                    onClick={() => {
+                      setLihat(false);
+                      buka();
+                    }}
+                  >
+                    <Pencil /> Ubah tagihan
+                  </Button>
+                )}
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </>
       ) : (
-        <div className="flex flex-col gap-1 rounded-[16px] border border-dashed border-border px-5 py-6" data-nominal>
+        <div className="flex flex-col gap-1 rounded-[16px] border border-dashed border-border px-5 py-5" data-nominal>
           <p className="text-body font-medium">Belum ada tagihan</p>
           <p className="text-body text-muted-foreground">
             {tindakan.length > 0
@@ -421,55 +504,151 @@ function GarisStruk() {
   return <div aria-hidden className="my-1 border-t border-dashed border-control-border" />;
 }
 
-function RingkasanTersimpan({ data, zona }: { data: DataPembayaran; zona: ZonaPraktik }) {
+/** Ringkasan satu baris di panel; rincian lengkap dibuka lewat tombol lihat. */
+function RingkasanRingkas({ data, zona }: { data: DataPembayaran; zona: ZonaPraktik }) {
   const t = data.tagihan;
-  const meta = [
-    formatTanggal(new Date(`${data.tanggalBayar}T12:00:00Z`), zona, "panjang"),
-    data.metode
-      ? data.metode === "LAINNYA" && data.metodeKeterangan
-        ? data.metodeKeterangan
-        : LABEL_METODE[data.metode]
-      : null,
-  ].filter(Boolean);
-  return (
-    <div className="flex flex-col gap-4">
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body text-muted-foreground">
-        <span className="font-mono text-foreground" data-nomor-transaksi>
+  const metode = data.metode
+    ? data.metode === "LAINNYA" && data.metodeKeterangan
+      ? data.metodeKeterangan
+      : LABEL_METODE[data.metode]
+    : "Tidak dicatat";
+  const kolom: { label: string; nilai: React.ReactNode; attr?: Record<string, string>; kelas?: string }[] = [
+    {
+      label: "Nomor",
+      nilai: (
+        <span className="font-mono" data-nomor-transaksi>
           {data.nomorTransaksi}
         </span>
-        {meta.map((m) => (
-          <span key={m} className="before:mr-3 before:content-['·']">
-            {m}
-          </span>
-        ))}
-      </p>
-      {t ? (
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-          <ul
-            className="flex flex-col divide-y divide-border rounded-[16px] border border-border"
-            aria-label="Rincian tagihan"
+      ),
+    },
+    {
+      label: "Tanggal bayar",
+      nilai: formatTanggal(new Date(`${data.tanggalBayar}T12:00:00Z`), zona, "pendek"),
+    },
+    { label: "Metode", nilai: metode },
+    ...(t
+      ? [
+          {
+            label: "Total tagihan",
+            nilai: <span className="text-panel font-semibold">{formatRupiah(t.total)}</span>,
+            attr: { "data-total": "" },
+          },
+          {
+            label: data.metode === "TUNAI" ? "Uang diterima" : "Dibayar",
+            nilai: formatRupiah(t.uangDiterima),
+            attr: { "data-nominal": "" },
+          },
+          ...(t.sisa > 0
+            ? [
+                {
+                  label: "Sisa",
+                  nilai: formatRupiah(t.sisa),
+                  attr: { "data-sisa": "" },
+                  kelas: "text-warning font-semibold",
+                },
+              ]
+            : t.kembalian > 0
+              ? [{ label: "Kembalian", nilai: formatRupiah(t.kembalian) }]
+              : []),
+        ]
+      : [
+          {
+            label: "Nominal tercatat",
+            nilai: <span className="text-panel font-semibold">{formatRupiah(data.nominal)}</span>,
+            attr: { "data-nominal": "" },
+          },
+        ]),
+  ];
+  return (
+    <div className="flex flex-col gap-3">
+      <dl className="grid grid-cols-2 gap-y-4 rounded-[16px] border border-border py-4 sm:grid-cols-3 xl:flex xl:flex-wrap">
+        {kolom.map((k) => (
+          <div
+            key={k.label}
+            className="flex min-w-0 flex-col justify-center gap-1 px-5 xl:min-w-fit xl:flex-1 xl:border-l xl:border-border xl:first:border-l-0"
+            {...k.attr}
           >
-            {t.item.length === 0 ? (
-              <li className="px-4 py-3 text-body text-muted-foreground">Tidak ada rincian biaya</li>
-            ) : (
-              t.item.map((i, n) => (
-                <li key={n} className="flex items-baseline gap-4 px-4 py-3 text-body" data-item-tagihan={i.jenis}>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium">{i.nama}</p>
-                    <p className="text-caption text-muted-foreground tabular">
-                      {i.jenis !== "TINDAKAN" && `${LABEL_JENIS_ITEM[i.jenis]} · `}
-                      {i.jumlah} × {formatRupiah(i.tarif)}
-                      {i.tarifMaster !== null &&
-                        i.tarifMaster !== i.tarif &&
-                        ` · master ${formatRupiah(i.tarifMaster)}`}
-                    </p>
-                  </div>
-                  <span className="tabular">{formatRupiah(i.subtotal)}</span>
-                </li>
-              ))
-            )}
-          </ul>
-          <dl className="flex flex-col gap-2 rounded-[16px] bg-surface-subtle p-4 text-body" data-ringkasan-tagihan>
+            <dt className="text-caption text-muted-foreground">{k.label}</dt>
+            <dd className={cn("text-body whitespace-nowrap tabular", k.kelas)}>{k.nilai}</dd>
+          </div>
+        ))}
+      </dl>
+      {!t && (
+        <p className="text-caption text-muted-foreground">
+          Dicatat sebelum rincian tagihan tersedia, jadi tidak ada subtotal atau status lunas
+        </p>
+      )}
+      {data.catatan && (
+        <p className="text-body">
+          <span className="text-muted-foreground">Catatan </span>
+          <span className="whitespace-pre-wrap">{data.catatan}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function RingkasanTersimpan({ data, zona }: { data: DataPembayaran; zona: ZonaPraktik }) {
+  const t = data.tagihan;
+  const metode = data.metode
+    ? data.metode === "LAINNYA" && data.metodeKeterangan
+      ? data.metodeKeterangan
+      : LABEL_METODE[data.metode]
+    : "Tidak dicatat";
+  return (
+    <div className="flex flex-col gap-4">
+      <dl className="grid gap-x-8 gap-y-1 text-body sm:grid-cols-[repeat(2,max-content)]" data-meta-pembayaran>
+        <div className="flex gap-2">
+          <dt className="text-muted-foreground">Tanggal bayar</dt>
+          <dd>{formatTanggal(new Date(`${data.tanggalBayar}T12:00:00Z`), zona, "panjang")}</dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="text-muted-foreground">Metode</dt>
+          <dd>{metode}</dd>
+        </div>
+      </dl>
+      {t ? (
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
+          <div className="overflow-hidden rounded-[16px] border border-border">
+            <Table aria-label="Rincian tagihan">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Rincian</TableHead>
+                  <TableHead className="w-16 text-right">Jumlah</TableHead>
+                  <TableHead className="w-28 text-right">Tarif</TableHead>
+                  <TableHead className="w-28 text-right">Subtotal</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {t.item.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-muted-foreground">
+                      Tidak ada rincian biaya
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  t.item.map((i, n) => (
+                    <TableRow key={n} data-item-tagihan={i.jenis}>
+                      <TableCell>
+                        <span className="font-medium">{i.nama}</span>
+                        {(i.jenis !== "TINDAKAN" || (i.tarifMaster !== null && i.tarifMaster !== i.tarif)) && (
+                          <span className="block text-caption text-muted-foreground tabular">
+                            {i.jenis !== "TINDAKAN"
+                              ? LABEL_JENIS_ITEM[i.jenis]
+                              : `Disesuaikan dari master ${formatRupiah(i.tarifMaster!)}`}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular">{i.jumlah}</TableCell>
+                      <TableCell className="text-right tabular">{formatRupiah(i.tarif)}</TableCell>
+                      <TableCell className="text-right tabular">{formatRupiah(i.subtotal)}</TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          <dl className="flex flex-col gap-2 rounded-[16px] bg-surface-subtle p-5 text-body" data-ringkasan-tagihan>
             <Baris label="Subtotal" nilai={formatRupiah(t.subtotal)} redup />
             {t.potongan && (
               <Baris
@@ -503,7 +682,7 @@ function RingkasanTersimpan({ data, zona }: { data: DataPembayaran; zona: ZonaPr
           </dl>
         </div>
       ) : (
-        <div className="flex flex-col gap-2 rounded-[16px] bg-surface-subtle p-4 text-body">
+        <div className="flex flex-col gap-2 rounded-[16px] bg-surface-subtle p-5 text-body lg:max-w-[420px]">
           <Baris
             label="Nominal tercatat"
             nilai={<span className="text-section">{formatRupiah(data.nominal)}</span>}
@@ -526,12 +705,128 @@ function RingkasanTersimpan({ data, zona }: { data: DataPembayaran; zona: ZonaPr
   );
 }
 
+export type InfoKunjungan = { nama: string; nomorRm: string; nomorKunjungan: number; waktuKunjungan: string };
+
+const LABEL_METODE_PENDEK: Record<MetodeBayar, string> = {
+  TUNAI: "Tunai",
+  TRANSFER: "Transfer bank",
+  QRIS: "QRIS",
+  DEBIT: "Kartu debit",
+  LAINNYA: "Lainnya",
+};
+
+function JudulBagian({
+  id,
+  ikon: Ikon,
+  children,
+  aksi,
+}: {
+  id: string;
+  ikon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  children: React.ReactNode;
+  aksi?: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-9 items-center gap-2.5">
+      <Ikon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <h3 id={id} className="text-panel font-semibold">
+        {children}
+      </h3>
+      {aksi && <div className="ml-auto flex items-center gap-1">{aksi}</div>}
+    </div>
+  );
+}
+
+/** Baris label di kiri, isian di kanan, untuk kolom ringkasan yang rapat. */
+function BarisIsian({
+  id,
+  label,
+  error,
+  children,
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="grid grid-cols-[minmax(0,1fr)_184px] items-center gap-3">
+        <label htmlFor={id} className="text-body text-muted-foreground">
+          {label}
+        </label>
+        {children}
+      </div>
+      {error && (
+        <p id={`${id}-error`} className="text-right text-caption text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Stepper({
+  label,
+  value,
+  invalid,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  invalid?: boolean;
+  onChange: (v: string) => void;
+}) {
+  const n = Number(value) || 0;
+  const geser = (d: number) => onChange(String(Math.min(999, Math.max(1, n + d))));
+  return (
+    <div
+      className={cn(
+        "flex h-9 items-center rounded-field border border-field-line bg-field",
+        invalid && "border-danger",
+      )}
+    >
+      <button
+        type="button"
+        aria-label={`Kurangi ${label.toLowerCase()}`}
+        className="flex size-8 shrink-0 items-center justify-center rounded-l-field text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
+        disabled={n <= 1}
+        onClick={() => geser(-1)}
+      >
+        <Minus aria-hidden className="size-3.5" />
+      </button>
+      <input
+        aria-label={label}
+        aria-invalid={invalid}
+        inputMode="numeric"
+        maxLength={3}
+        className="h-full w-full min-w-0 bg-transparent text-center text-table tabular outline-none"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <button
+        type="button"
+        aria-label={`Tambah ${label.toLowerCase()}`}
+        className="flex size-8 shrink-0 items-center justify-center rounded-r-field text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground disabled:opacity-40"
+        disabled={n >= 999}
+        onClick={() => geser(1)}
+      >
+        <Plus aria-hidden className="size-3.5" />
+      </button>
+    </div>
+  );
+}
+
+const kartu = "flex flex-col gap-3 rounded-[16px] border border-border bg-surface p-4";
+
 function EditorTagihan({
   form: f,
   setForm,
   err,
   tindakan,
   master,
+  kunjungan,
+  zona,
   perluAlasan,
   alasan,
   setAlasan,
@@ -545,6 +840,8 @@ function EditorTagihan({
   err: Record<string, string>;
   tindakan: TindakanWorkspace[];
   master: MasterTindakanItem[];
+  kunjungan: InfoKunjungan;
+  zona: ZonaPraktik;
   perluAlasan: boolean;
   alasan: string;
   setAlasan: (v: string) => void;
@@ -566,6 +863,7 @@ function EditorTagihan({
   const tunai = f.metode === "TUNAI";
   const indeks = (kunci: string) => f.item.findIndex((i) => i.kunci === kunci);
   const galat = (kunci: string, kolom: string) => err[`item.${indeks(kunci)}.${kolom}`];
+  const uangDiisi = f.uangDiterima.trim() !== "";
 
   const pilihMetode = (m: MetodeBayar) => {
     const uang = angka(f.uangDiterima);
@@ -575,6 +873,27 @@ function EditorTagihan({
     });
   };
 
+  const tambahBiaya = () =>
+    setForm((v) =>
+      v
+        ? {
+            ...v,
+            item: [
+              ...v.item,
+              {
+                kunci: kunciBaru(),
+                jenis: "OBAT",
+                masterTindakanId: null,
+                nama: "",
+                jumlah: "1",
+                tarif: "",
+                tarifMaster: null,
+              },
+            ],
+          }
+        : v,
+    );
+
   return (
     <form
       noValidate
@@ -582,354 +901,435 @@ function EditorTagihan({
         e.preventDefault();
         onSimpan();
       }}
-      className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]"
+      className="flex min-h-0 flex-col"
       data-editor-tagihan
     >
-      <div className="flex min-w-0 flex-col gap-4">
-        <div className="overflow-x-auto rounded-[16px] border border-border">
-          <table className="w-full min-w-[680px] table-fixed text-body">
-            <colgroup>
-              <col />
-              <col className="w-20" />
-              <col className="w-36" />
-              <col className="w-32" />
-              <col className="w-12" />
-            </colgroup>
-            <thead>
-              <tr className="border-b border-border text-left text-caption text-muted-foreground">
-                <th className="px-4 py-2.5 font-medium">Rincian</th>
-                <th className="px-2 py-2.5 text-right font-medium">Jumlah</th>
-                <th className="px-2 py-2.5 text-right font-medium">Tarif (Rp)</th>
-                <th className="px-4 py-2.5 text-right font-medium">Subtotal</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {f.item.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-4 py-4 text-muted-foreground">
-                    Belum ada rincian. Tambahkan tindakan pada pemeriksaan atau biaya tambahan di bawah.
-                  </td>
-                </tr>
-              )}
-              {daftarTindakan.map((i) => {
-                const sub = (angka(i.jumlah) ?? 0) * (angka(i.tarif) ?? 0);
-                const tarif = angka(i.tarif);
-                return (
-                  <tr key={i.kunci} className="align-top" data-baris-tagihan="TINDAKAN">
-                    <td className="px-4 py-3">
-                      <p className="font-medium">{i.nama}</p>
-                      <p className="text-caption text-muted-foreground">
-                        {i.tarifMaster === null
-                          ? "Dari pemeriksaan · tarif master belum diisi"
-                          : tarif !== null && tarif !== i.tarifMaster
-                            ? `Disesuaikan dari master ${formatRupiah(i.tarifMaster)}`
-                            : "Dari pemeriksaan · tarif master"}
-                      </p>
-                    </td>
-                    <td className="px-2 py-3 text-right tabular">{i.jumlah}</td>
-                    <td className="px-2 py-2">
-                      <InputRupiah
-                        id={`tarif-${i.kunci}`}
-                        label={`Tarif ${i.nama}`}
-                        value={i.tarif}
-                        error={galat(i.kunci, "tarif")}
-                        onChange={(v) => ubahItem(i.kunci, { tarif: v })}
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-right tabular">{formatRupiah(sub)}</td>
-                    <td />
-                  </tr>
-                );
-              })}
-              {tambahan.map((i) => {
-                const sub = (angka(i.jumlah) ?? 0) * (angka(i.tarif) ?? 0);
-                return (
-                  <tr key={i.kunci} className="align-top" data-baris-tagihan={i.jenis}>
-                    <td className="px-4 py-2">
-                      <div className="flex gap-2">
-                        <Select
-                          aria-label="Jenis biaya"
-                          className="h-9 w-32 shrink-0"
-                          value={i.jenis}
-                          onValueChange={(v) => ubahItem(i.kunci, { jenis: v as JenisItem })}
-                          options={JENIS_TAMBAHAN.map((j) => ({ value: j, label: LABEL_JENIS_ITEM[j] }))}
-                        />
-                        <Input
-                          aria-label="Nama biaya"
-                          aria-invalid={!!galat(i.kunci, "nama")}
-                          placeholder="Nama obat, bahan, atau biaya"
-                          className="h-9"
-                          maxLength={200}
-                          value={i.nama}
-                          onChange={(e) => ubahItem(i.kunci, { nama: e.target.value })}
-                        />
-                      </div>
-                      {galat(i.kunci, "nama") && (
-                        <p className="mt-1 text-caption text-danger">{galat(i.kunci, "nama")}</p>
-                      )}
-                    </td>
-                    <td className="px-2 py-2">
-                      <Input
-                        aria-label={`Jumlah ${i.nama || "biaya"}`}
-                        aria-invalid={!!galat(i.kunci, "jumlah")}
-                        inputMode="numeric"
-                        className="h-9 text-right tabular"
-                        maxLength={3}
-                        value={i.jumlah}
-                        onChange={(e) => ubahItem(i.kunci, { jumlah: e.target.value })}
-                      />
-                      {galat(i.kunci, "jumlah") && (
-                        <p className="mt-1 text-caption text-danger">{galat(i.kunci, "jumlah")}</p>
-                      )}
-                    </td>
-                    <td className="px-2 py-2">
-                      <InputRupiah
-                        id={`tarif-${i.kunci}`}
-                        label={`Tarif ${i.nama || "biaya"}`}
-                        value={i.tarif}
-                        error={galat(i.kunci, "tarif")}
-                        onChange={(v) => ubahItem(i.kunci, { tarif: v })}
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-right tabular">{formatRupiah(sub)}</td>
-                    <td className="py-2 pr-2">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Hapus ${i.nama || "biaya tambahan"}`}
-                        onClick={() =>
-                          setForm((v) => (v ? { ...v, item: v.item.filter((x) => x.kunci !== i.kunci) } : v))
-                        }
-                      >
-                        <X />
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      <DialogHeader className="flex-row items-center gap-4">
+        <div className="flex items-center gap-4">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-primary-fill text-primary-on">
+            <Wallet aria-hidden className="size-6" />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <DialogTitle className="text-section">{baru ? "Buat tagihan" : "Ubah tagihan"}</DialogTitle>
+            <DialogDescription>Rincian biaya kunjungan dan pencatatan pembayaran</DialogDescription>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              setForm((v) =>
-                v
-                  ? {
-                      ...v,
-                      item: [
-                        ...v.item,
-                        {
-                          kunci: kunciBaru(),
-                          jenis: "OBAT",
-                          masterTindakanId: null,
-                          nama: "",
-                          jumlah: "1",
-                          tarif: "",
-                          tarifMaster: null,
-                        },
-                      ],
-                    }
-                  : v,
-              )
-            }
-          >
-            <Plus /> Biaya tambahan
-          </Button>
-          {perluSegar && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => ubah({ item: [...segar, ...tambahan] })}>
-              <RefreshCw /> Samakan dengan tindakan
-            </Button>
-          )}
-        </div>
-        {err.item && <p className="text-body text-danger">{err.item}</p>}
-        {perluAlasan && (
-          <Alert tone="info" title="Pemeriksaan sudah final">
-            Perubahan tagihan dicatat bersama alasannya dan tidak mengubah isi rekam medis.
-          </Alert>
-        )}
-      </div>
+      </DialogHeader>
 
-      <aside className="flex flex-col gap-4 rounded-[16px] bg-surface-subtle p-4 xl:sticky xl:top-4 xl:self-start">
-        <dl className="flex flex-col gap-2 text-body">
-          <Baris label="Subtotal" nilai={formatRupiah(h.subtotal)} redup data-subtotal />
-          {f.potonganAktif ? (
-            <div className="flex flex-col gap-2 rounded-field border border-border bg-surface p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-body font-medium">Pengurangan</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="Hapus pengurangan"
-                  onClick={() => ubah({ potonganAktif: false, potonganNilai: "", potonganAlasan: "" })}
-                >
-                  <X />
-                </Button>
-              </div>
-              <div className="flex gap-2">
-                <Segmen
-                  label="Jenis pengurangan"
+      <DialogBody className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <dl
+          className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[16px] border border-border bg-surface px-4 py-3 text-body lg:col-span-2"
+          data-info-kunjungan
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-subtle text-muted-foreground">
+              <UserRound aria-hidden className="size-4" />
+            </span>
+            <dt className="sr-only">Pasien</dt>
+            <dd className="truncate font-semibold">{kunjungan.nama}</dd>
+          </div>
+          <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
+          <div className="flex gap-2">
+            <dt className="text-muted-foreground">No. RM</dt>
+            <dd className="font-mono">{kunjungan.nomorRm}</dd>
+          </div>
+          <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
+          <div className="flex gap-2">
+            <dt className="text-muted-foreground">Kunjungan</dt>
+            <dd>
+              Ke-{kunjungan.nomorKunjungan} · {formatTanggal(new Date(kunjungan.waktuKunjungan), zona, "pendek")}
+            </dd>
+          </div>
+        </dl>
+        <div className="flex min-w-0 flex-col gap-4">
+          <section aria-labelledby="judul-rincian" className={kartu}>
+            <JudulBagian
+              id="judul-rincian"
+              ikon={ReceiptText}
+              aksi={
+                <>
+                  {perluSegar && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => ubah({ item: [...segar, ...tambahan] })}
+                    >
+                      <RefreshCw /> Samakan dengan tindakan
+                    </Button>
+                  )}
+                  <span className="text-caption text-muted-foreground tabular">{f.item.length} item</span>
+                </>
+              }
+            >
+              Rincian tagihan
+            </JudulBagian>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[540px] table-fixed text-table">
+                <colgroup>
+                  <col />
+                  <col className="w-[104px]" />
+                  <col className="w-28" />
+                  <col className="w-28" />
+                  <col className="w-9" />
+                </colgroup>
+                <thead>
+                  <tr className="text-left text-caption text-muted-foreground">
+                    <th className="rounded-l-[10px] bg-surface-subtle px-3 py-2 font-medium">Tindakan / biaya</th>
+                    <th className="bg-surface-subtle px-2 py-2 text-center font-medium">Jumlah</th>
+                    <th className="bg-surface-subtle px-2 py-2 text-right font-medium">Tarif (Rp)</th>
+                    <th className="bg-surface-subtle px-2 py-2 text-right font-medium">Subtotal</th>
+                    <th className="rounded-r-[10px] bg-surface-subtle" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {f.item.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-3 py-4 text-muted-foreground">
+                        Belum ada rincian. Tambahkan tindakan pada pemeriksaan atau biaya di bawah.
+                      </td>
+                    </tr>
+                  )}
+                  {daftarTindakan.map((i) => {
+                    const tarif = angka(i.tarif);
+                    return (
+                      <tr key={i.kunci} className="align-middle" data-baris-tagihan="TINDAKAN">
+                        <td className="px-3 py-2.5">
+                          <p className="font-medium">{i.nama}</p>
+                          <p className="text-caption text-muted-foreground">
+                            {i.tarifMaster === null
+                              ? "Tindakan · tarif master belum diisi"
+                              : tarif !== null && tarif !== i.tarifMaster
+                                ? `Tindakan · master ${formatRupiah(i.tarifMaster)}`
+                                : "Tindakan · tarif master"}
+                          </p>
+                        </td>
+                        <td className="px-2 py-2.5 text-center tabular">{i.jumlah}</td>
+                        <td className="px-2 py-2">
+                          <InputRupiah
+                            id={`tarif-${i.kunci}`}
+                            label={`Tarif ${i.nama}`}
+                            value={i.tarif}
+                            error={galat(i.kunci, "tarif")}
+                            onChange={(v) => ubahItem(i.kunci, { tarif: v })}
+                          />
+                        </td>
+                        <td className="px-2 py-2.5 text-right tabular">
+                          {formatRupiah((angka(i.jumlah) ?? 0) * (tarif ?? 0))}
+                        </td>
+                        <td />
+                      </tr>
+                    );
+                  })}
+                  {tambahan.map((i) => (
+                    <tr key={i.kunci} className="align-middle" data-baris-tagihan={i.jenis}>
+                      <td className="px-3 py-2">
+                        <div className="flex gap-2">
+                          <Select
+                            aria-label="Jenis biaya"
+                            className="h-9 w-24 shrink-0 text-table"
+                            value={i.jenis}
+                            onValueChange={(v) => ubahItem(i.kunci, { jenis: v as JenisItem })}
+                            options={JENIS_TAMBAHAN.map((j) => ({ value: j, label: LABEL_JENIS_ITEM[j] }))}
+                          />
+                          <Input
+                            aria-label="Nama biaya"
+                            aria-invalid={!!galat(i.kunci, "nama")}
+                            placeholder="Nama biaya"
+                            className="h-9 text-table"
+                            maxLength={200}
+                            value={i.nama}
+                            onChange={(e) => ubahItem(i.kunci, { nama: e.target.value })}
+                          />
+                        </div>
+                        {galat(i.kunci, "nama") && (
+                          <p className="mt-1 text-caption text-danger">{galat(i.kunci, "nama")}</p>
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        <Stepper
+                          label={`Jumlah ${i.nama || "biaya"}`}
+                          value={i.jumlah}
+                          invalid={!!galat(i.kunci, "jumlah")}
+                          onChange={(v) => ubahItem(i.kunci, { jumlah: v })}
+                        />
+                        {galat(i.kunci, "jumlah") && (
+                          <p className="mt-1 text-center text-caption text-danger">{galat(i.kunci, "jumlah")}</p>
+                        )}
+                      </td>
+                      <td className="px-2 py-2">
+                        <InputRupiah
+                          id={`tarif-${i.kunci}`}
+                          label={`Tarif ${i.nama || "biaya"}`}
+                          value={i.tarif}
+                          error={galat(i.kunci, "tarif")}
+                          onChange={(v) => ubahItem(i.kunci, { tarif: v })}
+                        />
+                      </td>
+                      <td className="px-2 py-2.5 text-right tabular">
+                        {formatRupiah((angka(i.jumlah) ?? 0) * (angka(i.tarif) ?? 0))}
+                      </td>
+                      <td className="py-2 text-right">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Hapus ${i.nama || "biaya tambahan"}`}
+                          onClick={() =>
+                            setForm((v) => (v ? { ...v, item: v.item.filter((x) => x.kunci !== i.kunci) } : v))
+                          }
+                        >
+                          <Trash2 />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <Button type="button" variant="outline" size="sm" onClick={tambahBiaya}>
+                <Plus /> Tambah biaya
+              </Button>
+            </div>
+            {err.item && <p className="text-table text-danger">{err.item}</p>}
+          </section>
+
+          <section aria-labelledby="judul-potongan" className={kartu}>
+            <JudulBagian
+              id="judul-potongan"
+              ikon={Percent}
+              aksi={
+                f.potonganAktif ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => ubah({ potonganAktif: false, potonganNilai: "", potonganAlasan: "" })}
+                  >
+                    <X /> Hapus pengurangan
+                  </Button>
+                ) : (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => ubah({ potonganAktif: true })}>
+                    <Plus /> Tambah pengurangan
+                  </Button>
+                )
+              }
+            >
+              Pengurangan biaya
+            </JudulBagian>
+            {f.potonganAktif && (
+              <div className="grid gap-3 sm:grid-cols-[160px_140px_minmax(0,1fr)] sm:items-start">
+                <Select
+                  aria-label="Jenis pengurangan"
                   value={f.potonganJenis}
-                  onChange={(v) => ubah({ potonganJenis: v as "NOMINAL" | "PERSEN", potonganNilai: "" })}
+                  onValueChange={(v) => ubah({ potonganJenis: v as "NOMINAL" | "PERSEN", potonganNilai: "" })}
                   options={[
-                    { value: "NOMINAL", label: "Rp" },
-                    { value: "PERSEN", label: "%" },
+                    { value: "NOMINAL", label: "Nominal (Rp)" },
+                    { value: "PERSEN", label: "Persen (%)" },
                   ]}
                 />
+                <div>
+                  <div className="relative">
+                    <Input
+                      aria-label={f.potonganJenis === "PERSEN" ? "Persentase pengurangan" : "Nominal pengurangan"}
+                      aria-invalid={!!err["potongan.nilai"]}
+                      inputMode="numeric"
+                      className="pr-9 text-right tabular"
+                      maxLength={f.potonganJenis === "PERSEN" ? 3 : 20}
+                      value={f.potonganNilai}
+                      onChange={(e) => ubah({ potonganNilai: e.target.value })}
+                      onBlur={() => {
+                        const n = angka(f.potonganNilai);
+                        if (n !== null && f.potonganJenis === "NOMINAL") ubah({ potonganNilai: formatAngka(n) });
+                      }}
+                    />
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute top-1/2 right-3.5 z-10 -translate-y-1/2 text-body text-muted-foreground"
+                    >
+                      {f.potonganJenis === "PERSEN" ? "%" : "Rp"}
+                    </span>
+                  </div>
+                  {err["potongan.nilai"] && <p className="mt-1 text-caption text-danger">{err["potongan.nilai"]}</p>}
+                </div>
+                <p className="flex h-11 items-center justify-end text-panel font-semibold tabular">
+                  −{formatRupiah(h.potongan)}
+                </p>
+                <div className="sm:col-span-3">
+                  <Input
+                    aria-label="Alasan pengurangan"
+                    aria-invalid={!!err["potongan.alasan"]}
+                    placeholder="Alasan pengurangan, misalnya keluarga staf"
+                    maxLength={200}
+                    value={f.potonganAlasan}
+                    onChange={(e) => ubah({ potonganAlasan: e.target.value })}
+                  />
+                  {err["potongan.alasan"] && <p className="mt-1 text-caption text-danger">{err["potongan.alasan"]}</p>}
+                </div>
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="judul-catatan" className={kartu}>
+            <JudulBagian id="judul-catatan" ikon={StickyNote}>
+              Catatan <span className="font-normal text-muted-foreground">(opsional)</span>
+            </JudulBagian>
+            <Textarea
+              id="catatan-bayar"
+              aria-labelledby="judul-catatan"
+              aria-invalid={!!err.catatan}
+              rows={2}
+              maxLength={500}
+              placeholder="Catatan pembayaran"
+              value={f.catatan}
+              onChange={(e) => ubah({ catatan: e.target.value })}
+            />
+            {err.catatan && <p className="text-caption text-danger">{err.catatan}</p>}
+            {perluAlasan && (
+              <Field id="alasan-bayar" label="Alasan perubahan" error={err.alasan}>
+                {(a) => (
+                  <Textarea
+                    {...a}
+                    rows={2}
+                    maxLength={500}
+                    placeholder="Wajib diisi karena pemeriksaan sudah final"
+                    value={alasan}
+                    onChange={(e) => setAlasan(e.target.value)}
+                  />
+                )}
+              </Field>
+            )}
+          </section>
+        </div>
+
+        <aside aria-labelledby="judul-ringkasan" className={cn(kartu, "gap-4 lg:sticky lg:top-0")}>
+          <JudulBagian id="judul-ringkasan" ikon={Wallet}>
+            Ringkasan pembayaran
+          </JudulBagian>
+          <dl className="flex flex-col gap-2 text-body">
+            <Baris label="Subtotal" nilai={formatRupiah(h.subtotal)} redup data-subtotal />
+            <Baris
+              label={`Pengurangan${f.potonganAktif && f.potonganJenis === "PERSEN" ? ` (${angka(f.potonganNilai) ?? 0}%)` : ""}`}
+              nilai={h.potongan > 0 ? `−${formatRupiah(h.potongan)}` : formatRupiah(0)}
+              redup
+            />
+            <div
+              className="mt-1 flex items-center justify-between gap-3 rounded-field bg-surface-selected px-4 py-3"
+              data-total
+            >
+              <dt className="font-medium text-primary-text">Total tagihan</dt>
+              <dd className="text-section font-semibold text-primary-text tabular">{formatRupiah(h.total)}</dd>
+            </div>
+          </dl>
+
+          <div className="flex flex-col gap-3">
+            <BarisIsian id="metode-bayar" label="Metode" error={err.metode}>
+              <Select
+                id="metode-bayar"
+                aria-label="Metode pembayaran"
+                value={f.metode ?? undefined}
+                placeholder="Pilih metode"
+                onValueChange={(v) => pilihMetode(v as MetodeBayar)}
+                options={METODE_BAYAR.map((m) => ({ value: m, label: LABEL_METODE_PENDEK[m] }))}
+              />
+            </BarisIsian>
+            {f.metode === "LAINNYA" && (
+              <BarisIsian id="metode-keterangan" label="Keterangan" error={err.metodeKeterangan}>
                 <Input
-                  aria-label={f.potonganJenis === "PERSEN" ? "Persentase pengurangan" : "Nominal pengurangan"}
-                  aria-invalid={!!err["potongan.nilai"]}
+                  id="metode-keterangan"
+                  aria-invalid={!!err.metodeKeterangan}
+                  placeholder="Dompet digital"
+                  maxLength={100}
+                  value={f.metodeKeterangan}
+                  onChange={(e) => ubah({ metodeKeterangan: e.target.value })}
+                />
+              </BarisIsian>
+            )}
+            <BarisIsian id="uang-diterima" label={tunai ? "Uang diterima" : "Nominal dibayar"} error={err.uangDiterima}>
+              <div className="relative">
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute top-1/2 left-3.5 z-10 -translate-y-1/2 text-body text-muted-foreground"
+                >
+                  Rp
+                </span>
+                <Input
+                  id="uang-diterima"
+                  aria-invalid={!!err.uangDiterima}
                   inputMode="numeric"
-                  className="h-9 text-right tabular"
-                  maxLength={f.potonganJenis === "PERSEN" ? 3 : 20}
-                  value={f.potonganNilai}
-                  onChange={(e) => ubah({ potonganNilai: e.target.value })}
+                  className="pl-10 text-right tabular"
+                  maxLength={20}
+                  value={f.uangDiterima}
+                  onChange={(e) => ubah({ uangDiterima: e.target.value })}
                   onBlur={() => {
-                    const n = angka(f.potonganNilai);
-                    if (n !== null && f.potonganJenis === "NOMINAL") ubah({ potonganNilai: formatAngka(n) });
+                    const n = angka(f.uangDiterima);
+                    if (n !== null) ubah({ uangDiterima: formatAngka(n) });
                   }}
                 />
               </div>
-              {err["potongan.nilai"] && <p className="text-caption text-danger">{err["potongan.nilai"]}</p>}
-              <Input
-                aria-label="Alasan pengurangan"
-                aria-invalid={!!err["potongan.alasan"]}
-                placeholder="Alasan, misalnya pasien keluarga staf"
-                className="h-9"
-                maxLength={200}
-                value={f.potonganAlasan}
-                onChange={(e) => ubah({ potonganAlasan: e.target.value })}
-              />
-              {err["potongan.alasan"] && <p className="text-caption text-danger">{err["potongan.alasan"]}</p>}
-              <Baris label="Dikurangi" nilai={`−${formatRupiah(h.potongan)}`} redup />
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="self-start text-body text-primary-text underline-offset-4 hover:underline"
-              onClick={() => ubah({ potonganAktif: true })}
-            >
-              Tambah pengurangan
-            </button>
-          )}
-          <GarisStruk />
-          <Baris
-            label="Total tagihan"
-            nilai={<span className="text-section">{formatRupiah(h.total)}</span>}
-            kuat
-            data-total
-          />
-        </dl>
-
-        <div className="flex flex-col gap-2">
-          <span id="label-metode" className="text-body font-medium">
-            Metode pembayaran
-          </span>
-          <RadioPrimitive.Root
-            aria-labelledby="label-metode"
-            value={f.metode ?? ""}
-            onValueChange={(v) => pilihMetode(v as MetodeBayar)}
-            className="grid grid-cols-3 gap-1.5"
-          >
-            {METODE_BAYAR.map((m) => (
-              <RadioPrimitive.Item
-                key={m}
-                value={m}
-                className={cn("h-9 rounded-field px-2 text-caption font-medium", pilihan, pilihanRadix)}
+            </BarisIsian>
+            <div className="-mt-1 flex justify-end">
+              <button
+                type="button"
+                className="text-caption font-medium text-primary-text underline-offset-4 hover:underline"
+                onClick={() => ubah({ uangDiterima: formatAngka(h.total) })}
               >
-                {m === "TRANSFER" ? "Transfer" : m === "DEBIT" ? "Debit" : LABEL_METODE[m]}
-              </RadioPrimitive.Item>
-            ))}
-          </RadioPrimitive.Root>
-          {err.metode && <p className="text-caption text-danger">{err.metode}</p>}
-          {f.metode === "LAINNYA" && (
-            <Input
-              aria-label="Keterangan metode"
-              aria-invalid={!!err.metodeKeterangan}
-              placeholder="Misalnya dompet digital"
-              className="h-9"
-              maxLength={100}
-              value={f.metodeKeterangan}
-              onChange={(e) => ubah({ metodeKeterangan: e.target.value })}
-            />
-          )}
-          {err.metodeKeterangan && <p className="text-caption text-danger">{err.metodeKeterangan}</p>}
-        </div>
-
-        <Field
-          id="uang-diterima"
-          label={tunai ? "Uang diterima (Rp)" : "Nominal dibayar (Rp)"}
-          error={err.uangDiterima}
-        >
-          {(a) => (
-            <div className="flex gap-2">
-              <Input
-                {...a}
-                inputMode="numeric"
-                className="text-right tabular"
-                maxLength={20}
-                value={f.uangDiterima}
-                onChange={(e) => ubah({ uangDiterima: e.target.value })}
-                onBlur={() => {
-                  const n = angka(f.uangDiterima);
-                  if (n !== null) ubah({ uangDiterima: formatAngka(n) });
-                }}
-              />
-              <Button type="button" variant="outline" onClick={() => ubah({ uangDiterima: formatAngka(h.total) })}>
-                Uang pas
-              </Button>
+                Isi uang pas
+              </button>
             </div>
-          )}
-        </Field>
-        <dl className="flex flex-col gap-2 text-body" aria-live="polite">
-          {h.kembalian > 0 && <Baris label="Kembalian" nilai={formatRupiah(h.kembalian)} kuat data-kembalian />}
-          {h.sisa > 0 && f.uangDiterima !== "" && (
-            <Baris label="Sisa pembayaran" nilai={formatRupiah(h.sisa)} className="text-warning" kuat data-sisa />
-          )}
-          <Baris
-            label="Status"
-            nilai={
-              <Badge tone={NADA_STATUS[h.status]} titik>
-                {f.uangDiterima === "" ? "Belum diisi" : LABEL_STATUS_BAYAR[h.status]}
-              </Badge>
-            }
-            redup
-          />
-        </dl>
+          </div>
 
-        <div className="grid gap-3 border-t border-border pt-4">
-          <Field id="tanggal-bayar" label="Tanggal bayar" error={err.tanggalBayar}>
-            {(a) => <DateInput {...a} value={f.tanggalBayar} onValueChange={(v) => ubah({ tanggalBayar: v })} />}
-          </Field>
-          <Field id="catatan-bayar" label="Catatan" optional error={err.catatan}>
-            {(a) => (
-              <Input {...a} value={f.catatan} maxLength={500} onChange={(e) => ubah({ catatan: e.target.value })} />
+          <dl className="flex flex-col gap-2 text-body" aria-live="polite">
+            {h.kembalian > 0 && (
+              <div
+                className="flex items-center justify-between gap-3 rounded-field bg-surface-subtle px-4 py-3"
+                data-kembalian
+              >
+                <dt className="font-medium">Kembalian</dt>
+                <dd className="text-panel font-semibold tabular">{formatRupiah(h.kembalian)}</dd>
+              </div>
             )}
-          </Field>
-          {perluAlasan && (
-            <Field id="alasan-bayar" label="Alasan perubahan" error={err.alasan}>
-              {(a) => (
-                <Textarea {...a} rows={2} maxLength={500} value={alasan} onChange={(e) => setAlasan(e.target.value)} />
-              )}
-            </Field>
-          )}
-        </div>
+            {h.sisa > 0 && uangDiisi && (
+              <div
+                className="flex items-center justify-between gap-3 rounded-field bg-surface-subtle px-4 py-3"
+                data-sisa
+              >
+                <dt className="font-medium">Sisa pembayaran</dt>
+                <dd className="text-panel font-semibold text-warning tabular">{formatRupiah(h.sisa)}</dd>
+              </div>
+            )}
+          </dl>
 
-        <div className="flex gap-2">
-          <Button type="button" variant="outline" className="flex-1" onClick={onBatal} disabled={sibuk}>
-            Batal
-          </Button>
-          <Button type="submit" variant="primary" className="flex-1" loading={sibuk}>
-            <Save /> {baru ? "Simpan pembayaran" : "Simpan perubahan"}
-          </Button>
-        </div>
-      </aside>
+          <div className="flex flex-col gap-3 border-t border-border pt-4">
+            <BarisIsian id="tanggal-bayar" label="Tanggal bayar" error={err.tanggalBayar}>
+              <DateInput id="tanggal-bayar" value={f.tanggalBayar} onValueChange={(v) => ubah({ tanggalBayar: v })} />
+            </BarisIsian>
+            <div className="grid grid-cols-[minmax(0,1fr)_184px] items-center gap-3">
+              <span className="text-body text-muted-foreground">Status</span>
+              <span className="flex justify-end">
+                <Badge tone={NADA_STATUS[h.status]} titik>
+                  {uangDiisi ? LABEL_STATUS_BAYAR[h.status] : "Belum diisi"}
+                </Badge>
+              </span>
+            </div>
+          </div>
+          {perluAlasan && (
+            <p className="text-caption text-muted-foreground">
+              Pemeriksaan sudah final. Perubahan dicatat bersama alasannya dan tidak mengubah isi rekam medis.
+            </p>
+          )}
+        </aside>
+      </DialogBody>
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onBatal} disabled={sibuk}>
+          Batal
+        </Button>
+        <Button type="submit" variant="primary" loading={sibuk}>
+          <Save /> {baru ? "Simpan pembayaran" : "Simpan perubahan"}
+        </Button>
+      </DialogFooter>
     </form>
   );
 }
@@ -955,7 +1355,7 @@ function InputRupiah({
         aria-invalid={!!error}
         inputMode="numeric"
         placeholder="0"
-        className="h-9 text-right tabular"
+        className="h-9 px-2.5 text-right text-table tabular"
         maxLength={20}
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -966,32 +1366,6 @@ function InputRupiah({
       />
       {error && <p className="mt-1 text-right text-caption text-danger">{error}</p>}
     </div>
-  );
-}
-
-function Segmen({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-}) {
-  return (
-    <RadioPrimitive.Root aria-label={label} value={value} onValueChange={onChange} className="flex shrink-0 gap-1">
-      {options.map((o) => (
-        <RadioPrimitive.Item
-          key={o.value}
-          value={o.value}
-          className={cn("h-9 w-10 rounded-field text-caption font-medium", pilihan, pilihanRadix)}
-        >
-          {o.label}
-        </RadioPrimitive.Item>
-      ))}
-    </RadioPrimitive.Root>
   );
 }
 

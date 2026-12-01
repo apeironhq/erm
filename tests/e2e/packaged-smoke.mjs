@@ -189,9 +189,10 @@ try {
     );
     const panel = page.locator("[data-pembayaran]");
     await panel.getByRole("button", { name: "Buat tagihan" }).click();
-    const editor = panel.locator("[data-editor-tagihan]");
+    const editor = page.locator("[data-editor-tagihan]");
     await editor.getByLabel("Tarif Tindakan paket").fill("75000");
-    await editor.getByRole("radio", { name: "QRIS" }).click();
+    await editor.getByLabel("Metode pembayaran").click();
+    await page.getByRole("option", { name: "QRIS" }).click();
     await editor.locator("[data-total]").getByText("Rp75.000").waitFor();
     await editor.getByRole("button", { name: "Simpan pembayaran" }).click();
     await panel.locator('[data-status-bayar="LUNAS"]').waitFor();

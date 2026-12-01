@@ -315,6 +315,12 @@ export function Workspace({ data }: { data: DataWorkspace }) {
                 onKotor={setBayarKotor}
                 tindakan={isi.tindakan}
                 master={data.masterTindakan}
+                kunjungan={{
+                  nama: data.pasien.nama,
+                  nomorRm: data.pasien.nomorRm,
+                  nomorKunjungan: data.nomorKunjungan,
+                  waktuKunjungan: isi.waktuKunjungan,
+                }}
               />
             </div>
           </TabsContent>
