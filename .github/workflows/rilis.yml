@@ -5,7 +5,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   rilis:
@@ -37,19 +37,38 @@ jobs:
       - run: npm run build:next
       - run: npm run build:electron
       - run: npm run test:e2e
-      - name: Build, tanda tangani, dan terbitkan
+      - name: Siapkan opsi build
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_PUBLISHER_NAME: ${{ vars.WIN_PUBLISHER_NAME }}
+          RELEASES_OWNER: ${{ vars.RELEASES_OWNER || github.repository_owner }}
+          RELEASES_REPO: ${{ vars.RELEASES_REPO || github.event.repository.name }}
+        run: |
+          opsi="-c.publish.provider=github -c.publish.owner=$RELEASES_OWNER -c.publish.repo=$RELEASES_REPO -c.publish.releaseType=release -c.releaseInfo.releaseNotesFile=docs/rilis/${GITHUB_REF_NAME}.md"
+          if [ -n "$WIN_CSC_LINK" ]; then
+            opsi="$opsi -c.win.publisherName=$WIN_PUBLISHER_NAME"
+          else
+            echo "::warning::Sertifikat code signing belum ada: build tidak ditandatangani dan pengecekan tanda tangan update dimatikan."
+            opsi="$opsi -c.win.verifyUpdateCodeSignature=false"
+          fi
+          echo "OPSI_BUILD=$opsi" >> "$GITHUB_ENV"
+      - name: Build installer
+        shell: bash
+        env:
           CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: >
-          npx electron-builder --win nsis --publish always
-          -c.publish.provider=github
-          -c.publish.owner="${{ vars.RELEASES_OWNER }}"
-          -c.publish.repo=brinadental-releases
-          -c.publish.releaseType=release
-          -c.win.publisherName="${{ vars.WIN_PUBLISHER_NAME }}"
-          -c.releaseInfo.releaseNotesFile="docs/rilis/${GITHUB_REF_NAME}.md"
+        run: |
+          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
+          npx electron-builder --win nsis --publish never $OPSI_BUILD
       - name: Uji build terpasang
         run: npm run test:pkg
+      - name: Terbitkan rilis
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: |
+          [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
+          npx electron-builder --win nsis --prepackaged release/win-unpacked --publish always $OPSI_BUILD
