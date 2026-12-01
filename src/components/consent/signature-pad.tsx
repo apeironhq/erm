@@ -106,41 +106,47 @@ export function SignaturePad({
 
   return (
     <div className={cn("flex w-full max-w-[560px] flex-col gap-2", className)}>
-      <canvas
-        ref={canvas}
-        role="img"
-        aria-label={terisi ? `${label}, sudah diisi` : `${label}, belum diisi`}
-        data-signature-pad
-        className={cn(
-          "aspect-[14/5] w-full max-w-[560px] min-w-[240px] touch-none rounded-field border-2 border-dashed border-control-border bg-white",
-          disabled ? "cursor-not-allowed opacity-60" : "cursor-crosshair",
-        )}
-        onPointerDown={(e) => {
-          if (disabled || e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          if (strokes.current.length === 0) mulai.current = performance.now();
-          aktif.current = [posisi(e)];
-          strokes.current = [...strokes.current, aktif.current];
-          gambarUlang();
-        }}
-        onPointerMove={(e) => {
-          if (!aktif.current) return;
-          aktif.current.push(posisi(e));
-          gambarUlang();
-        }}
-        onPointerUp={() => {
-          if (!aktif.current) return;
-          aktif.current = null;
-          setTerisi(true);
-          onChange(ekspor(strokes.current));
-        }}
-        onPointerCancel={() => {
-          aktif.current = null;
-        }}
-      />
+      <div className="relative w-full max-w-[560px]">
+        <canvas
+          ref={canvas}
+          role="img"
+          aria-label={terisi ? `${label}, sudah diisi` : `${label}, belum diisi`}
+          data-signature-pad
+          className={cn(
+            "block aspect-[14/5] w-full max-w-[560px] min-w-[240px] touch-none rounded-[14px] border border-field-line bg-white",
+            disabled ? "cursor-not-allowed opacity-60" : "cursor-crosshair",
+          )}
+          onPointerDown={(e) => {
+            if (disabled || e.button !== 0) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            if (strokes.current.length === 0) mulai.current = performance.now();
+            aktif.current = [posisi(e)];
+            strokes.current = [...strokes.current, aktif.current];
+            gambarUlang();
+          }}
+          onPointerMove={(e) => {
+            if (!aktif.current) return;
+            aktif.current.push(posisi(e));
+            gambarUlang();
+          }}
+          onPointerUp={() => {
+            if (!aktif.current) return;
+            aktif.current = null;
+            setTerisi(true);
+            onChange(ekspor(strokes.current));
+          }}
+          onPointerCancel={() => {
+            aktif.current = null;
+          }}
+        />
+        <div aria-hidden className="pointer-events-none absolute inset-x-6 bottom-[26%] flex items-end gap-2">
+          <span className="text-[18px] leading-none text-muted-foreground">×</span>
+          <span className="mb-[3px] h-px flex-1 bg-control-border/60" />
+        </div>
+      </div>
       <div className="flex items-center gap-3">
         <p className="flex-1 text-caption text-muted-foreground">
-          Tanda tangani dengan mouse, pena, atau jari di dalam kotak.
+          Tanda tangani di atas garis dengan pena, jari, atau mouse
         </p>
         <Button
           type="button"
