@@ -10,6 +10,7 @@ Panduan ini untuk dokter atau petugas bantuan. Data pasien tidak dihapus oleh in
 | Backup sebelum pembaruan | `%LOCALAPPDATA%\BrinaDental\backups\pre-update\BrinaDental-pre-update-*.bdbak` |
 | Backup harian dan manual | Folder yang dipilih di Pengaturan → Backup & pemulihan (bawaan `%LOCALAPPDATA%\BrinaDental\backups`) |
 | Log | `%LOCALAPPDATA%\BrinaDental\logs` (tombol "Buka folder log" pada layar kesalahan) |
+| Log cadangan | `%TEMP%\BrinaDental-log-galat.log`, hanya terisi jika `main.log` gagal ditulis; baris pertama memuat penyebabnya |
 
 Aplikasi dipasang di `%LOCALAPPDATA%\Programs\BrinaDental ERM`. Menghapus atau memasang ulang aplikasi tidak menyentuh folder `%LOCALAPPDATA%\BrinaDental`.
 

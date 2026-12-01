@@ -6,7 +6,7 @@ Tanggal uji: 30 November 2026. Mesin: Windows 11 Home x64, mesin development.
 
 | Area | Isi |
 |---|---|
-| Installer | NSIS per-user dengan ikon aplikasi, ikon installer/uninstaller, jalankan setelah selesai, tanpa paket diferensial. Data di `%APPDATA%` tidak dihapus saat uninstall. Ikon masih **sementara** (`resources/icon.svg` → `build/icon.ico`) sampai logo final tersedia. |
+| Installer | NSIS per-user dengan ikon aplikasi, ikon installer/uninstaller, jalankan setelah selesai, dengan `.blockmap` agar pembaruan bisa mengunduh bagian yang berubah saja (unduhan penuh tetap jadi cadangan). Data di `%APPDATA%` tidak dihapus saat uninstall. Ikon masih **sementara** (`resources/icon.svg` → `build/icon.ico`) sampai logo final tersedia. |
 | Pengaman build | `tsup` kini tidak membundel paket npm `electron`; `after-pack` menolak build bila `main.js` ternyata memuatnya (penyebab crash dan proses menumpuk sebelumnya). |
 | Pembaruan otomatis | `electron-updater`, tidak mengunduh dan tidak memasang otomatis. Pemeriksaan 30 detik setelah dibuka lalu tiap 6 jam, plus tombol "Periksa pembaruan" di Pengaturan → Tentang & pembaruan. Dialog global menampilkan versi, catatan rilis, ukuran; dapat ditunda ("Nanti saja"). Permintaan ke server rilis hanya `GET latest.yml` dan berkas installer — tanpa data pasien, dokter, atau praktik. |
 | Sebelum memasang | Urutan wajib: tidak ada perubahan belum disimpan → ruang disk cukup → verifikasi SHA-512 paket → backup `PRE_UPDATE` terenkripsi di `backups/pre-update` lalu dibaca ulang dan didekripsi untuk memastikan valid → konfirmasi "Pastikan tidak ada pasien yang sedang ditangani" → layanan dihentikan → pasang dan mulai ulang. Gagal di langkah mana pun: instalasi ditunda dengan pesan jelas, data tidak tersentuh. |
