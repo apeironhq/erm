@@ -29,7 +29,7 @@ const pasienFhir = {};
 const fhir = await jalankanFhirTiruan({ clientSecret: rahasia.satusehat, pasien: pasienFhir });
 
 let halamanAktif = null;
-const folderGagal = path.join(os.tmpdir(), "bd-e2e-gagal");
+const folderGagal = path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "bd-e2e-gagal");
 
 async function step(name, fn) {
   const t0 = Date.now();
@@ -42,7 +42,8 @@ async function step(name, fn) {
       await mkdir(folderGagal, { recursive: true });
       await halamanAktif.screenshot({ path: path.join(folderGagal, `${failed}.png`) }).catch(() => {});
     }
-    results.push(`  GAGAL ${name}: ${err instanceof Error ? err.message.split("\n")[0] : err}`);
+    const pesan = err instanceof Error ? err.message.split("\n").filter(Boolean).slice(0, 3).join(" | ") : err;
+    results.push(`  GAGAL ${name}: ${pesan}`);
   }
 }
 

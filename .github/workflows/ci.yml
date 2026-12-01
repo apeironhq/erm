@@ -31,6 +31,13 @@ jobs:
       - run: npm run build:next
       - run: npm run build:electron
       - run: npm run test:e2e
+      - name: Simpan tangkapan layar kegagalan E2E
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-gagal
+          path: ${{ runner.temp }}/bd-e2e-gagal
+          if-no-files-found: ignore
       - run: npx electron-builder --win nsis --publish never
       - uses: actions/upload-artifact@v4
         with:

@@ -133,8 +133,8 @@ export function DiagramOdontogram({
   );
 
   const pindah = (fdi: number) => {
+    refs.current.get(fdi)?.focus();
     onPilih?.(fdi, null);
-    requestAnimationFrame(() => refs.current.get(fdi)?.focus());
   };
 
   const garis = kontrasTinggi ? "var(--foreground)" : "var(--control-border)";
