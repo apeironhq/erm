@@ -19,7 +19,9 @@ export function Toaster() {
   return (
     <Sonner
       position="bottom-right"
-      offset={{ bottom: 40, right: 16 }}
+      // Di atas status bar (40) dan footer aksi workspace (~65), agar toast tidak
+      // menutupi Simpan draf/Finalisasi; hover pada toast menahannya tetap tampil.
+      offset={{ bottom: 120, right: 16 }}
       duration={4000}
       closeButton
       toastOptions={{
