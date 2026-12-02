@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import * as React from "react";
 import { cn } from "@/lib/cn";
+import { tampakkanFokus } from "./dialog";
 
 export const Drawer = DialogPrimitive.Root;
 export const DrawerTrigger = DialogPrimitive.Trigger;
@@ -37,8 +38,17 @@ export function DrawerHeader({ className, ...props }: React.ComponentProps<"div"
   return <div className={cn("flex flex-col gap-1 border-b border-border px-5 py-4 pr-14", className)} {...props} />;
 }
 
-export function DrawerBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-4", className)} {...props} />;
+export function DrawerBody({ className, onFocus, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      className={cn("min-h-0 flex-1 overflow-y-auto px-5 py-4", className)}
+      onFocus={(e) => {
+        onFocus?.(e);
+        tampakkanFokus(e);
+      }}
+      {...props}
+    />
+  );
 }
 
 export const DrawerTitle = ({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) => (

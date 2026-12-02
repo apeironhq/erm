@@ -68,11 +68,15 @@ function assert(cond, message) {
   if (!cond) throw new Error(message);
 }
 
+// AC-17: BD_E2E_OFFLINE=1 mengarahkan semua lalu lintas Chromium/Electron ke proxy mati.
+// Loopback tetap langsung (aturan bawaan Chromium), jadi aplikasi lokal tetap berjalan.
+const OFFLINE = process.env.BD_E2E_OFFLINE === "1" || process.argv.includes("--offline");
+
 async function launch(dataDir) {
   const t0 = Date.now();
   const app = await electron.launch({
     executablePath: electronPath,
-    args: ["."],
+    args: OFFLINE ? [".", "--proxy-server=http://127.0.0.1:9"] : ["."],
     cwd: root,
     timeout: 120_000,
     env: {
@@ -206,6 +210,7 @@ try {
     await page.getByText("Database terhubung").waitFor({ timeout: 20_000 });
     const pkg = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
     await page.getByText(`v${pkg.version}`, { exact: true }).waitFor();
+    if (OFFLINE) await page.getByText("Internet: Offline").waitFor({ timeout: 30_000 });
   });
 
   await step("dashboard: persiapan praktik mengingatkan data master dan backup di drive lain (A-08)", async () => {
@@ -786,7 +791,12 @@ try {
   await step("pemeriksaan: daftar, filter, dan riwayat di detail pasien", async () => {
     await page.goto(`${origin}/rekam-medis`);
     assert((await page.locator("tbody tr").count()) === 2, "daftar tidak berisi dua pemeriksaan");
-    await page.getByRole("searchbox").fill("tidak-ada-pasien");
+    // Isian sebelum hidrasi selesai tidak memicu pencarian; ulangi sampai URL berubah.
+    for (let i = 0; i < 5 && !page.url().includes("q=tidak-ada-pasien"); i++) {
+      await page.getByRole("searchbox").fill("");
+      await page.getByRole("searchbox").fill("tidak-ada-pasien");
+      await page.waitForURL(/q=tidak-ada-pasien/, { timeout: 2_000 }).catch(() => {});
+    }
     await page.getByText("Tidak ada pemeriksaan yang cocok").waitFor();
     await page.goto(`${origin}/rekam-medis?status=FINAL`);
     await page.getByText("Tidak ada pemeriksaan yang cocok").waitFor();
@@ -2085,77 +2095,115 @@ try {
     await page.screenshot({ path: path.join(evidence, "t9-audit.png") });
   });
 
-  await step("satusehat: konfigurasi sandbox, tes koneksi, kirim, dan status per pemeriksaan (T11)", async () => {
-    await page.goto(`${origin}/riwayat/${keduaIdGlobal}`);
-    await page.locator('[data-status-satusehat="BELUM_DIKONFIGURASI"]').waitFor();
-    const [ps] = await sql(
-      app,
-      "SELECT ps.id, ps.nik FROM pemeriksaan p JOIN pasien ps ON ps.id = p.pasien_id WHERE p.id = $1",
-      [keduaIdGlobal],
-    );
-    let nik = ps.nik;
-    if (!nik) {
-      nik = "9900000000011101";
-      await sql(app, "UPDATE pasien SET nik = $1 WHERE id = $2", [nik, ps.id]);
-    }
-    pasienFhir[nik] = "P-E2E-0001";
-    await page.goto(`${origin}/pengaturan?bagian=satusehat`);
-    const panel = page.locator('[data-panel-satusehat="belum"]');
-    await panel.waitFor();
-    await page.getByLabel(/^Organization ID/).fill("ORG-UJI-1");
-    await page.getByLabel(/^Location ID/).fill("LOK-UJI-1");
-    await page.getByLabel(/^IHS number dokter/).fill("PRAK-UJI-1");
-    await page.getByLabel(/^Client ID/).fill("klien-uji");
-    await page.getByLabel(/^Client secret/).fill(rahasia.satusehat);
-    await page.getByRole("button", { name: "Simpan konfigurasi" }).click();
-    await page.locator('[data-panel-satusehat="terkonfigurasi"]').waitFor();
-    await page.getByRole("button", { name: "Tes koneksi" }).click();
-    await page.locator('[data-hasil-uji-satusehat="ok"]').waitFor({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Kirim sekarang" }).click();
-    await page
-      .locator("[data-antrean-satusehat]")
-      .getByText(/[1-9]d* terkirim/)
-      .waitFor({ timeout: 60_000 });
-    await page.screenshot({ path: path.join(evidence, "t11-pengaturan.png") });
-    const enc = [...fhir.simpanan.Encounter.values()].filter((e) => e.identifier[0].value === keduaIdGlobal);
-    assert(enc.length === 1 && enc[0].status === "finished", `encounter ${enc.length} ${enc[0]?.status}`);
-    assert(enc[0].subject.reference === "Patient/P-E2E-0001", "IHS pasien tidak dipakai");
-    await page.goto(`${origin}/riwayat/${keduaIdGlobal}`);
-    const status = page.locator("[data-status-satusehat]");
-    await status.waitFor();
-    const st = await status.getAttribute("data-status-satusehat");
-    assert(st === "BERHASIL" || st === "PERLU_TINJAUAN", `status ${st}`);
-    if (st === "PERLU_TINJAUAN") {
-      await status.getByText("kamus data uji", { exact: false }).first().waitFor();
-      const posts = fhir.permintaan.filter((r) => r.metode === "POST" && r.jalur.endsWith("/Encounter")).length;
-      await status.getByRole("button", { name: "Kirim ulang" }).click();
-      await page.getByText("Pengiriman ulang diproses").waitFor({ timeout: 30_000 });
-      const sesudah = fhir.permintaan.filter((r) => r.metode === "POST" && r.jalur.endsWith("/Encounter")).length;
-      assert(sesudah === posts, "kirim ulang membuat Encounter baru");
-    }
-    await page.screenshot({ path: path.join(evidence, "t11-status.png") });
-    const audit = await sql(app, "SELECT ringkasan::text AS r FROM audit_log WHERE aksi LIKE 'satusehat.%'");
-    assert(audit.length >= 3, `audit satusehat ${audit.length}`);
-    assert(!audit.some((x) => x.r.includes(rahasia.satusehat)), "client secret masuk audit");
-    const [cfg] = await sql(app, "SELECT client_secret_terenkripsi AS s FROM satusehat_config");
-    assert(!cfg.s.includes(rahasia.satusehat), "client secret tersimpan polos");
-  });
+  if (!OFFLINE)
+    await step("satusehat: konfigurasi sandbox, tes koneksi, kirim, dan status per pemeriksaan (T11)", async () => {
+      await page.goto(`${origin}/riwayat/${keduaIdGlobal}`);
+      await page.locator('[data-status-satusehat="BELUM_DIKONFIGURASI"]').waitFor();
+      const [ps] = await sql(
+        app,
+        "SELECT ps.id, ps.nik FROM pemeriksaan p JOIN pasien ps ON ps.id = p.pasien_id WHERE p.id = $1",
+        [keduaIdGlobal],
+      );
+      let nik = ps.nik;
+      if (!nik) {
+        nik = "9900000000011101";
+        await sql(app, "UPDATE pasien SET nik = $1 WHERE id = $2", [nik, ps.id]);
+      }
+      pasienFhir[nik] = "P-E2E-0001";
+      await page.goto(`${origin}/pengaturan?bagian=satusehat`);
+      const panel = page.locator('[data-panel-satusehat="belum"]');
+      await panel.waitFor();
+      await page.getByLabel(/^Organization ID/).fill("ORG-UJI-1");
+      await page.getByLabel(/^Location ID/).fill("LOK-UJI-1");
+      await page.getByLabel(/^IHS number dokter/).fill("PRAK-UJI-1");
+      await page.getByLabel(/^Client ID/).fill("klien-uji");
+      await page.getByLabel(/^Client secret/).fill(rahasia.satusehat);
+      await page.getByRole("button", { name: "Simpan konfigurasi" }).click();
+      await page.locator('[data-panel-satusehat="terkonfigurasi"]').waitFor();
+      await page.getByRole("button", { name: "Tes koneksi" }).click();
+      await page.locator('[data-hasil-uji-satusehat="ok"]').waitFor({ timeout: 30_000 });
+      await page.getByRole("button", { name: "Kirim sekarang" }).click();
+      await page
+        .locator("[data-antrean-satusehat]")
+        .getByText(/[1-9]d* terkirim/)
+        .waitFor({ timeout: 60_000 });
+      await page.screenshot({ path: path.join(evidence, "t11-pengaturan.png") });
+      const enc = [...fhir.simpanan.Encounter.values()].filter((e) => e.identifier[0].value === keduaIdGlobal);
+      assert(enc.length === 1 && enc[0].status === "finished", `encounter ${enc.length} ${enc[0]?.status}`);
+      assert(enc[0].subject.reference === "Patient/P-E2E-0001", "IHS pasien tidak dipakai");
+      await page.goto(`${origin}/riwayat/${keduaIdGlobal}`);
+      const status = page.locator("[data-status-satusehat]");
+      await status.waitFor();
+      const st = await status.getAttribute("data-status-satusehat");
+      assert(st === "BERHASIL" || st === "PERLU_TINJAUAN", `status ${st}`);
+      if (st === "PERLU_TINJAUAN") {
+        await status.getByText("kamus data uji", { exact: false }).first().waitFor();
+        const posts = fhir.permintaan.filter((r) => r.metode === "POST" && r.jalur.endsWith("/Encounter")).length;
+        await status.getByRole("button", { name: "Kirim ulang" }).click();
+        await page.getByText("Pengiriman ulang diproses").waitFor({ timeout: 30_000 });
+        const sesudah = fhir.permintaan.filter((r) => r.metode === "POST" && r.jalur.endsWith("/Encounter")).length;
+        assert(sesudah === posts, "kirim ulang membuat Encounter baru");
+      }
+      await page.screenshot({ path: path.join(evidence, "t11-status.png") });
+      const audit = await sql(app, "SELECT ringkasan::text AS r FROM audit_log WHERE aksi LIKE 'satusehat.%'");
+      assert(audit.length >= 3, `audit satusehat ${audit.length}`);
+      assert(!audit.some((x) => x.r.includes(rahasia.satusehat)), "client secret masuk audit");
+      const [cfg] = await sql(app, "SELECT client_secret_terenkripsi AS s FROM satusehat_config");
+      assert(!cfg.s.includes(rahasia.satusehat), "client secret tersimpan polos");
+    });
 
+  // T12/AC-25: semua halaman utama, termasuk halaman dengan data, pada setiap ukuran dan skala.
+  const [contoh] = await sql(app, "SELECT id, pasien_id FROM pemeriksaan WHERE id = $1", [keduaIdGlobal]);
+  const RUTE_TATA_LETAK = [
+    "/dashboard",
+    "/pasien",
+    "/pasien/baru",
+    `/pasien/${contoh.pasien_id}`,
+    `/pasien/${contoh.pasien_id}/ubah`,
+    "/rekam-medis",
+    "/rekam-medis/baru",
+    `/rekam-medis/${contoh.id}`,
+    "/riwayat",
+    `/riwayat/${contoh.id}`,
+    "/master",
+    "/master?tab=kondisi",
+    "/master?tab=icd10",
+    ...["profil", "tampilan", "keamanan", "printer", "backup", "database", "audit", "satusehat", "tentang"].map(
+      (b) => `/pengaturan?bagian=${b}`,
+    ),
+    "/pengaturan/audit",
+    "/dev/komponen",
+  ];
+  const keluarLayar = [];
   for (const size of SIZES) {
     await step(`tata letak ${size.label} (${size.w}×${size.h} logis)`, async () => {
-      await app.evaluate(({ BrowserWindow }, s) => {
-        const w = BrowserWindow.getAllWindows().find((w) => w.isVisible());
-        if (w.isMaximized()) w.unmaximize();
-        w.setMinimumSize(400, 300);
-        w.setContentSize(s.w, s.h);
-      }, size);
-      for (const route of ["/dashboard", "/pasien", "/pasien/baru", "/rekam-medis", "/pengaturan", "/dev/komponen"]) {
+      // Jendela dicari dari URL halaman uji, bukan jendela terlihat pertama (bisa jendela lain).
+      await app.evaluate(
+        ({ BrowserWindow }, { s, asal }) => {
+          const w = BrowserWindow.getAllWindows().find(
+            (x) => !x.isDestroyed() && x.webContents.getURL().startsWith(asal),
+          );
+          if (w.isKiosk()) w.setKiosk(false);
+          if (w.isFullScreen()) w.setFullScreen(false);
+          if (w.isMaximized()) w.unmaximize();
+          w.setMinimumSize(400, 300);
+          w.setContentSize(s.w, s.h);
+        },
+        { s: size, asal: origin },
+      );
+      for (const route of RUTE_TATA_LETAK) {
         await page.goto(`${origin}${route}`);
-        await page.waitForFunction(
-          (s) => Math.abs(window.innerWidth - s.w) <= 2 && Math.abs(window.innerHeight - s.h) <= 2,
-          size,
-          { timeout: 5_000 },
-        );
+        await page.locator("main h1").first().waitFor();
+        await page
+          .waitForFunction(
+            (s) => Math.abs(window.innerWidth - s.w) <= 2 && Math.abs(window.innerHeight - s.h) <= 2,
+            size,
+            { timeout: 5_000 },
+          )
+          .catch(async () => {
+            const ukuran = await page.evaluate(() => `${window.innerWidth}×${window.innerHeight}`);
+            throw new Error(`${route}: ukuran jendela ${ukuran}, diharapkan ${size.w}×${size.h}`);
+          });
         const m = await page.evaluate(() => {
           const vis = (sel) => {
             const r = document.querySelector(sel)?.getBoundingClientRect();
@@ -2167,18 +2215,135 @@ try {
               r.right <= window.innerWidth + 0.5
             );
           };
+          // Elemen terlihat yang melewati tepi kanan jendela tanpa wadah gulir/klip yang menahannya.
+          const lewat = [];
+          for (const el of document.querySelectorAll("main *")) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0 || r.right <= window.innerWidth + 1) continue;
+            if (getComputedStyle(el).visibility === "hidden") continue;
+            let tertahan = false;
+            for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+              const ox = getComputedStyle(a).overflowX;
+              if (ox !== "visible" && a.getBoundingClientRect().right <= window.innerWidth + 1) {
+                tertahan = true;
+                break;
+              }
+            }
+            if (!tertahan) lewat.push(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]}`);
+          }
           return {
             hScroll: document.documentElement.scrollWidth > window.innerWidth,
             ok: vis("footer[role=status]") && vis("header") && vis("main h1"),
+            lewat: lewat.slice(0, 3),
           };
         });
         assert(!m.hScroll, `${route}: scroll horizontal global`);
         assert(m.ok, `${route}: elemen utama terpotong`);
+        if (m.lewat.length) keluarLayar.push(`${size.label} ${route}: ${m.lewat.join(", ")}`);
       }
       await page.goto(`${origin}/pengaturan`);
       await page.screenshot({ path: path.join(evidence, `t2-${size.label}.png`) });
+      await page.goto(`${origin}/rekam-medis/${contoh.id}`);
+      await page.locator("main h1").first().waitFor();
+      await page.screenshot({ path: path.join(evidence, `t12-workspace-${size.label}.png`) });
     });
   }
+  await step(`tata letak: tidak ada elemen keluar jendela pada ${RUTE_TATA_LETAK.length} halaman`, async () => {
+    assert(keluarLayar.length === 0, keluarLayar.slice(0, 6).join(" | "));
+  });
+
+  await step("keyboard: Tab mencapai kontrol dengan cincin fokus dan nama yang dapat dibaca (AC-25)", async () => {
+    const masalah = [];
+    let total = 0;
+    for (const route of [
+      "/dashboard",
+      "/pasien/baru",
+      `/rekam-medis/${contoh.id}`,
+      `/riwayat/${contoh.id}`,
+      "/master",
+      "/pengaturan?bagian=backup",
+    ]) {
+      await page.goto(`${origin}${route}`);
+      await page.locator("main h1").first().waitFor();
+      await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+      const dilihat = new Set();
+      for (let i = 0; i < 80; i++) {
+        await page.keyboard.press("Tab");
+        const f = await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body) return null;
+          const cs = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          const cincin =
+            (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) ||
+            cs.boxShadow !== "none" ||
+            !!el.querySelector(".focus-ring-target") ||
+            (el.parentElement &&
+              getComputedStyle(el.parentElement).outlineStyle !== "none" &&
+              parseFloat(getComputedStyle(el.parentElement).outlineWidth) > 0);
+          const label = el.getAttribute("aria-labelledby")
+            ? document.getElementById(el.getAttribute("aria-labelledby").split(" ")[0])?.textContent
+            : null;
+          const nama = (
+            el.getAttribute("aria-label") ||
+            label ||
+            (el.labels?.[0]?.textContent ?? "") ||
+            el.textContent ||
+            el.getAttribute("title") ||
+            el.getAttribute("placeholder") ||
+            ""
+          ).trim();
+          return {
+            kunci: `${el.tagName}|${el.id}|${nama.slice(0, 40)}|${Math.round(r.top + window.scrollY)}|${Math.round(r.left)}`,
+            ket: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""} "${nama.slice(0, 30)}"`,
+            cincin,
+            nama: nama.length > 0,
+            terlihat: r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight,
+          };
+        });
+        if (!f || dilihat.has(f.kunci)) break;
+        dilihat.add(f.kunci);
+        total++;
+        if (!f.cincin) masalah.push(`${route} ${f.ket}: tanpa cincin fokus`);
+        if (!f.nama) masalah.push(`${route} ${f.ket}: tanpa nama`);
+        if (!f.terlihat) {
+          // Beri waktu gulir otomatis selesai sebelum dianggap di luar layar.
+          await page.waitForTimeout(400);
+          const posisi = await page.evaluate(() => {
+            const r = document.activeElement?.getBoundingClientRect();
+            return r ? { top: Math.round(r.top), bottom: Math.round(r.bottom), h: window.innerHeight } : null;
+          });
+          if (!posisi || posisi.bottom <= 0 || posisi.top >= posisi.h)
+            masalah.push(`${route} ${f.ket}: fokus di luar layar ${JSON.stringify(posisi)}`);
+        }
+      }
+    }
+    console.log(`  info  ${total} kontrol dicapai dengan Tab`);
+    assert(total > 40, `hanya ${total} kontrol dapat dicapai dengan Tab`);
+    assert(masalah.length === 0, masalah.slice(0, 8).join(" | "));
+  });
+
+  await step("reduced motion: tidak ada animasi berjalan saat pengguna meminta gerak dikurangi (AC-25)", async () => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const masalah = [];
+    for (const route of ["/dashboard", "/pasien", `/riwayat/${contoh.id}`, `/rekam-medis/${contoh.id}`]) {
+      await page.goto(`${origin}${route}`);
+      await page.locator("main h1").first().waitFor();
+      await page.waitForTimeout(300);
+      const aktif = await page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter((a) => a.playState === "running" && Number(a.effect?.getTiming().duration) > 50)
+          .map((a) => {
+            const t = a.effect?.target;
+            return `${a.animationName ?? a.constructor.name} pada ${t?.tagName?.toLowerCase()}.${String(t?.className).split(" ")[0]}`;
+          }),
+      );
+      if (aktif.length) masalah.push(`${route}: ${aktif.slice(0, 3).join(", ")}`);
+    }
+    await page.emulateMedia({ reducedMotion: null });
+    assert(masalah.length === 0, masalah.join(" | "));
+  });
 
   await step("audit mencatat aktivitas sesi dan keamanan", async () => {
     const aksi = (await sql(app, "SELECT DISTINCT aksi FROM audit_log")).map((r) => r.aksi);

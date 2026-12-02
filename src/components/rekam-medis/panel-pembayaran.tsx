@@ -836,8 +836,8 @@ function Stepper({
   return (
     <div
       className={cn(
-        "flex h-9 items-center rounded-field border border-field-line bg-field",
-        invalid && "border-danger",
+        "flex h-9 items-center rounded-field border border-field-line bg-field has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-focus-ring",
+        invalid && "border-danger has-[input:focus-visible]:outline-danger",
       )}
     >
       <button

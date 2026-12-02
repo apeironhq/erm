@@ -129,7 +129,7 @@ export function DateInput({
             dropdowns: "flex items-center gap-1.5",
             dropdown_root: "relative",
             dropdown:
-              "h-8 rounded-[6px] border border-border bg-surface px-1.5 text-body text-foreground outline-none focus-visible:outline-2 focus-visible:outline-focus-ring",
+              "h-8 rounded-[6px] border border-border bg-surface px-1.5 text-body text-foreground outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-focus-ring",
             nav: "absolute top-0 right-0 flex gap-1",
             button_previous:
               "flex size-8 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-surface-hover disabled:opacity-40",
@@ -139,7 +139,7 @@ export function DateInput({
             weekday: "size-9 text-caption font-medium text-muted-foreground",
             day: "p-0 text-center",
             day_button:
-              "size-9 rounded-[6px] tabular hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus-ring",
+              "size-9 rounded-[6px] tabular hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-focus-ring",
             selected: "[&>button]:bg-primary-fill [&>button]:text-primary-on [&>button]:hover:bg-primary-hover",
             today: "[&>button]:font-semibold [&>button]:text-primary-text",
             outside: "text-muted-foreground opacity-50",

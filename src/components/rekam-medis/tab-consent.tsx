@@ -464,7 +464,7 @@ function ItemKeputusan({ c, zona }: { c: DataConsent; zona: ZonaPraktik }) {
       </dl>
       {k === "SETUJU" || k === "MENOLAK" ? (
         <details className="group rounded-field border border-border">
-          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded-field px-4 py-3 outline-none transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded-field px-4 py-3 outline-none transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
             <span className="flex items-center gap-2 text-body font-medium text-primary-text">
               <ChevronRight aria-hidden className="size-4 transition-transform duration-200 group-open:rotate-90" />
               Lihat isi penjelasan

@@ -55,8 +55,25 @@ export function DialogHeader({ className, ...props }: React.ComponentProps<"div"
   return <div className={cn("flex flex-col gap-1.5 px-6 pt-6 pr-14", className)} {...props} />;
 }
 
-export function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("min-h-0 flex-1 overflow-y-auto px-6 py-5", className)} {...props} />;
+/**
+ * Focus trap Radix memindahkan fokus tanpa menggulir saat Tab berputar ke kontrol pertama,
+ * sehingga kontrol yang aktif bisa berada di luar area gulir. Gulir seperlunya agar tetap terlihat.
+ */
+export function tampakkanFokus(e: React.FocusEvent<HTMLElement>) {
+  if (e.target instanceof HTMLElement && e.target !== e.currentTarget) e.target.scrollIntoView({ block: "nearest" });
+}
+
+export function DialogBody({ className, onFocus, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      className={cn("min-h-0 flex-1 overflow-y-auto px-6 py-5", className)}
+      onFocus={(e) => {
+        onFocus?.(e);
+        tampakkanFokus(e);
+      }}
+      {...props}
+    />
+  );
 }
 
 export function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
