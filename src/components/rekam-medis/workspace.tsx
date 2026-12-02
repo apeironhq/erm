@@ -285,6 +285,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
               pemeriksaanId={data.id}
               awal={data.consent}
               statusPemeriksaan={data.status}
+              koreksi={koreksi}
               namaPasien={pasien.nama}
               zona={data.zona}
               onKotor={setConsentKotor}

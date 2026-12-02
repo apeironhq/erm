@@ -327,6 +327,74 @@ describe("koreksi (AC-14)", () => {
     expect((await versi(id)).map((v) => v.nomor_versi)).toEqual([1, 2, 3]);
   });
 
+  it("koreksi yang menambah tindakan ber-consent dapat disahkan setelah consent dicatat", async () => {
+    const { id, revisi } = await periksa();
+    await sah.finalisasiPemeriksaan(id, revisi);
+    await expect(consent.buatDrafConsent(id)).rejects.toThrow(/draf/);
+
+    const k = await sah.buatKoreksi(id, "Tindakan terlewat dicatat");
+    const [{ revisi: rk }] = await sql<{ revisi: number }>(`SELECT revisi FROM pemeriksaan_versi WHERE id = $1`, [
+      k.id,
+    ]);
+    const w0 = await pem.ambilWorkspace(id);
+    const r = await pem.simpanDraf(
+      id,
+      rk,
+      draf({
+        waktuKunjungan: w0!.waktuKunjungan.toISOString(),
+        tindakan: [
+          {
+            masterTindakanId: master["Tindakan sintetis A (data uji)"],
+            nama: "Tindakan sintetis A (data uji)",
+            jumlah: "1",
+            gigiFdi: "",
+            memerlukanConsent: null,
+          },
+        ],
+      }),
+    );
+    expect((await sah.kelengkapanPemeriksaan(id))?.find((i) => i.kode === "consent")?.ok).toBe(false);
+    await expect(sah.sahkanKoreksi(id, r.revisi)).rejects.toThrow(/persetujuan/);
+
+    await setujui(id, "Tindakan sintetis A (data uji)");
+    const [buat] = await sql<{ ringkasan: { versiKoreksiId: string } }>(
+      `SELECT ringkasan FROM audit_log WHERE aksi = 'consent.buat_saat_koreksi' AND ringkasan->>'pemeriksaanId' = $1`,
+      [id],
+    );
+    expect(buat.ringkasan.versiKoreksiId).toBe(k.id);
+    const [putus] = await sql<{ ringkasan: { versiKoreksiId: string } }>(
+      `SELECT ringkasan FROM audit_log WHERE aksi = 'consent.keputusan' AND ringkasan->>'pemeriksaanId' = $1`,
+      [id],
+    );
+    expect(putus.ringkasan.versiKoreksiId).toBe(k.id);
+
+    await sah.sahkanKoreksi(id, r.revisi);
+    expect((await aktif(id)).v).toBe(k.id);
+    await expect(consent.buatDrafConsent(id)).rejects.toThrow(/draf/);
+  });
+
+  it("membuang koreksi ikut membuang draf consent yang dimulai di dalamnya", async () => {
+    const { id, revisi } = await periksa();
+    const sebelum = await consent.buatDrafConsent(id);
+    await sah.finalisasiPemeriksaan(id, revisi);
+    await sah.buatKoreksi(id, "Percobaan consent dalam koreksi");
+    await setujui(id, "Tindakan sintetis A (data uji)");
+    const drafKoreksi = await consent.buatDrafConsent(id);
+    await sah.buangKoreksi(id);
+
+    const sisa = await consent.daftarConsent(id);
+    expect(sisa.map((c) => [c.id === sebelum.id, c.keputusan])).toEqual([
+      [true, null],
+      [false, "SETUJU"],
+    ]);
+    expect(await consent.ambilConsent(drafKoreksi.id)).toBeNull();
+    const [a] = await sql<{ ringkasan: { drafConsentDibuang: string[] } }>(
+      `SELECT ringkasan FROM audit_log WHERE aksi = 'pemeriksaan.koreksi_buang' AND entitas_id = $1`,
+      [id],
+    );
+    expect(a.ringkasan.drafConsentDibuang).toEqual([drafKoreksi.id]);
+  });
+
   it("koreksi tidak dapat dibuat dari draf", async () => {
     const { id } = await periksa();
     await expect(sah.buatKoreksi(id, "Tidak boleh")).rejects.toThrow(/hanya untuk pemeriksaan final/);

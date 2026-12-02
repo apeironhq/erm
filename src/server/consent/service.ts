@@ -158,8 +158,26 @@ export function hitungHashConsent(c: {
     .digest("hex");
 }
 
+// Versi koreksi yang sedang terbuka. Selama koreksi, pemeriksaan tetap FINAL, tetapi
+// tindakan baru yang memerlukan consent harus bisa dicatat persetujuannya.
+const KOREKSI_TERBUKA = {
+  versi: { where: { status: "DRAF", jenis: "KOREKSI" }, select: { id: true }, take: 1 },
+} satisfies Prisma.PemeriksaanSelect;
+
+type StatusConsentPemeriksaan = { status: string; versi: { id: string }[] };
+
+/** Consent baru atau draf consent boleh diubah: pemeriksaan draf, atau pemeriksaan final dengan koreksi terbuka. */
+function consentTerbuka(p: StatusConsentPemeriksaan) {
+  return p.status === "DRAF" || (p.status === "FINAL" && p.versi.length > 0);
+}
+
 async function pemeriksaanUntuk(tx: Tx, pemeriksaanId: string) {
-  const p = await tx.pemeriksaan.findUnique({ where: { id: pemeriksaanId }, select: { id: true, status: true } });
+  // Kunci baris agar consent tidak dibuat bersamaan dengan pengesahan atau pembuangan koreksi.
+  await tx.$queryRaw`SELECT id FROM pemeriksaan WHERE id = ${pemeriksaanId}::uuid FOR UPDATE`;
+  const p = await tx.pemeriksaan.findUnique({
+    where: { id: pemeriksaanId },
+    select: { id: true, status: true, ...KOREKSI_TERBUKA },
+  });
   if (!p) throw new DomainError("TIDAK_DITEMUKAN");
   return p;
 }
@@ -169,7 +187,7 @@ async function kunciConsent(tx: Tx, id: string) {
   if (!row) throw new DomainError("TIDAK_DITEMUKAN");
   const c = await tx.consent.findUniqueOrThrow({
     where: { id },
-    select: { ...PILIH, pemeriksaan: { select: { status: true } } },
+    select: { ...PILIH, pemeriksaan: { select: { status: true, ...KOREKSI_TERBUKA } } },
   });
   return c;
 }
@@ -177,11 +195,11 @@ async function kunciConsent(tx: Tx, id: string) {
 function wajibDrafTerbuka(c: {
   keputusan: unknown;
   consentSebelumnyaId: string | null;
-  pemeriksaan: { status: string };
+  pemeriksaan: StatusConsentPemeriksaan;
 }) {
   if (c.keputusan) throw new DomainError("TIDAK_DIIZINKAN", "Consent ini sudah diputuskan dan tidak dapat diubah.");
   if (c.pemeriksaan.status === "BATAL") throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini sudah dibatalkan.");
-  if (!c.consentSebelumnyaId && c.pemeriksaan.status !== "DRAF")
+  if (!c.consentSebelumnyaId && !consentTerbuka(c.pemeriksaan))
     throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
 }
 
@@ -225,8 +243,15 @@ export async function tandaTanganConsent(id: string) {
 export async function buatDrafConsent(pemeriksaanId: string) {
   return db.$transaction(async (tx) => {
     const p = await pemeriksaanUntuk(tx, pemeriksaanId);
-    if (p.status !== "DRAF") throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
+    if (!consentTerbuka(p)) throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
     const c = await tx.consent.create({ data: { pemeriksaanId }, select: PILIH });
+    if (p.status === "FINAL")
+      await tulisAudit(tx, {
+        aksi: "consent.buat_saat_koreksi",
+        entitas: "consent",
+        entitasId: c.id,
+        ringkasan: { pemeriksaanId, versiKoreksiId: p.versi[0].id },
+      });
     return keData(c, false);
   });
 }
@@ -371,6 +396,7 @@ export async function catatKeputusan(
         keputusan: input.keputusan,
         jalur,
         penarikanDari: c.consentSebelumnyaId,
+        versiKoreksiId: c.pemeriksaan.status === "FINAL" ? (c.pemeriksaan.versi[0]?.id ?? null) : null,
         hashIsi,
       },
     });

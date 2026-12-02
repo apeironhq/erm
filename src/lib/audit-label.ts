@@ -25,6 +25,7 @@ const LABEL: Record<string, string> = {
   "pemeriksaan.koreksi_buang": "Koreksi dibuang",
   "pemeriksaan.batal": "Pemeriksaan dibatalkan",
   "odontogram.baseline": "Odontogram memakai titik awal",
+  "consent.buat_saat_koreksi": "Consent dibuat selama koreksi",
   "consent.keputusan": "Keputusan consent dicatat",
   "consent.layar_pasien_mulai": "Layar pasien dibuka",
   "consent.layar_pasien_selesai": "Layar pasien ditutup",

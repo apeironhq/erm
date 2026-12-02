@@ -1434,6 +1434,9 @@ try {
   });
 
   await step("koreksi: versi asli tetap dan versi aktif berganti setelah disahkan (AC-14)", async () => {
+    const consentBaru = page.getByRole("button", { name: "Consent baru" });
+    await page.getByRole("tab", { name: "Informed Consent" }).click();
+    assert((await consentBaru.count()) === 0, "Consent baru tampil pada pemeriksaan final tanpa koreksi");
     await page.getByRole("button", { name: "Buat koreksi" }).click();
     await page.getByLabel("Alasan koreksi").fill("Perbaikan subjektif (data uji)");
     await page.getByRole("dialog").getByRole("button", { name: "Buat koreksi" }).click();
@@ -1442,6 +1445,9 @@ try {
     await page.getByText("Koreksi versi 2 belum disahkan; dokumen memakai versi 1 yang berlaku").waitFor();
     await page.keyboard.press("Escape");
     await page.getByText("Final · koreksi draf").first().waitFor();
+    // Tindakan tambahan saat koreksi bisa memerlukan consent baru (A-02).
+    await page.getByRole("tab", { name: "Informed Consent" }).click();
+    await consentBaru.waitFor();
     await page.getByRole("tab", { name: "Anamnesis" }).click();
     await page.getByLabel("Subjektif").fill("Subjektif setelah koreksi (data uji)");
     await page.getByRole("button", { name: "Simpan draf" }).click();
@@ -1462,6 +1468,8 @@ try {
     await dialog.getByRole("button", { name: "Sahkan koreksi" }).click();
     await page.getByText("Koreksi disahkan").waitFor();
     await page.getByText("versi 1 (digantikan) · versi 2 (koreksi, berlaku)", { exact: false }).waitFor();
+    await page.getByRole("tab", { name: "Informed Consent" }).click();
+    assert((await consentBaru.count()) === 0, "Consent baru masih tampil setelah koreksi disahkan");
     v = await versiKedua();
     assert(
       JSON.stringify(v.map((x) => [x.nomor_versi, x.jenis, x.status])) ===

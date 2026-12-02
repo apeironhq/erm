@@ -72,6 +72,8 @@ type Props = {
   pemeriksaanId: string;
   awal: DataConsent[];
   statusPemeriksaan: string;
+  /** Pemeriksaan final dengan koreksi terbuka: consent baru tetap bisa dibuat untuk tindakan tambahan. */
+  koreksi?: boolean;
   namaPasien: string;
   zona: ZonaPraktik;
   onKotor: (kotor: boolean) => void;
@@ -130,6 +132,7 @@ export function TabConsent({
   pemeriksaanId,
   awal,
   statusPemeriksaan,
+  koreksi = false,
   namaPasien,
   zona,
   onKotor,
@@ -138,7 +141,7 @@ export function TabConsent({
   const [daftar, setDaftar] = React.useState(awal);
   const [sibuk, mulai] = React.useTransition();
   const rantai = susunRantai(daftar);
-  const bisaBaru = statusPemeriksaan === "DRAF";
+  const bisaBaru = statusPemeriksaan === "DRAF" || (statusPemeriksaan === "FINAL" && koreksi);
   const [bukaId, setBukaId] = React.useState<string | null>(null);
   const drafBuka = daftar.find((c) => c.id === bukaId && !c.keputusan) ?? null;
 

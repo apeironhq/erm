@@ -362,12 +362,26 @@ export async function buangKoreksi(pemeriksaanId: string) {
   await db.$transaction(async (tx) => {
     const { versi } = await versiKerja(tx, pemeriksaanId);
     if (versi.jenis !== "KOREKSI") throw new DomainError("TIDAK_DIIZINKAN", "Tidak ada koreksi untuk dibuang.");
-    await tx.pemeriksaanVersi.update({ where: { id: versi.id }, data: { status: "DIBUANG" } });
+    const { createdAt } = await tx.pemeriksaanVersi.update({
+      where: { id: versi.id },
+      data: { status: "DIBUANG" },
+      select: { createdAt: true },
+    });
+    // Draf consent yang dimulai selama koreksi ikut dibuang; keputusan yang sudah dicatat tetap tersimpan.
+    const drafKoreksi = await tx.consent.findMany({
+      where: { pemeriksaanId, keputusan: null, consentSebelumnyaId: null, dibuatAt: { gte: createdAt } },
+      select: { id: true },
+    });
+    const idDraf = drafKoreksi.map((c) => c.id);
+    if (idDraf.length) {
+      await tx.sesi.updateMany({ where: { modePasienConsentId: { in: idDraf } }, data: { modePasienConsentId: null } });
+      await tx.consent.deleteMany({ where: { id: { in: idDraf } } });
+    }
     await tulisAudit(tx, {
       aksi: "pemeriksaan.koreksi_buang",
       entitas: "pemeriksaan",
       entitasId: pemeriksaanId,
-      ringkasan: { versiId: versi.id, nomorVersi: versi.nomorVersi },
+      ringkasan: { versiId: versi.id, nomorVersi: versi.nomorVersi, drafConsentDibuang: idDraf },
     });
   });
 }
