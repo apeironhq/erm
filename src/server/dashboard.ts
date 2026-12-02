@@ -1,8 +1,9 @@
 import "server-only";
-import { addHari, awalHari, isZonaPraktik, tanggalKey, ZONA_DEFAULT, type ZonaPraktik } from "@/lib/time";
+import { addHari, awalHari, isZonaPraktik, ZONA_DEFAULT, type ZonaPraktik } from "@/lib/time";
 import { db } from "./db";
 import { dariTanggal, keTanggal } from "./pasien/service";
 import { profilPraktik } from "./profil";
+import { pemeriksaanHariIni, rentangHari } from "./statistik";
 
 export const HARI_TREN = 14;
 export const HARI_KONTROL = 30;
@@ -10,15 +11,13 @@ export const HARI_KONTROL = 30;
 export async function ringkasanDashboard(sekarang = new Date()) {
   const z = (await profilPraktik())?.zonaWaktu;
   const zona: ZonaPraktik = isZonaPraktik(z) ? z : ZONA_DEFAULT;
-  const hari = tanggalKey(sekarang, zona);
-  const awal = awalHari(hari, zona);
-  const besok = awalHari(addHari(hari, 1), zona);
+  const { hari, awal, besok } = rentangHari(sekarang, zona);
   const awalTren = awalHari(addHari(hari, -(HARI_TREN - 1)), zona);
 
   const [totalPasien, hariIni, draf, bayar, trenRows, terbaru, kontrol, pasienBaru, bayarKemarin, kemarin] =
     await Promise.all([
       db.pasien.count({ where: { aktif: true } }),
-      db.pemeriksaan.count({ where: { status: { not: "BATAL" }, waktuKunjungan: { gte: awal, lt: besok } } }),
+      db.pemeriksaan.count({ where: pemeriksaanHariIni(awal, besok) }),
       db.pemeriksaan.count({ where: { status: "DRAF" } }),
       db.pembayaran.aggregate({
         where: { tanggalBayar: keTanggal(hari), pemeriksaan: { status: { not: "BATAL" } } },

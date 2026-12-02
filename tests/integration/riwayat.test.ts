@@ -196,6 +196,25 @@ describe("dashboard (AC-16)", () => {
     expect(r.terbaru.map((t) => t.waktuKunjungan.getTime())).toEqual(
       [...r.terbaru.map((t) => t.waktuKunjungan.getTime())].sort((x, y) => y - x),
     );
+
+    // Rekam Medis memakai definisi yang sama dengan Dashboard; batal dihitung terpisah (A-04).
+    const statistik = await import("@/server/statistik");
+    const rm = await statistik.ringkasanPemeriksaan();
+    const [n] = await sql<{ berlaku: number; batal: number; final: number }>(
+      `SELECT count(*) FILTER (WHERE status <> 'BATAL')::int AS berlaku,
+              count(*) FILTER (WHERE status = 'BATAL')::int AS batal,
+              count(*) FILTER (WHERE status = 'FINAL')::int AS final
+         FROM pemeriksaan`,
+    );
+    expect(rm).toEqual({
+      total: n.berlaku,
+      draf: r.draf,
+      final: n.final,
+      batal: n.batal,
+      hariIni: r.pemeriksaanHariIni,
+    });
+    expect(rm.batal).toBe(1);
+    expect((await statistik.seriPemeriksaan()).at(-1)).toBe(rm.hariIni);
   });
 });
 

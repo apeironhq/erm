@@ -1560,6 +1560,22 @@ try {
       "tren kosong padahal ada data",
     );
     await page.screenshot({ path: path.join(evidence, "t8-dashboard.png") });
+
+    // Rekam Medis memakai definisi yang sama; pemeriksaan batal disebut terpisah (A-04).
+    const hariIniDashboard = await angka("hari-ini");
+    await page.goto(`${origin}/rekam-medis`);
+    const [rm] = await sql(
+      app,
+      `SELECT count(*) FILTER (WHERE status <> 'BATAL')::int AS berlaku,
+              count(*) FILTER (WHERE status = 'BATAL')::int AS batal FROM pemeriksaan`,
+    );
+    assert(rm.batal > 0, "skenario tanpa pemeriksaan batal");
+    assert((await angka("rm-total")) === rm.berlaku, `total rekam medis ${await angka("rm-total")} vs ${rm.berlaku}`);
+    await page.getByText(`Tidak termasuk ${rm.batal} pemeriksaan batal`).waitFor();
+    assert(
+      (await angka("rm-hari-ini")) === hariIniDashboard,
+      `hari ini rekam medis ${await angka("rm-hari-ini")} vs dashboard ${hariIniDashboard}`,
+    );
   });
 
   await step("dashboard: model 3D tampil tanpa gambar pengganti lama", async () => {

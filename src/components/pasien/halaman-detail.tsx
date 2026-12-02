@@ -165,8 +165,11 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
       .map((k) => k.tanggalKontrol)
       .filter((t): t is string => !!t && t >= hariIni)
       .sort()[0] ?? null;
-  const jumlahFinal = kunjungan.filter((k) => k.status === "FINAL").length;
-  const jumlahDraf = kunjungan.filter((k) => k.status === "DRAF").length;
+  // Definisi sama dengan Dashboard dan Rekam Medis: pemeriksaan batal bukan kunjungan, ditampilkan terpisah.
+  const berlaku = kunjungan.filter((k) => k.status !== "BATAL");
+  const jumlahBatal = kunjungan.length - berlaku.length;
+  const jumlahFinal = berlaku.filter((k) => k.status === "FINAL").length;
+  const jumlahDraf = berlaku.filter((k) => k.status === "DRAF").length;
   const namaJenis = new Map(jenis.map((j) => [String(j.id), j.nama]));
   const tampilNilai = (field: string, v: unknown) => {
     if (v === null || v === undefined || v === "") return "—";
@@ -201,8 +204,8 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
               )}
             </div>
             <p className="text-body text-muted-foreground">
-              {kunjungan.length ? `${kunjungan.length} kunjungan tercatat` : "Belum ada kunjungan"}
-              {kunjungan[0] && ` · terakhir ${formatTanggal(kunjungan[0].waktuKunjungan, zona, "panjang")}`}
+              {berlaku.length ? `${berlaku.length} kunjungan tercatat` : "Belum ada kunjungan"}
+              {berlaku[0] && ` · terakhir ${formatTanggal(berlaku[0].waktuKunjungan, zona, "panjang")}`}
             </p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -269,10 +272,15 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
         item={[
           {
             label: "Total kunjungan",
-            nilai: kunjungan.length,
-            keterangan: kunjungan[0]
-              ? `Terakhir ${formatTanggal(kunjungan[0].waktuKunjungan, zona, "pendek")}`
-              : "Belum ada kunjungan",
+            nilai: berlaku.length,
+            keterangan: [
+              berlaku[0]
+                ? `Terakhir ${formatTanggal(berlaku[0].waktuKunjungan, zona, "pendek")}`
+                : "Belum ada kunjungan",
+              jumlahBatal ? `${jumlahBatal} batal tidak dihitung` : null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
             ikon: CalendarClock,
             nada: "teal",
           },
@@ -282,7 +290,7 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
             keterangan: "Pemeriksaan yang sudah disahkan",
             ikon: CheckCircle2,
             nada: "mint",
-            bagian: { nilai: jumlahFinal, total: kunjungan.length, label: "Dari semua kunjungan" },
+            bagian: { nilai: jumlahFinal, total: berlaku.length, label: "Dari semua kunjungan" },
           },
           {
             label: "Draf",
@@ -290,7 +298,7 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
             keterangan: "Masih bisa dilanjutkan",
             ikon: FilePen,
             nada: "amber",
-            bagian: { nilai: jumlahDraf, total: kunjungan.length, label: "Dari semua kunjungan" },
+            bagian: { nilai: jumlahDraf, total: berlaku.length, label: "Dari semua kunjungan" },
           },
           {
             label: "Kontrol berikutnya",

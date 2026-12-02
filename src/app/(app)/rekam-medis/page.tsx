@@ -7,11 +7,10 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { KepalaTabel, SelPasien, SelTanggal } from "@/components/ui/identitas";
 import { BarisRingkasan } from "@/components/ui/ringkasan";
-import { seriPemeriksaan } from "@/server/statistik";
+import { ringkasanPemeriksaan, seriPemeriksaan } from "@/server/statistik";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PERIODE, STATUS_PEMERIKSAAN, type Periode, type StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
 import { formatJam, formatTanggal, ZONA_DEFAULT } from "@/lib/time";
-import { db } from "@/server/db";
 import { cariPemeriksaan } from "@/server/pemeriksaan/service";
 import { profilPraktik } from "@/server/profil";
 
@@ -25,18 +24,14 @@ export default async function RekamMedisPage({ searchParams }: { searchParams: P
   const status = (sp.status && sp.status in STATUS_PEMERIKSAAN ? sp.status : "semua") as StatusPemeriksaan | "semua";
   const periode = (sp.periode && sp.periode in PERIODE ? sp.periode : "semua") as Periode;
   const cursor = sp.setelah && /^[0-9a-f-]{36}$/i.test(sp.setelah) ? sp.setelah : null;
-  const awalHari = new Date();
-  awalHari.setHours(0, 0, 0, 0);
-  const [hasil, total, profil, draf, final, hariIni, seriSemua, seriFinal] = await Promise.all([
+  const [hasil, profil, ringkasan, seriSemua, seriFinal] = await Promise.all([
     cariPemeriksaan({ q, status, periode, cursor }),
-    db.pemeriksaan.count(),
     profilPraktik(),
-    db.pemeriksaan.count({ where: { status: "DRAF" } }),
-    db.pemeriksaan.count({ where: { status: "FINAL" } }),
-    db.pemeriksaan.count({ where: { waktuKunjungan: { gte: awalHari } } }),
+    ringkasanPemeriksaan(),
     seriPemeriksaan(),
     seriPemeriksaan("FINAL"),
   ]);
+  const { total, draf, final, batal, hariIni } = ringkasan;
   const zona = profil?.zonaWaktu ?? ZONA_DEFAULT;
   const parameter = (extra: Record<string, string>) => {
     const p = new URLSearchParams();
@@ -63,17 +58,19 @@ export default async function RekamMedisPage({ searchParams }: { searchParams: P
       <BarisRingkasan
         item={[
           {
+            id: "rm-total",
             label: "Total pemeriksaan",
             nilai: total,
-            keterangan: "Semua kunjungan tercatat",
+            keterangan: batal ? `Tidak termasuk ${batal} pemeriksaan batal` : "Semua kunjungan tercatat",
             ikon: FileText,
             nada: "aqua",
             seri: { data: seriSemua, jenis: "garis", label: "Pemeriksaan 14 hari" },
           },
           {
+            id: "rm-hari-ini",
             label: "Hari ini",
             nilai: hariIni,
-            keterangan: "Kunjungan sejak pukul 00.00",
+            keterangan: "Kunjungan hari ini, tanpa yang batal",
             ikon: CalendarCheck2,
             nada: "teal",
             bagian: { nilai: hariIni, total, label: "Dari semua pemeriksaan" },
@@ -123,7 +120,7 @@ export default async function RekamMedisPage({ searchParams }: { searchParams: P
         ]}
       />
       <div className="rounded-panel border border-border bg-surface">
-        {total === 0 ? (
+        {total + batal === 0 ? (
           <EmptyState
             icon={FileText}
             title="Belum ada pemeriksaan"
