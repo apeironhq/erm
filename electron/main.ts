@@ -769,8 +769,21 @@ function pesanDokumen(err: unknown): never {
 }
 
 handle("dokumen:buat", (jalur: string, nama: string) => dokumen.buat(String(jalur), String(nama)).catch(pesanDokumen));
-handle("dokumen:cetak", (id: string, opsiCetak?: { pakaiPengaturan?: boolean }) => {
+type PermintaanCetak = { pakaiPengaturan?: boolean; perangkat?: string | null; salinan?: number; langsung?: boolean };
+
+handle("dokumen:cetak", async (id: string, opsiCetak?: PermintaanCetak) => {
   const p = pengaturanPrinter();
+  if (opsiCetak?.langsung) {
+    // Cetak langsung dari panel BrinaDental tanpa dialog Windows. Printer harus salah satu yang terpasang.
+    const daftar = win ? await win.webContents.getPrintersAsync() : [];
+    const nama = typeof opsiCetak.perangkat === "string" ? opsiCetak.perangkat : null;
+    if (nama && !daftar.some((x) => x.name === nama)) return { ok: false, alasan: "Printer tidak ditemukan" };
+    const salinan = Number.isInteger(opsiCetak.salinan) ? Math.min(Math.max(opsiCetak.salinan!, 1), 5) : 1;
+    return dokumen
+      .cetak(String(id), { perangkat: nama, salinan, senyap: true })
+      .then((r) => ({ ...r, perangkat: nama }))
+      .catch(pesanDokumen);
+  }
   const o = opsiCetak?.pakaiPengaturan ? { perangkat: p.perangkat, salinan: p.salinan } : {};
   return dokumen.cetak(String(id), o).catch(pesanDokumen);
 });

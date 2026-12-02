@@ -49,7 +49,10 @@ export type JembatanDokumen = {
     halaman: number;
     kertas: { lebarMm: number; tinggiMm: number; thermal: boolean; ukuran: UkuranKertas | null };
   }>;
-  cetak: (id: string, opsi?: { pakaiPengaturan?: boolean }) => Promise<{ ok: boolean; alasan: string | null }>;
+  cetak: (
+    id: string,
+    opsi?: { pakaiPengaturan?: boolean; perangkat?: string | null; salinan?: number; langsung?: boolean },
+  ) => Promise<{ ok: boolean; alasan: string | null; perangkat?: string | null }>;
   cetakLangsung: (
     jalur: string,
     nama: string,

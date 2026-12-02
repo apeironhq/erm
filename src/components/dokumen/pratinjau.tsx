@@ -1,10 +1,12 @@
 "use client";
 
-import { ArrowLeft, FileDown, FileWarning, Loader2, Printer, RotateCcw } from "lucide-react";
+import { ArrowLeft, FileDown, FileWarning, Loader2, Minus, Plus, Printer, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { aksiCatatDokumen } from "@/app/(app)/cetak/actions";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
 import { jalurDokumen, type JenisDokumen } from "@/lib/dokumen";
@@ -12,6 +14,7 @@ import { DAFTAR_UKURAN, UKURAN_KERTAS, type PengaturanPrinter, type UkuranKertas
 import { wadah } from "@/components/ui/pilihan";
 import { HalamanPdf } from "./halaman-pdf";
 import type { InfoPratinjau } from "@/server/dokumen";
+import type { PrinterTersedia } from "@/types/brinadental";
 
 type Keadaan =
   | { jenis: "memuat" }
@@ -82,8 +85,53 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
     [],
   );
 
+  const [panel, setPanel] = React.useState(false);
+  const [daftarPrinter, setDaftarPrinter] = React.useState<PrinterTersedia[] | null>(null);
+  const [pilihPrinter, setPilihPrinter] = React.useState<string | null>(null);
+  const [salinan, setSalinan] = React.useState(1);
+
+  const bukaPanel = async (buka: boolean) => {
+    setPanel(buka);
+    if (!buka || daftarPrinter) return;
+    try {
+      const [daftar, setelan] = await Promise.all([
+        window.brinadental!.printer.daftar(),
+        window.brinadental!.printer.pengaturan(),
+      ]);
+      setDaftarPrinter(daftar);
+      const tersimpan = daftar.find((x) => x.nama === setelan.perangkat);
+      setPilihPrinter((tersimpan ?? daftar.find((x) => x.bawaan) ?? daftar[0])?.nama ?? null);
+      setSalinan(setelan.salinan);
+    } catch {
+      setDaftarPrinter([]);
+    }
+  };
+
+  const cetakLangsung = async () => {
+    if (keadaan.jenis !== "siap") return;
+    setSibuk("cetak");
+    try {
+      const r = await window.brinadental!.dokumen.cetak(keadaan.id, {
+        langsung: true,
+        perangkat: pilihPrinter,
+        salinan,
+      });
+      if (r.ok) {
+        await aksiCatatDokumen(jenis, id, "cetak", versi);
+        setPanel(false);
+        const nama = daftarPrinter?.find((x) => x.nama === pilihPrinter)?.label ?? "printer bawaan";
+        toast.success("Dokumen dikirim ke printer", { description: `${nama} · ${salinan} salinan` });
+      } else toast.error(`Pencetakan gagal${r.alasan ? `: ${r.alasan}` : ""}`);
+    } catch (err) {
+      toast.error(pesanGalat(err));
+    } finally {
+      setSibuk(null);
+    }
+  };
+
   const cetak = async () => {
     if (keadaan.jenis !== "siap") return;
+    setPanel(false);
     setSibuk("cetak");
     try {
       const r = await window.brinadental!.dokumen.cetak(keadaan.id, kuitansi ? { pakaiPengaturan: true } : undefined);
@@ -140,9 +188,90 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
           <Button variant="outline" onClick={simpan} disabled={!siap || sibuk !== null} loading={sibuk === "pdf"}>
             <FileDown /> Simpan PDF
           </Button>
-          <Button variant="primary" onClick={cetak} disabled={!siap || sibuk !== null} loading={sibuk === "cetak"}>
-            <Printer /> Cetak
-          </Button>
+          <Popover open={panel} onOpenChange={(b) => void bukaPanel(b)}>
+            <PopoverTrigger asChild>
+              <Button variant="primary" disabled={!siap || sibuk !== null} loading={sibuk === "cetak"}>
+                <Printer /> Cetak
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="flex w-80 flex-col gap-4 p-4" data-panel-cetak>
+              <div className="flex flex-col gap-0.5">
+                <h2 className="text-panel font-semibold">Cetak dokumen</h2>
+                <p className="text-caption text-muted-foreground">
+                  {siap ? `${keadaan.halaman} halaman · ${UKURAN_KERTAS[keadaan.kertas ?? "a4"].label}` : ""} · sesuai
+                  pratinjau di layar
+                </p>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="pilih-printer" className="text-body font-medium">
+                  Printer
+                </label>
+                {daftarPrinter === null ? (
+                  <p className="text-body text-muted-foreground">Memuat daftar printer…</p>
+                ) : daftarPrinter.length === 0 ? (
+                  <p className="text-body text-muted-foreground">Tidak ada printer terpasang di Windows</p>
+                ) : (
+                  <Select
+                    id="pilih-printer"
+                    value={pilihPrinter ?? undefined}
+                    onValueChange={setPilihPrinter}
+                    options={daftarPrinter.map((x) => ({
+                      value: x.nama,
+                      label: x.bawaan ? `${x.label} (bawaan)` : x.label,
+                    }))}
+                  />
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span id="label-salinan" className="text-body font-medium">
+                  Salinan
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="label-salinan"
+                  className={cn("flex h-10 items-center rounded-field", wadah)}
+                >
+                  <button
+                    type="button"
+                    aria-label="Kurangi salinan"
+                    disabled={salinan <= 1}
+                    onClick={() => setSalinan((n) => Math.max(1, n - 1))}
+                    className="flex size-10 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+                  >
+                    <Minus aria-hidden className="size-4" />
+                  </button>
+                  <span className="w-8 text-center text-body tabular" aria-live="polite" data-salinan>
+                    {salinan}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Tambah salinan"
+                    disabled={salinan >= 5}
+                    onClick={() => setSalinan((n) => Math.min(5, n + 1))}
+                    className="flex size-10 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
+                  >
+                    <Plus aria-hidden className="size-4" />
+                  </button>
+                </div>
+              </div>
+              <Button
+                variant="primary"
+                onClick={cetakLangsung}
+                disabled={!siap || sibuk !== null || daftarPrinter === null}
+                loading={sibuk === "cetak"}
+              >
+                <Printer /> Cetak sekarang
+              </Button>
+              <button
+                type="button"
+                onClick={cetak}
+                disabled={!siap || sibuk !== null}
+                className="self-center text-caption text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+              >
+                Buka dialog cetak Windows
+              </button>
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
 

@@ -27,7 +27,10 @@ contextBridge.exposeInMainWorld("brinadental", {
   print: () => ipcRenderer.invoke("app:print"),
   dokumen: {
     buat: (jalur: string, nama: string) => ipcRenderer.invoke("dokumen:buat", jalur, nama),
-    cetak: (id: string, opsi?: { pakaiPengaturan?: boolean }) => ipcRenderer.invoke("dokumen:cetak", id, opsi),
+    cetak: (
+      id: string,
+      opsi?: { pakaiPengaturan?: boolean; perangkat?: string | null; salinan?: number; langsung?: boolean },
+    ) => ipcRenderer.invoke("dokumen:cetak", id, opsi),
     cetakLangsung: (jalur: string, nama: string) => ipcRenderer.invoke("dokumen:cetak-langsung", jalur, nama),
     simpan: (id: string) => ipcRenderer.invoke("dokumen:simpan", id),
     tutup: (id: string) => ipcRenderer.invoke("dokumen:tutup", id),
