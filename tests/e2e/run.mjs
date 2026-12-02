@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -635,7 +635,7 @@ try {
 
   await step("pemeriksaan: tanpa referensi ICD-10 diagnosis tidak bisa diketik bebas", async () => {
     await page.getByRole("tab", { name: "Anamnesis" }).click();
-    await page.getByText("Referensi ICD-10 belum tersedia").waitFor();
+    await page.getByText("Daftar diagnosis belum tersedia").waitFor();
     assert((await page.locator("#cari-diagnosis").count()) === 0, "kolom diagnosis tetap muncul tanpa referensi");
   });
 
@@ -742,6 +742,15 @@ try {
     await page.goto(`${origin}/rekam-medis?status=FINAL`);
     await page.getByText("Tidak ada pemeriksaan yang cocok").waitFor();
     await page.goto(`${origin}/pasien/${pasienIds[0]}`);
+    const terakhir = page.locator("[data-kunjungan-terakhir]");
+    await terakhir.locator("[data-kunjungan-ringkas]").first().waitFor();
+    await terakhir.evaluate((el) => el.scrollIntoView({ block: "end" }));
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(evidence, "detail-pasien-kunjungan.png") });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(evidence, "detail-pasien-kunjungan-gelap.png") });
+    await page.emulateMedia({ colorScheme: null });
     await page.getByRole("tab", { name: "Riwayat Pemeriksaan" }).click();
     assert(
       (await page.getByRole("tabpanel").getByRole("link", { name: "Lanjutkan" }).count()) === 2,
@@ -1326,6 +1335,16 @@ try {
     const v = await versiKedua();
     assert(v.length === 1 && v[0].status === "DISAHKAN" && v[0].snapshot, `versi ${JSON.stringify(v)}`);
     await page.screenshot({ path: path.join(evidence, "t7-final.png") });
+    // Setelah disahkan, dokumen versi yang berlaku tetap bisa dibuka dari workspace.
+    assert((await page.getByRole("button", { name: "Dokumen draf" }).count()) === 0, "label draf tetap tampil");
+    await page.getByRole("button", { name: "Dokumen", exact: true }).click();
+    await page.getByText("Versi 1 yang berlaku").waitFor();
+    const tautanRm = await page.getByRole("menuitem", { name: /^Rekam medis/ }).getAttribute("href");
+    assert(tautanRm?.includes("jenis=rekam-medis") && !tautanRm.includes("versi="), `tautan ${tautanRm}`);
+    await page.screenshot({ path: path.join(evidence, "dokumen-final-workspace.png") });
+    await page.keyboard.press("Escape");
+    const riwayatVersi = await page.getByRole("link", { name: "Riwayat versi" }).getAttribute("href");
+    assert(riwayatVersi === `/riwayat/${keduaPemeriksaanId}`, `riwayat versi ${riwayatVersi}`);
   });
 
   await step("pembayaran: perubahan setelah final wajib alasan dan tidak mengubah versi klinis (AC-12)", async () => {
@@ -1398,6 +1417,9 @@ try {
     await page.getByLabel("Alasan koreksi").fill("Perbaikan subjektif (data uji)");
     await page.getByRole("dialog").getByRole("button", { name: "Buat koreksi" }).click();
     await page.getByText("Koreksi versi 2 belum disahkan").waitFor();
+    await page.getByRole("button", { name: "Dokumen", exact: true }).click();
+    await page.getByText("Koreksi versi 2 belum disahkan; dokumen memakai versi 1 yang berlaku").waitFor();
+    await page.keyboard.press("Escape");
     await page.getByText("Final · koreksi draf").first().waitFor();
     await page.getByRole("tab", { name: "Anamnesis" }).click();
     await page.getByLabel("Subjektif").fill("Subjektif setelah koreksi (data uji)");
@@ -1492,6 +1514,31 @@ try {
     await page.screenshot({ path: path.join(evidence, "t8-dashboard.png") });
   });
 
+  await step("dashboard: model 3D tampil tanpa gambar pengganti lama", async () => {
+    const t0 = Date.now();
+    await page.goto(`${origin}/dashboard`);
+    let gambarLama = false;
+    const kanvas = page.locator("[data-model-gigi-3d] canvas");
+    while (Date.now() - t0 < 30_000) {
+      if (await page.locator("[data-model-cadangan]").count()) gambarLama = true;
+      const op = await kanvas
+        .first()
+        .evaluate((el) => getComputedStyle(el).opacity)
+        .catch(() => "0");
+      if (op === "1") break;
+      await page.waitForTimeout(100);
+    }
+    const ms = Date.now() - t0;
+    assert(!gambarLama, "gambar pengganti lama sempat muncul saat memuat");
+    assert(
+      (await kanvas.first().evaluate((el) => getComputedStyle(el).opacity)) === "1",
+      `model 3D belum tampil setelah ${ms} ms`,
+    );
+    console.log(`    model 3D tampil ${ms} ms setelah dashboard dibuka`);
+    await page.locator("[data-model-gigi-3d]").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(evidence, "dashboard-model-3d.png") });
+  });
+
   await step("riwayat: daftar tanpa draf dan detail versi koreksi (AC-15)", async () => {
     await page.goto(`${origin}/riwayat`);
     const rows = page.locator("tbody tr[data-riwayat]");
@@ -1540,6 +1587,14 @@ try {
 
     await page.goto(`${origin}/riwayat/${keduaPemeriksaanId}`);
     await page.getByRole("button", { name: "Dokumen" }).click();
+    await page.getByRole("menuitem", { name: /^Rekam medis/ }).waitFor();
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: path.join(evidence, "menu-dokumen.png") });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(evidence, "menu-dokumen-gelap.png") });
+    await page.emulateMedia({ colorScheme: null });
+    await page.waitForTimeout(200);
     await page.getByRole("menuitem", { name: /^Rekam medis/ }).click();
     await page.waitForURL(/\/cetak\?jenis=rekam-medis/);
     await page.locator('[data-pratinjau-dokumen="siap"]').waitFor({ timeout: 60_000 });
@@ -1762,7 +1817,7 @@ try {
     await page.locator('[data-master-kondisi="SIN-E2E"]').waitFor();
 
     const sebelum = await sql(app, "SELECT nama FROM tindakan ORDER BY id");
-    await page.getByRole("tab", { name: "ICD-10" }).click();
+    await page.getByRole("tab", { name: "Diagnosis" }).click();
     await page.locator("[data-icd-aktif]").getByText("Data sintetis — bukan ICD-10 resmi").waitFor();
     await page.locator("#cari-icd-master").fill("gingiva");
     await page.locator("[data-hasil-icd] li").first().waitFor();
@@ -2015,18 +2070,59 @@ try {
     assert((await page.locator("ol li").count()) === 2, "diagnosis hilang setelah mulai ulang");
     await tunggaTersimpan();
   });
-  await step("database: mati saat aplikasi berjalan lalu pulih dengan Coba lagi (AC-18)", async () => {
+  const pgCtl = (args) =>
+    execFileSync(path.join(root, "vendor", "pgsql", "bin", "pg_ctl.exe"), args, { stdio: "ignore" });
+  const logA = () => readFile(path.join(dirA, "logs", "main.log"), "utf8").catch(() => "");
+  await step("database: mati saat aplikasi berjalan lalu pulih otomatis tanpa memuat ulang (AC-18)", async () => {
     const [{ n: sebelum }] = await sql(app, "SELECT count(*)::int AS n FROM pasien");
-    execFileSync(
-      path.join(root, "vendor", "pgsql", "bin", "pg_ctl.exe"),
-      ["stop", "-D", path.join(dirA, "pgdata"), "-m", "immediate", "-w"],
-      {
-        stdio: "ignore",
-      },
+    const urlSebelum = page.url();
+    const panjangLog = (await logA()).length;
+    pgCtl(["stop", "-D", path.join(dirA, "pgdata"), "-m", "immediate", "-w"]);
+    const batas = Date.now() + 60_000;
+    let isi = "";
+    while (Date.now() < batas) {
+      isi = (await logA()).slice(panjangLog);
+      if (isi.includes("database pulih otomatis") || isi.includes("pemulihan otomatis gagal")) break;
+      await page.waitForTimeout(500);
+    }
+    assert(
+      isi.includes("database pulih otomatis"),
+      `database tidak pulih otomatis:
+${isi.slice(-800)}`,
     );
-    await page.getByText("Database lokal tidak terhubung").waitFor({ timeout: 30_000 });
-    await page.getByText("tidak ada yang direset").waitFor();
-    await page.screenshot({ path: path.join(evidence, "t9-database-terputus.png") });
+    assert(isi.includes("pg_ctl status kode"), "diagnosis database tidak tercatat di log");
+    assert(page.url() === urlSebelum, `halaman dimuat ulang: ${page.url()}`);
+    assert((await page.getByText("Database lokal tidak terhubung").count()) === 0, "layar galat tetap muncul");
+    const [{ n: sesudah }] = await sql(app, "SELECT count(*)::int AS n FROM pasien");
+    assert(sesudah === sebelum, `pasien ${sebelum} → ${sesudah}`);
+  });
+  await step("database: gagal dipulihkan otomatis menampilkan layar galat lalu pulih dengan Coba lagi", async () => {
+    const [{ n: sebelum }] = await sql(app, "SELECT count(*)::int AS n FROM pasien");
+    const data = path.join(dirA, "pgdata");
+    const sementara = path.join(dirA, "pgdata-uji");
+    pgCtl(["stop", "-D", data, "-m", "immediate", "-w"]);
+    // Folder data dipindahkan sementara agar pemulihan otomatis tidak mungkin berhasil.
+    const pindah = async (dari, ke) => {
+      for (let i = 0; ; i++) {
+        try {
+          await rename(dari, ke);
+          return;
+        } catch (err) {
+          if (i > 40) throw err;
+          await page.waitForTimeout(250);
+        }
+      }
+    };
+    await pindah(data, sementara);
+    try {
+      await page.getByText("Database lokal tidak terhubung").waitFor({ timeout: 60_000 });
+      await page.getByText("tidak ada yang direset").waitFor();
+      const fokus = await page.evaluate(() => document.activeElement?.tagName ?? "");
+      assert(fokus !== "BUTTON", "tombol pada layar galat langsung terfokus");
+      await page.screenshot({ path: path.join(evidence, "t9-database-terputus.png") });
+    } finally {
+      await pindah(sementara, data);
+    }
     await page.getByRole("button", { name: "Coba lagi" }).click();
     await page.waitForURL(/\/login$/, { timeout: 120_000 });
     await masuk(page, "dokter.uji", rahasia.loginBaru);
@@ -2098,6 +2194,40 @@ await step("restore: backup instalasi A dipulihkan ke instalasi baru B dengan ka
     await p.getByText("Setuju", { exact: false }).first().waitFor();
   } finally {
     await b.app.close();
+  }
+});
+
+await step("versi aplikasi lebih lama dari data menawarkan pembaruan tanpa mengubah data", async () => {
+  const b = await launch(dirB);
+  try {
+    const palsu = "29991231000000_dari_versi_lebih_baru";
+    await sql(
+      b.app,
+      `INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, applied_steps_count)
+       VALUES (gen_random_uuid()::text, 'uji', now(), $1, 1)`,
+      [palsu],
+    );
+    const [{ n: sebelum }] = await sql(b.app, "SELECT count(*)::int AS n FROM pasien");
+    void b.page.evaluate(() => window.brinadental.retry()).catch(() => {});
+    await b.page.getByText("Versi aplikasi lebih lama dari data").waitFor({ timeout: 120_000 });
+    const tombol = b.page.getByRole("button", { name: "Periksa pembaruan" });
+    await tombol.waitFor();
+    assert(
+      (await b.page.evaluate(() => document.activeElement?.tagName ?? "")) !== "BUTTON",
+      "tombol pada layar versi lama langsung terfokus",
+    );
+    await b.page.screenshot({ path: path.join(evidence, "t10-versi-lama.png") });
+    await tombol.click();
+    // Build pengembangan tidak terhubung ke server pembaruan; build terpasang mengunduh dari GitHub Releases.
+    await b.page.getByText("Pembaruan otomatis belum tersedia").waitFor({ timeout: 30_000 });
+    await b.page.getByRole("button", { name: "Periksa pembaruan" }).waitFor();
+    await sql(b.app, `DELETE FROM "_prisma_migrations" WHERE migration_name = $1`, [palsu]);
+    await b.page.getByRole("button", { name: "Coba lagi" }).click();
+    await b.page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120_000 });
+    const [{ n: sesudah }] = await sql(b.app, "SELECT count(*)::int AS n FROM pasien");
+    assert(sesudah === sebelum, `pasien ${sebelum} → ${sesudah}`);
+  } finally {
+    await b.app.close().catch(() => {});
   }
 });
 

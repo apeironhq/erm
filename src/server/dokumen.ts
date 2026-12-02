@@ -1,6 +1,7 @@
 import "server-only";
 import { susunRantai } from "@/lib/consent";
 import { JENIS_DOKUMEN, namaBerkasDokumen, type JenisDokumen } from "@/lib/dokumen";
+import { daftarDokumenPemeriksaan } from "@/lib/menu-dokumen";
 import { tulisAudit } from "./audit";
 import { tandaTanganConsent } from "./consent/service";
 import { db } from "./db";
@@ -228,50 +229,19 @@ export async function infoPratinjau(
   };
 }
 
-export type ItemMenuDokumen = {
-  jenis: JenisDokumen;
-  id: string;
-  versi?: number | null;
-  label?: string;
-  keterangan?: string;
-  nonaktif?: string;
-};
+export type { ItemMenuDokumen } from "@/lib/menu-dokumen";
 
-export function menuDokumenPemeriksaan(d: DetailRiwayat, versiDipilih: number | null): ItemMenuDokumen[] {
-  const v = versiDipilih;
-  const item: ItemMenuDokumen[] = [
-    { jenis: "rekam-medis", id: d.pemeriksaan.id, versi: v, keterangan: "Seluruh isi kunjungan" },
-    { jenis: "resume", id: d.pemeriksaan.id, versi: v, keterangan: "Ringkasan untuk pasien atau rujukan" },
+export function menuDokumenPemeriksaan(d: DetailRiwayat, versiDipilih: number | null) {
+  return daftarDokumenPemeriksaan(
     {
-      jenis: "odontogram",
       id: d.pemeriksaan.id,
-      versi: v,
-      nonaktif: d.odontogram.dentisi ? undefined : "Odontogram tidak diisi",
+      adaOdontogram: !!d.odontogram.dentisi,
+      adaTindakan: d.isi.tindakan.length > 0,
+      adaPembayaran: !!d.pembayaran,
+      consent: d.consent,
     },
-    { jenis: "rencana", id: d.pemeriksaan.id, versi: v },
-    { jenis: "tindak-lanjut", id: d.pemeriksaan.id, versi: v },
-    {
-      jenis: "tindakan",
-      id: d.pemeriksaan.id,
-      versi: v,
-      nonaktif: d.isi.tindakan.length ? undefined : "Belum ada tindakan",
-    },
-    {
-      jenis: "pembayaran",
-      id: d.pemeriksaan.id,
-      versi: v,
-      nonaktif: d.pembayaran ? undefined : "Pembayaran belum diisi",
-    },
-  ];
-  for (const r of susunRantai(d.consent)) {
-    item.push({
-      jenis: "consent",
-      id: r.akar.id,
-      label: `Informed consent — ${r.akar.isi.tindakan.join(", ") || "tanpa tindakan"}`,
-      keterangan: r.efektif?.keputusan ? undefined : "Belum diputuskan",
-    });
-  }
-  return item;
+    versiDipilih,
+  );
 }
 
 export async function muatDokumenKuitansi(pemeriksaanId: string) {

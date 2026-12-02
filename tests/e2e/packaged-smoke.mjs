@@ -24,7 +24,10 @@ async function langkah(nama, fn) {
     hasil.push(`  ok    ${nama}`);
   } catch (err) {
     gagal++;
-    hasil.push(`  GAGAL ${nama}: ${err instanceof Error ? err.message.split("\n")[0] : err}`);
+    // Sertakan baris "waiting for ..." agar terlihat locator mana yang macet.
+    const baris = err instanceof Error ? err.message.split("\n").filter((b) => b.trim()) : [String(err)];
+    const tunggu = baris.find((b) => b.includes("waiting for"));
+    hasil.push(`  GAGAL ${nama}: ${baris[0]}${tunggu ? ` | ${tunggu.trim()}` : ""}`);
   }
 }
 
@@ -208,7 +211,7 @@ try {
     await dialog.getByRole("button", { name: "Kembali ke draf" }).click();
   });
 
-  await langkah("build terpasang: dashboard, riwayat, dan impor ICD-10", async () => {
+  await langkah("build terpasang: dashboard, riwayat, dan impor daftar diagnosis", async () => {
     const origin = new URL(page.url()).origin;
     await page.goto(`${origin}/dashboard`);
     const pasien = await page.locator('[data-kpi="pasien"] [data-nilai][data-selesai]').innerText();
@@ -216,7 +219,7 @@ try {
     await page.goto(`${origin}/riwayat`);
     await page.getByText("Belum ada riwayat pemeriksaan", { exact: true }).waitFor();
     await page.goto(`${origin}/master`);
-    await page.getByText("Referensi ICD-10 belum tersedia").waitFor();
+    await page.getByText("Daftar diagnosis belum tersedia").waitFor();
     const csv = path.join(os.tmpdir(), `bd-icd-paket-${Date.now()}.csv`);
     await writeFile(csv, "SIN.981;Kondisi paket A (data uji)\nSIN.982;Kondisi paket B (data uji)\n");
     try {

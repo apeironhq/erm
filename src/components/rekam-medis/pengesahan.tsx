@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleAlert, CircleCheck } from "lucide-react";
+import { CircleAlert, CircleCheck, History } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
@@ -74,12 +75,20 @@ export function BannerVersi({ data, onBuatKoreksi }: { data: DataWorkspace; onBu
         title={`Disahkan ${v.disahkanAt ? waktu(v.disahkanAt, data.zona) : ""}`}
         className="mb-4"
         action={
-          <Button type="button" variant="outline" size="sm" onClick={onBuatKoreksi}>
-            Buat koreksi
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`/riwayat/${data.id}`}>
+                <History /> Riwayat versi
+              </Link>
+            </Button>
+            <Button type="button" variant="outline" size="sm" onClick={onBuatKoreksi}>
+              Buat koreksi
+            </Button>
+          </div>
         }
       >
-        Catatan final hanya dapat dibaca. Perubahan isi dilakukan melalui koreksi yang tercatat.
+        Catatan final hanya dapat dibaca. Perubahan isi dilakukan melalui koreksi yang tercatat. Dokumen versi yang
+        berlaku tersedia di menu Dokumen.
         {data.daftarVersi.length > 1 && <span className="mt-1 block text-caption">Riwayat: {riwayat}</span>}
       </Alert>
     );

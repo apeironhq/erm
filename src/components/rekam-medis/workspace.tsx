@@ -25,8 +25,7 @@ import { UnsavedGuard } from "@/components/shell/unsaved-guard";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/cn";
-import { susunRantai } from "@/lib/consent";
-import { URUTAN_PEMERIKSAAN } from "@/lib/dokumen";
+import { daftarDokumenPemeriksaan } from "@/lib/menu-dokumen";
 import { JENIS_KELAMIN } from "@/lib/schemas/pasien";
 import { inisial } from "@/lib/format";
 import { formatJam, formatTanggal, formatUmur, hitungUmur } from "@/lib/time";
@@ -108,6 +107,15 @@ function Indikator({
 export function Workspace({ data }: { data: DataWorkspace }) {
   const readOnly = data.versi.status !== "DRAF" || !!data.batal;
   const koreksi = !readOnly && data.versi.jenis === "KOREKSI";
+  const versiBerlaku = data.daftarVersi.find((v) => v.status === "DISAHKAN")?.nomor;
+  // Dokumen pemeriksaan final selalu memakai versi yang berlaku; draf koreksi tidak dicetak sebagai dokumen.
+  const catatanDokumen = data.batal
+    ? "Dokumen ditandai dibatalkan"
+    : data.status === "DRAF"
+      ? "Dokumen draf ditandai DRAF dan memakai isi yang sudah tersimpan"
+      : koreksi
+        ? `Koreksi versi ${data.versi.nomor} belum disahkan; dokumen memakai versi ${versiBerlaku ?? data.versi.nomor - 1} yang berlaku`
+        : `Versi ${versiBerlaku ?? data.versi.nomor} yang berlaku`;
   const [isi, setIsi] = React.useState<IsiWorkspace>(data.isi);
   const [pasien, setPasien] = React.useState<PasienWorkspace>(data.pasien);
   const [tab, setTab] = React.useState<string>(data.tabAwal);
@@ -171,30 +179,20 @@ export function Workspace({ data }: { data: DataWorkspace }) {
               {formatJam(new Date(isi.waktuKunjungan), data.zona)} · Dokter pelaksana: {data.dokter.nama}
             </p>
           </div>
-          {data.status === "DRAF" && !data.batal && (
-            <MenuDokumen
-              label="Dokumen draf"
-              catatan="Dokumen draf ditandai DRAF dan memakai isi yang sudah tersimpan"
-              item={[
-                ...URUTAN_PEMERIKSAAN.map((jenis) => ({
-                  jenis,
-                  id: data.id,
-                  nonaktif:
-                    jenis === "pembayaran" && !data.pembayaran
-                      ? "Pembayaran belum diisi"
-                      : jenis === "odontogram" && !data.odontogram.dentisi
-                        ? "Odontogram belum diisi"
-                        : undefined,
-                })),
-                ...susunRantai(data.consent).map((r) => ({
-                  jenis: "consent" as const,
-                  id: r.akar.id,
-                  label: `Informed consent — ${r.akar.isi.tindakan.join(", ") || "tanpa tindakan"}`,
-                  keterangan: r.efektif?.keputusan ? undefined : "Belum diputuskan",
-                })),
-              ]}
-            />
-          )}
+          <MenuDokumen
+            label={data.status === "DRAF" && !data.batal ? "Dokumen draf" : "Dokumen"}
+            catatan={catatanDokumen}
+            item={daftarDokumenPemeriksaan(
+              {
+                id: data.id,
+                adaOdontogram: !!data.odontogram.dentisi,
+                adaTindakan: isi.tindakan.some((t) => t.nama.trim()),
+                adaPembayaran: !!data.pembayaran,
+                consent: data.consent,
+              },
+              null,
+            )}
+          />
           <Button asChild variant="outline">
             <Link href={`/pasien/${pasien.id}`}>
               <UserRound /> Detail pasien
