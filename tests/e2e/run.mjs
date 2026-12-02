@@ -1890,16 +1890,33 @@ try {
     const csv = path.join(os.tmpdir(), `bd-icd-${Date.now()}.csv`);
     await writeFile(
       csv,
-      "kode;nama\nSIN.951;Kondisi impor E2E A (data uji)\nSIN.952;Kondisi impor E2E B (data uji)\nSIN.953;Kondisi impor E2E C (data uji)\n",
+      // Tiga kolom tanpa judul, seperti berkas pengguna yang menyimpan versi di kolom ketiga (A-05).
+      'SIN.951,Kondisi impor E2E A (data uji),ICD10_UJI\nSIN.952,"Kondisi impor E2E B, berkoma (data uji)",ICD10_UJI\nSIN.953,Kondisi impor E2E C (data uji),ICD10_UJI\n',
     );
     await page.getByLabel("Berkas CSV").setInputFiles(csv);
     await page.getByLabel("Nama sumber").fill("Sintetis impor E2E (data uji)");
     await page.getByLabel("Versi").fill("e2e-1");
     await page.getByRole("button", { name: "Periksa berkas" }).click();
     await page.locator("[data-pratinjau-icd]").getByText("3 kode").waitFor();
+    const pilihKolom = page.locator("[data-pilih-kolom-icd]");
+    await pilihKolom.getByText("Berkas berisi 3 kolom", { exact: false }).waitFor();
+    await page.locator("[data-pratinjau-icd]").getByText("Kondisi impor E2E B, berkoma (data uji)").waitFor();
+    await page.screenshot({ path: path.join(evidence, "master-impor-kolom.png") });
     await page.getByRole("button", { name: "Impor sebagai referensi aktif" }).click();
     await page.locator("[data-icd-aktif]").getByText("Sintetis impor E2E (data uji)").waitFor();
     await rm(csv, { force: true });
+    const namaImpor = (await sql(app, "SELECT nama FROM icd10 WHERE kode LIKE 'SIN.95%' ORDER BY kode")).map(
+      (r) => r.nama,
+    );
+    assert(
+      JSON.stringify(namaImpor) ===
+        JSON.stringify([
+          "Kondisi impor E2E A (data uji)",
+          "Kondisi impor E2E B, berkoma (data uji)",
+          "Kondisi impor E2E C (data uji)",
+        ]),
+      `nama diagnosis terimpor ${JSON.stringify(namaImpor)}`,
+    );
     const sumber = await sql(app, "SELECT nama, aktif FROM icd10_sumber ORDER BY id");
     assert(sumber.length === 2 && !sumber[0].aktif && sumber[1].aktif, `sumber ${JSON.stringify(sumber)}`);
     assert(

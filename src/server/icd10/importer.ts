@@ -1,42 +1,13 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { DomainError } from "@/lib/errors";
+import type { EntriIcd, KolomIcd } from "@/lib/icd-csv";
 import { tulisAudit } from "../audit";
 import { db } from "../db";
 
-export type EntriIcd = { kode: string; nama: string };
+export { bacaIcdCsv, type EntriIcd, type KolomIcd, type PemetaanKolom } from "@/lib/icd-csv";
 
 export const MAKS_BERKAS_ICD = 20 * 1024 * 1024;
-
-function bersihkan(nilai: string) {
-  const t = nilai.trim();
-  return t.startsWith('"') && t.endsWith('"') ? t.slice(1, -1).replace(/""/g, '"').trim() : t;
-}
-
-export function parseIcdCsv(teks: string): EntriIcd[] {
-  const entri: EntriIcd[] = [];
-  const isi = teks.replace(/^﻿/, "");
-  for (const [i, baris] of isi.split(/\r?\n/).entries()) {
-    const b = baris.trim();
-    if (!b) continue;
-    const pemisah = b.includes(";") ? ";" : b.includes("\t") ? "\t" : ",";
-    const idx = b.indexOf(pemisah);
-    if (idx < 1) throw new DomainError("VALIDASI", `Baris ${i + 1} tidak memiliki pemisah antara kode dan nama.`);
-    const kode = bersihkan(b.slice(0, idx));
-    const nama = bersihkan(b.slice(idx + 1));
-    if (entri.length === 0 && /^(kode|code)$/i.test(kode)) continue;
-    if (!/^[A-Z0-9][A-Z0-9.-]{1,9}$/i.test(kode) || !nama || nama.length > 500)
-      throw new DomainError("VALIDASI", `Baris ${i + 1} tidak valid: ${b.slice(0, 60)}`);
-    entri.push({ kode: kode.toUpperCase(), nama });
-  }
-  if (entri.length === 0) throw new DomainError("VALIDASI", "Berkas tidak berisi kode.");
-  const lihat = new Set<string>();
-  for (const e of entri) {
-    if (lihat.has(e.kode)) throw new DomainError("VALIDASI", `Kode ${e.kode} muncul lebih dari sekali.`);
-    lihat.add(e.kode);
-  }
-  return entri;
-}
 
 export function checksumIcd(entri: EntriIcd[]) {
   return createHash("sha256")
@@ -44,11 +15,12 @@ export function checksumIcd(entri: EntriIcd[]) {
     .digest("hex");
 }
 
-export function pratinjauIcd(entri: EntriIcd[]) {
+export function pratinjauIcd(entri: EntriIcd[], kolom: KolomIcd) {
   return {
     jumlah: entri.length,
     checksum: checksumIcd(entri),
     contoh: entri.slice(0, 5),
+    kolom,
   };
 }
 

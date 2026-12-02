@@ -378,20 +378,22 @@ describe("data master", () => {
 
 describe("importer ICD-10", () => {
   it("membaca CSV dengan BOM, kutip, dan header; menolak kode ganda dan baris rusak", () => {
-    const e = icdImp.parseIcdCsv('﻿kode;nama\r\n"SIN.901";"Nama ""berkutip"" (data uji)"\nSIN.902,Nama, dengan koma\n');
+    const { entri: e } = icdImp.bacaIcdCsv(
+      '﻿kode;nama\r\n"SIN.901";"Nama ""berkutip"" (data uji)"\nSIN.902;Nama, dengan koma\n',
+    );
     expect(e).toEqual([
       { kode: "SIN.901", nama: 'Nama "berkutip" (data uji)' },
       { kode: "SIN.902", nama: "Nama, dengan koma" },
     ]);
-    expect(() => icdImp.parseIcdCsv("SIN.1;A\nsin.1;B")).toThrow(/lebih dari sekali/);
-    expect(() => icdImp.parseIcdCsv("tanpa pemisah")).toThrow(/pemisah/);
-    expect(() => icdImp.parseIcdCsv("\n\n")).toThrow(/tidak berisi/);
+    expect(() => icdImp.bacaIcdCsv("SIN.1;A\nsin.1;B")).toThrow(/lebih dari sekali/);
+    expect(() => icdImp.bacaIcdCsv("tanpa pemisah")).toThrow(/pemisah/);
+    expect(() => icdImp.bacaIcdCsv("\n\n")).toThrow(/tidak berisi/);
   });
 
   it("sumber baru aktif, sumber lama tetap ada, diagnosis lama tetap terbaca", async () => {
     const p = await pasien("Pasien ICD");
     const f = await finalkan(p);
-    const entri = icdImp.parseIcdCsv("SIN.911;Kondisi impor A (data uji)\nSIN.912;Kondisi impor B (data uji)");
+    const { entri } = icdImp.bacaIcdCsv("SIN.911;Kondisi impor A (data uji)\nSIN.912;Kondisi impor B (data uji)");
     const r = await icdImp.imporIcd(entri, { nama: "Impor uji", versi: "2" });
     expect(r.jumlah).toBe(2);
     await expect(icdImp.imporIcd(entri, { nama: "Impor uji", versi: "2" })).rejects.toThrow(

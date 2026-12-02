@@ -43,6 +43,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BarisRingkasan } from "@/components/ui/ringkasan";
 import { KELAS_NADA, type Nada } from "@/components/ui/identitas";
+import type { KolomIcd, PemetaanKolom } from "@/lib/icd-csv";
 import { toast } from "@/components/ui/toast";
 import type { ActionState } from "@/lib/action-state";
 import { cn } from "@/lib/cn";
@@ -289,7 +290,9 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
     jumlah: number;
     checksum: string;
     contoh: { kode: string; nama: string }[];
+    kolom: KolomIcd;
   } | null>(null);
+  const [pemetaan, setPemetaan] = React.useState<PemetaanKolom | null>(null);
   const [err, setErr] = React.useState<Record<string, string>>({});
   const [galat, setGalat] = React.useState<string | null>(null);
   const [sibuk, mulai] = React.useTransition();
@@ -310,7 +313,7 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
     };
   }, [q]);
 
-  const kirim = (mode: "pratinjau" | "impor") =>
+  const kirim = (mode: "pratinjau" | "impor", peta: PemetaanKolom | null = pemetaan) =>
     mulai(async () => {
       if (!berkas) return;
       setGalat(null);
@@ -319,6 +322,10 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
       fd.set("mode", mode);
       fd.set("nama", nama);
       fd.set("versi", versi);
+      if (peta) {
+        fd.set("kolomKode", String(peta.kode));
+        fd.set("kolomNama", String(peta.nama));
+      }
       const res = await fetch("/api/icd10/impor", { method: "POST", body: fd });
       const r = (await res.json()) as {
         ok?: boolean;
@@ -330,15 +337,23 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
       if (!r.ok) {
         setErr(r.fieldErrors ?? {});
         setGalat(r.error ?? "Berkas tidak dapat diproses");
+        if (mode === "pratinjau") {
+          // Pilihan kolom yang membuat berkas tidak terbaca dilepas; pemeriksaan ulang memakai tebakan awal.
+          setPratinjau(null);
+          setPemetaan(null);
+        }
         return;
       }
       setErr({});
-      if (mode === "pratinjau") setPratinjau(r.pratinjau ?? null);
-      else {
+      if (mode === "pratinjau") {
+        setPratinjau(r.pratinjau ?? null);
+        if (r.pratinjau) setPemetaan({ kode: r.pratinjau.kolom.kode, nama: r.pratinjau.kolom.nama });
+      } else {
         toast.success(`${formatAngka(r.hasil?.jumlah ?? 0)} kode diimpor sebagai referensi aktif`);
         setBerkas(null);
         setKunciBerkas((k) => k + 1);
         setPratinjau(null);
+        setPemetaan(null);
         setNama("");
         setVersi("");
         router.refresh();
@@ -413,7 +428,7 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
           Impor daftar diagnosis
         </JudulMaster>
         <p className="text-body text-muted-foreground">
-          Gunakan berkas resmi kode diagnosis ICD-10 dalam format CSV (kode;nama per baris, UTF-8). Sumber baru menjadi
+          Gunakan berkas resmi kode diagnosis ICD-10 dalam format CSV (UTF-8, satu kode per baris). Sumber baru menjadi
           referensi aktif; sumber lama dinonaktifkan tanpa dihapus sehingga diagnosis lama tetap terbaca.
         </p>
         <div className="grid gap-4 md:grid-cols-3">
@@ -427,6 +442,7 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
                 onBerkas={(f) => {
                   setBerkas(f);
                   setPratinjau(null);
+                  setPemetaan(null);
                   setGalat(null);
                 }}
               />
@@ -446,6 +462,16 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
               <span className="font-medium">{formatAngka(pratinjau.jumlah)} kode</span> siap diimpor · sidik{" "}
               <span className="font-mono">{pratinjau.checksum.slice(0, 16)}</span>
             </p>
+            {pratinjau.kolom.perluDipilih && (
+              <PilihKolomIcd
+                kolom={pratinjau.kolom}
+                sibuk={sibuk}
+                onPilih={(peta) => {
+                  setPemetaan(peta);
+                  kirim("pratinjau", peta);
+                }}
+              />
+            )}
             <ul className="text-caption text-muted-foreground">
               {pratinjau.contoh.map((c) => (
                 <li key={c.kode}>
@@ -1002,5 +1028,55 @@ function TabJenisPasien({ daftar }: { daftar: DataMaster["jenisPasien"] }) {
         </DialogForm>
       )}
     </section>
+  );
+}
+
+function PilihKolomIcd({
+  kolom,
+  sibuk,
+  onPilih,
+}: {
+  kolom: KolomIcd;
+  sibuk: boolean;
+  onPilih: (peta: PemetaanKolom) => void;
+}) {
+  const opsi = Array.from({ length: kolom.jumlah }, (_, i) => {
+    const contoh = kolom.contoh[0]?.[i] ?? "";
+    const nama = kolom.judul?.[i] || `Kolom ${i + 1}`;
+    return {
+      value: String(i),
+      label: contoh ? `${nama} — ${contoh.length > 40 ? `${contoh.slice(0, 40)}…` : contoh}` : nama,
+    };
+  });
+  return (
+    <div className="flex flex-col gap-3 border-y border-border py-3" data-pilih-kolom-icd>
+      <p className="text-caption text-muted-foreground">
+        Berkas berisi {kolom.jumlah} kolom. Pastikan kolom kode dan nama sudah benar; kolom lain tidak diimpor.
+      </p>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field id="kolom-kode-icd" label="Kolom kode">
+          {(a) => (
+            <Select
+              {...a}
+              value={String(kolom.kode)}
+              disabled={sibuk}
+              onValueChange={(v) => onPilih({ kode: Number(v), nama: kolom.nama })}
+              options={opsi.filter((o) => o.value !== String(kolom.nama))}
+            />
+          )}
+        </Field>
+        <Field id="kolom-nama-icd" label="Kolom nama">
+          {(a) => (
+            <Select
+              {...a}
+              value={String(kolom.nama)}
+              disabled={sibuk}
+              onValueChange={(v) => onPilih({ kode: kolom.kode, nama: Number(v) })}
+              options={opsi.filter((o) => o.value !== String(kolom.kode))}
+            />
+          )}
+        </Field>
+      </div>
+    </div>
   );
 }
