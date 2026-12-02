@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,9 @@ const sandi = "Sandi-Paket-Uji-2026";
 const sandiBackup = "Backup-Paket-Uji-2026";
 const hasil = [];
 let gagal = 0;
+let halaman = null;
+// Tangkapan layar kegagalan untuk diunggah workflow rilis.
+const folderGagal = path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "bd-pkg-gagal");
 
 async function langkah(nama, fn) {
   try {
@@ -24,6 +27,10 @@ async function langkah(nama, fn) {
     hasil.push(`  ok    ${nama}`);
   } catch (err) {
     gagal++;
+    if (halaman) {
+      await mkdir(folderGagal, { recursive: true });
+      await halaman.screenshot({ path: path.join(folderGagal, `${gagal}.png`) }).catch(() => {});
+    }
     // Sertakan baris "waiting for ..." agar terlihat locator mana yang macet.
     const baris = err instanceof Error ? err.message.split("\n").filter((b) => b.trim()) : [String(err)];
     const tunggu = baris.find((b) => b.includes("waiting for"));
@@ -38,6 +45,7 @@ const app = await electron.launch({
 });
 try {
   const page = await app.firstWindow();
+  halaman = page;
   await page.emulateMedia({ colorScheme: null });
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/setup/, { timeout: 120_000 });
 
@@ -154,19 +162,31 @@ try {
     await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
     await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 30_000 });
-    const kiosk = () =>
-      app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()
-          .find((w) => w.isVisible())
-          .isKiosk(),
-      );
-    if (!(await kiosk())) throw new Error("layar pasien tidak memakai mode kiosk");
+    // Jendela dicari dari URL halaman yang diuji (bukan "jendela terlihat pertama" atau fokus),
+    // dan statusnya ditunggu karena masuk/keluar mode kiosk berlangsung asinkron.
+    const tungguKiosk = async (harap) => {
+      const batas = Date.now() + 15_000;
+      let status = null;
+      while (Date.now() < batas) {
+        status = await app.evaluate(
+          ({ BrowserWindow }, url) =>
+            BrowserWindow.getAllWindows()
+              .find((w) => !w.isDestroyed() && w.webContents.getURL() === url)
+              ?.isKiosk() ?? null,
+          page.url(),
+        );
+        if (status === harap) return true;
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      return status;
+    };
+    if ((await tungguKiosk(true)) !== true) throw new Error("layar pasien tidak memakai mode kiosk");
     await page.getByRole("button", { name: "Kembalikan ke dokter" }).click();
     await page.getByLabel("Kata sandi dokter").fill(sandi);
     await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
     await page.waitForURL(/tab=consent$/, { timeout: 30_000 });
     await page.waitForFunction(() => !document.querySelector("[data-layar-pasien]"));
-    if (await kiosk()) throw new Error("mode kiosk tidak berakhir");
+    if ((await tungguKiosk(false)) !== true) throw new Error("mode kiosk tidak berakhir");
     await page.getByRole("button", { name: "Lanjutkan pengisian" }).click();
     await page.getByRole("button", { name: "Catat keputusan" }).click();
     await page.getByRole("dialog").last().getByRole("radio", { name: "Setuju" }).click();

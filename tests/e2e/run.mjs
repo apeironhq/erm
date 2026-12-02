@@ -983,12 +983,24 @@ try {
     assert(audit.length === 1, "salin titik awal tidak tercatat audit");
   });
 
-  const kiosk = () =>
-    app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()
-        .find((w) => w.isVisible())
-        .isKiosk(),
-    );
+  // Jendela dicari dari URL halaman yang diuji (bukan "jendela terlihat pertama" atau fokus),
+  // dan statusnya ditunggu karena masuk/keluar mode kiosk berlangsung asinkron.
+  const tungguKiosk = async (harap) => {
+    const batas = Date.now() + 15_000;
+    let status = null;
+    while (Date.now() < batas) {
+      status = await app.evaluate(
+        ({ BrowserWindow }, url) =>
+          BrowserWindow.getAllWindows()
+            .find((w) => !w.isDestroyed() && w.webContents.getURL() === url)
+            ?.isKiosk() ?? null,
+        page.url(),
+      );
+      if (status === harap) return true;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return status;
+  };
 
   const tandaTangan = async () => {
     await page.locator("[data-signature-pad]").scrollIntoViewIfNeeded();
@@ -1011,12 +1023,12 @@ try {
     await page.getByLabel("Kata sandi dokter").fill("salah-sekali");
     await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
     await page.getByText("Kata sandi tidak sesuai").first().waitFor();
-    assert(await kiosk(), "layar pasien tertutup dengan kata sandi salah");
+    assert((await tungguKiosk(true)) === true, "layar pasien tertutup dengan kata sandi salah");
     await page.getByLabel("Kata sandi dokter").fill(rahasia.loginBaru);
     await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
     await page.waitForURL(new RegExp(`/rekam-medis/${pemeriksaanId}\\?tab=consent$`), { timeout: 20_000 });
     await page.waitForFunction(() => !document.querySelector("[data-layar-pasien]"));
-    assert(!(await kiosk()), "jendela masih dalam mode layar pasien");
+    assert((await tungguKiosk(false)) === true, "jendela masih dalam mode layar pasien");
   };
 
   const consentDb = () =>
@@ -1047,7 +1059,7 @@ try {
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
     await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     await page.locator("[data-layar-pasien]").waitFor();
-    assert(await kiosk(), "jendela tidak masuk mode layar pasien");
+    assert((await tungguKiosk(true)) === true, "jendela tidak masuk mode layar pasien");
     const teks = await page.locator("body").innerText();
     for (const t of ["Data Pasien", "Rekam Medis", "RM-000001", "Penisilin"]) {
       assert(!teks.includes(t), `layar pasien menampilkan "${t}"`);

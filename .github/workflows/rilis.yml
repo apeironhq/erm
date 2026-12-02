@@ -74,6 +74,13 @@ jobs:
           npx electron-builder --win nsis --publish never $OPSI_BUILD
       - name: Uji build terpasang
         run: npm run test:pkg
+      - name: Simpan tangkapan layar kegagalan build terpasang
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pkg-gagal
+          path: ${{ runner.temp }}/bd-pkg-gagal
+          if-no-files-found: ignore
       # electron-builder menjalankan beberapa unggahan sekaligus; bila rilis belum ada,
       # masing-masing bisa membuat rilis sendiri (v0.0.3 sempat terbelah dua).
       # Membuat draf lebih dulu membuat semua unggahan masuk ke satu rilis.
