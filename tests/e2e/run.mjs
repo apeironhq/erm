@@ -208,6 +208,26 @@ try {
     await page.getByText(`v${pkg.version}`, { exact: true }).waitFor();
   });
 
+  await step("dashboard: persiapan praktik mengingatkan data master dan backup di drive lain (A-08)", async () => {
+    const kartu = page.locator("[data-kesiapan]");
+    await kartu.waitFor();
+    for (const kode of ["diagnosis", "kondisi", "tarif", "lokasi-backup", "backup-pertama"])
+      assert(
+        (await kartu.locator(`[data-kesiapan-item="${kode}"][data-selesai]`).count()) === 0,
+        `butir ${kode} sudah selesai pada instalasi baru`,
+      );
+    // Folder backup bawaan berada di drive yang sama dengan data: proses utama memeriksanya.
+    await kartu
+      .locator('[data-kesiapan-item="lokasi-backup"]')
+      .getByText("Backup di drive yang sama tidak melindungi", { exact: false })
+      .waitFor();
+    await page.screenshot({ path: path.join(evidence, "dashboard-kesiapan.png") });
+    await kartu.getByRole("link", { name: /Pilih folder backup di drive lain/ }).click();
+    await page.waitForURL((u) => new URL(u).search === "?bagian=backup");
+    await page.locator("[data-status-backup]").waitFor();
+    await page.goto(`${origin}/dashboard`);
+  });
+
   await step("navigasi enam menu sesuai PRD", async () => {
     const nav = page.locator('nav[aria-label="Navigasi utama"]');
     const labels = (await nav.locator("a").allInnerTexts()).filter((l) => l !== "Katalog komponen");

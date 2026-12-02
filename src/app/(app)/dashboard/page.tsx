@@ -16,6 +16,7 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AngkaBerjalan } from "@/components/dashboard/angka-berjalan";
+import { KartuKesiapan } from "@/components/dashboard/kesiapan";
 import { KartuModelGigi } from "@/components/dashboard/kartu-model-gigi";
 import { TrenPemeriksaan } from "@/components/dashboard/tren";
 import { KELAS_NADA, SelPasien, SelTanggal } from "@/components/ui/identitas";
@@ -29,6 +30,7 @@ import { cn } from "@/lib/cn";
 import { formatRupiah, inisial } from "@/lib/format";
 import { addHari, formatHariTanggal, formatJam, formatTanggal, formatTanggalIso, pecahZona } from "@/lib/time";
 import { HARI_KONTROL, HARI_TREN, ringkasanDashboard } from "@/server/dashboard";
+import { kesiapanInstalasi } from "@/server/kesiapan";
 import { profilPraktik } from "@/server/profil";
 
 export const dynamic = "force-dynamic";
@@ -73,7 +75,12 @@ function sapaan(jam: number) {
 const HARI_SINGKAT = new Intl.DateTimeFormat("id-ID", { weekday: "short", timeZone: "UTC" });
 
 export default async function DashboardPage() {
-  const [r, profil, seriBaru] = await Promise.all([ringkasanDashboard(), profilPraktik(), seriPasienBaru()]);
+  const [r, profil, seriBaru, kesiapan] = await Promise.all([
+    ringkasanDashboard(),
+    profilPraktik(),
+    seriPasienBaru(),
+    kesiapanInstalasi(),
+  ]);
   const drafPertama = r.draf > 0 ? r.terbaru.find((t) => t.status === "DRAF") : undefined;
   const jam = Number(pecahZona(new Date(), r.zona).jam.slice(0, 2));
   const totalTren = r.tren.reduce((n, d) => n + d.jumlah, 0);
@@ -110,6 +117,8 @@ export default async function DashboardPage() {
           </Button>
         </div>
       </div>
+
+      <KartuKesiapan item={kesiapan} />
 
       <section aria-label="Ringkasan" className="mb-5">
         <dl className="bertahap grid gap-4 sm:grid-cols-3">
