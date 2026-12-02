@@ -14,7 +14,7 @@ import { cn } from "@/lib/cn";
 import { mulaiGerak } from "./gerak-model";
 import { fdiDariNama, infoGigi, SUDUT_KAMERA, tampilDiRahang, type Rahang, type SudutKamera } from "@/lib/model-gigi";
 
-const URL_MODEL = "/model/gigi-lengkap.glb";
+export const URL_MODEL = "/model/gigi-lengkap.glb";
 const JARAK_AWAL = 4.6;
 const JARAK_MIN = 1.8;
 const JARAK_MAKS = 7.2;
@@ -182,7 +182,9 @@ function Model({
   ayun,
   onHover,
   onPilih,
+  onTampil,
 }: {
+  onTampil: () => void;
   ayun: boolean;
   rahang: Rahang;
   terpilih: number | null;
@@ -196,6 +198,12 @@ function Model({
   });
   const { invalidate, gl } = useThree();
   const grup = React.useRef<THREE.Group>(null);
+  // Model sudah ada di scene: beri tahu kartu agar kanvas ditampilkan dengan transisi halus.
+  React.useEffect(() => {
+    invalidate();
+    const t = requestAnimationFrame(() => onTampil());
+    return () => cancelAnimationFrame(t);
+  }, [invalidate, onTampil]);
   const terpilihRef = React.useRef(terpilih);
   const gerak = React.useRef<ReturnType<typeof mulaiGerak> | null>(null);
   const { objek, materi } = React.useMemo(() => {
@@ -313,6 +321,24 @@ function Model({
 const TOMBOL =
   "flex size-10 items-center justify-center rounded-full border glass-strong text-foreground transition-colors hover:text-primary-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
 
+useLoader.preload(GLTFLoader, URL_MODEL, (l) => {
+  l.setMeshoptDecoder(MeshoptDecoder);
+});
+
+/** Keadaan memuat yang netral: bayangan dasar dan keterangan, tanpa gambar pengganti. */
+export function MemuatModel() {
+  return (
+    <div
+      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3"
+      role="status"
+      data-model-memuat
+    >
+      <div aria-hidden className="h-3 w-48 rounded-[50%] bg-foreground/5 blur-[6px]" />
+      <p className="text-caption text-muted-foreground">Memuat model 3D…</p>
+    </div>
+  );
+}
+
 export type PropsModelGigi = {
   onGagal: () => void;
   pilih?: number | null;
@@ -340,6 +366,8 @@ export default function ModelGigi3D({
   const [sudut, setSudut] = React.useState<SudutKamera | null>("depan");
   const [p, setP] = React.useState<Pilihan>({ fdi: null, hover: null, titik: null });
   const hapusSudut = React.useCallback(() => setSudut(null), []);
+  const [tampil, setTampil] = React.useState(false);
+  const onTampil = React.useCallback(() => setTampil(true), []);
   React.useEffect(() => {
     onSorot?.(p.hover);
   }, [p.hover, onSorot]);
@@ -387,6 +415,8 @@ export default function ModelGigi3D({
               inset: 0,
               cursor: p.hover !== null ? "pointer" : "grab",
               touchAction: "none",
+              opacity: tampil ? 1 : 0,
+              transition: "opacity 320ms cubic-bezier(0.2, 0, 0, 1)",
             }}
           >
             <Lingkungan />
@@ -407,10 +437,12 @@ export default function ModelGigi3D({
                   setP((v) => (v.hover === fdi && fdi === null ? v : { ...v, hover: fdi, titik }))
                 }
                 onPilih={pilihGigi}
+                onTampil={onTampil}
               />
             </React.Suspense>
             <Kontrol onSiap={onSiap} onGeser={hapusSudut} jarakAwal={jarak} />
           </Canvas>
+          {!tampil && <MemuatModel />}
 
           {infoHover && p.titik && (
             <div

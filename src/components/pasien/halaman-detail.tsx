@@ -31,7 +31,8 @@ import { MenuDokumen } from "@/components/dokumen/menu-dokumen";
 import { Button } from "@/components/ui/button";
 import { Alert, EmptyState } from "@/components/ui/feedback";
 import { BarisRingkasan } from "@/components/ui/ringkasan";
-import { AvatarPasien, KELAS_NADA, SelTanggal, type Nada } from "@/components/ui/identitas";
+import { AvatarPasien, KELAS_NADA, type Nada } from "@/components/ui/identitas";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { JENIS_KELAMIN, LABEL_STATUS_INFO, type StatusInfo } from "@/lib/schemas/pasien";
@@ -74,15 +75,18 @@ function Item({
   label,
   children,
   lebar,
+  penuh,
   ikon: Ikon,
 }: {
   label: string;
   children: React.ReactNode;
   lebar?: boolean;
+  /** Satu baris penuh, juga pada tata letak tiga kolom. */
+  penuh?: boolean;
   ikon: LucideIcon;
 }) {
   return (
-    <div className={cn("flex items-start gap-3", lebar && "sm:col-span-2")}>
+    <div className={cn("flex items-start gap-3", lebar && "sm:col-span-2", penuh && "sm:col-span-2 xl:col-span-3")}>
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-surface-subtle text-muted-foreground">
         <Ikon aria-hidden className="size-4" strokeWidth={1.8} />
       </span>
@@ -305,12 +309,12 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
           <TabsTrigger value="perubahan">Riwayat perubahan</TabsTrigger>
         </TabsList>
         <TabsContent value="identitas">
-          <div className="bertahap grid items-start gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="bertahap grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <section aria-labelledby="judul-identitas" className="rounded-panel border border-border bg-surface p-6">
               <JudulKartu ikon={IdCard} nada="teal" id="judul-identitas">
                 Identitas
               </JudulKartu>
-              <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+              <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
                 <Item label="Nama lengkap" lebar ikon={UserRound}>
                   {p.nama}
                 </Item>
@@ -332,9 +336,6 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
                 <Item label="Jenis pasien" ikon={BadgeCheck}>
                   {p.jenisPasien.nama}
                 </Item>
-                <Item label="Alamat" lebar ikon={MapPin}>
-                  {p.alamat}
-                </Item>
                 <Item label="Agama" ikon={Landmark}>
                   {p.agama}
                 </Item>
@@ -347,49 +348,114 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
                 <Item label="Kontak" ikon={Phone}>
                   {p.kontak}
                 </Item>
+                <Item label="Alamat" penuh ikon={MapPin}>
+                  {p.alamat}
+                </Item>
               </dl>
             </section>
-            <div className="flex flex-col gap-5">
-              <section aria-labelledby="judul-kesehatan" className="rounded-panel border border-border bg-surface p-6">
-                <JudulKartu ikon={HeartPulse} nada="rose" id="judul-kesehatan">
-                  Riwayat kesehatan
-                </JudulKartu>
-                <div className="flex flex-col gap-3">
-                  <KartuKesehatan judul="Riwayat alergi" status={p.alergiStatus} teks={p.alergi} />
-                  <KartuKesehatan judul="Riwayat penyakit" status={p.riwayatPenyakitStatus} teks={p.riwayatPenyakit} />
-                </div>
-                <p className="mt-4 text-caption text-muted-foreground">
-                  Diperbarui {formatTanggal(p.updatedAt, zona, "pendek")} pukul {formatJam(p.updatedAt, zona)}
-                </p>
-              </section>
-              <section aria-labelledby="judul-kunjungan" className="rounded-panel border border-border bg-surface p-6">
-                <JudulKartu ikon={CalendarClock} nada="aqua" id="judul-kunjungan">
-                  Kunjungan
-                </JudulKartu>
-                {kunjungan.length === 0 ? (
-                  <p className="text-body text-muted-foreground">Belum ada pemeriksaan untuk pasien ini</p>
-                ) : (
-                  <ol className="flex flex-col">
-                    {kunjungan.slice(0, 4).map((k) => (
-                      <li key={k.id} className="flex items-center gap-3 border-b border-border py-3 last:border-0">
-                        <SelTanggal
-                          tanggal={formatTanggal(k.waktuKunjungan, zona, "pendek")}
-                          jam={`Kunjungan ke-${k.nomorKunjungan}`}
-                        />
-                        <span className="ml-auto">
-                          <StatusPemeriksaanBadge status={k.status} koreksi={k.koreksiDraf} />
-                        </span>
-                        <Button asChild variant="ghost" size="icon-sm">
-                          <Link href={tautanKunjungan(k)} aria-label={`Buka kunjungan ke-${k.nomorKunjungan}`}>
-                            <ChevronRight />
-                          </Link>
-                        </Button>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </section>
-            </div>
+            <section
+              aria-labelledby="judul-kesehatan"
+              className="flex flex-col rounded-panel border border-border bg-surface p-6"
+            >
+              <JudulKartu ikon={HeartPulse} nada="rose" id="judul-kesehatan">
+                Riwayat kesehatan
+              </JudulKartu>
+              <div className="flex flex-col gap-3">
+                <KartuKesehatan judul="Riwayat alergi" status={p.alergiStatus} teks={p.alergi} />
+                <KartuKesehatan judul="Riwayat penyakit" status={p.riwayatPenyakitStatus} teks={p.riwayatPenyakit} />
+              </div>
+              <p className="mt-auto pt-4 text-caption text-muted-foreground">
+                Diperbarui {formatTanggal(p.updatedAt, zona, "pendek")} pukul {formatJam(p.updatedAt, zona)}
+              </p>
+            </section>
+            <section
+              aria-labelledby="judul-kunjungan"
+              className="rounded-panel border border-border bg-surface p-6 xl:col-span-2"
+              data-kunjungan-terakhir
+            >
+              <JudulKartu ikon={CalendarClock} nada="aqua" id="judul-kunjungan">
+                Kunjungan terakhir
+              </JudulKartu>
+              {kunjungan.length === 0 ? (
+                <p className="text-body text-muted-foreground">Belum ada pemeriksaan untuk pasien ini</p>
+              ) : (
+                <>
+                  <div className="-mx-3">
+                    <Table aria-label="Kunjungan terakhir">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-40">Tanggal</TableHead>
+                          <TableHead className="w-28">Kunjungan</TableHead>
+                          <TableHead>Diagnosis utama</TableHead>
+                          <TableHead className="hidden lg:table-cell">Tindakan</TableHead>
+                          <TableHead className="w-32">Kontrol</TableHead>
+                          <TableHead className="w-32">Status</TableHead>
+                          <TableHead className="w-12">
+                            <span className="sr-only">Buka</span>
+                          </TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {kunjungan.slice(0, 5).map((k) => {
+                          const dx = k.diagnosisUtama;
+                          const tindakan = ringkasTindakan(k.tindakan);
+                          return (
+                            <TableRow key={k.id} data-kunjungan-ringkas={k.id}>
+                              <TableCell className="tabular">
+                                {formatTanggal(k.waktuKunjungan, zona, "pendek")}
+                                <span className="block text-caption text-muted-foreground">
+                                  {formatJam(k.waktuKunjungan, zona)}
+                                </span>
+                              </TableCell>
+                              <TableCell className="tabular">Ke-{k.nomorKunjungan}</TableCell>
+                              <TableCell className="max-w-0">
+                                {dx ? (
+                                  <span className="flex min-w-0 items-center gap-2">
+                                    <span className="shrink-0 rounded-[6px] bg-tile-aqua px-1.5 py-0.5 font-mono text-caption text-tile-aqua-text">
+                                      {dx.icdKode}
+                                    </span>
+                                    <span className="truncate">{dx.icdNama}</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">Belum diisi</span>
+                                )}
+                              </TableCell>
+                              <TableCell className="hidden max-w-0 lg:table-cell">
+                                <span className="block truncate">
+                                  {tindakan || <span className="text-muted-foreground">—</span>}
+                                </span>
+                              </TableCell>
+                              <TableCell className="tabular">
+                                {k.tanggalKontrol ? (
+                                  formatTanggalIso(k.tanggalKontrol, "pendek")
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                <StatusPemeriksaanBadge status={k.status} koreksi={k.koreksiDraf} />
+                              </TableCell>
+                              <TableCell className="text-right">
+                                <Button asChild variant="ghost" size="icon-sm">
+                                  <Link href={tautanKunjungan(k)} aria-label={`Buka kunjungan ke-${k.nomorKunjungan}`}>
+                                    <ChevronRight />
+                                  </Link>
+                                </Button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                  {kunjungan.length > 5 && (
+                    <p className="mt-2 text-caption text-muted-foreground">
+                      Menampilkan 5 dari {kunjungan.length} kunjungan · selengkapnya di tab Riwayat Pemeriksaan
+                    </p>
+                  )}
+                </>
+              )}
+            </section>
           </div>
         </TabsContent>
         <TabsContent value="pemeriksaan">

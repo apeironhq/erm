@@ -3,7 +3,24 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import * as React from "react";
+import { preload } from "react-dom";
 import type { PropsModelGigi } from "./model-gigi-3d";
+
+// Unduhan model dimulai saat kartu dirender, bersamaan dengan kode 3D, bukan setelahnya.
+const URL_MODEL = "/model/gigi-lengkap.glb";
+
+function Memuat({ pesan }: { pesan: string }) {
+  return (
+    <div
+      className="flex min-h-[420px] flex-1 flex-col items-center justify-center gap-3"
+      role="status"
+      data-model-memuat
+    >
+      <div aria-hidden className="h-3 w-48 rounded-[50%] bg-foreground/5 blur-[6px]" />
+      <p className="text-caption text-muted-foreground">{pesan}</p>
+    </div>
+  );
+}
 
 function Cadangan({ pesan }: { pesan: string }) {
   return (
@@ -27,7 +44,7 @@ function Cadangan({ pesan }: { pesan: string }) {
 
 const ModelGigi3D = dynamic(() => import("./model-gigi-3d"), {
   ssr: false,
-  loading: () => <Cadangan pesan="Memuat model 3D…" />,
+  loading: () => <Memuat pesan="Memuat model 3D…" />,
 });
 
 let dukungan: boolean | undefined;
@@ -51,13 +68,14 @@ export function KartuModelGigi({
   onTidakTersedia,
   ...props
 }: Omit<PropsModelGigi, "onGagal"> & { onTidakTersedia?: () => void }) {
+  preload(URL_MODEL, { as: "fetch", crossOrigin: "anonymous" });
   const tersedia = React.useSyncExternalStore(berlangganan, webglTersedia, () => null);
   const [hilang, setHilang] = React.useState(false);
   const gagal = tersedia === false || hilang;
   React.useEffect(() => {
     if (gagal) onTidakTersedia?.();
   }, [gagal, onTidakTersedia]);
-  if (tersedia === null) return <Cadangan pesan="Menyiapkan tampilan 3D…" />;
+  if (tersedia === null) return <Memuat pesan="Memuat model 3D…" />;
   if (!tersedia || hilang) return <Cadangan pesan="Tampilan 3D tidak tersedia di perangkat ini." />;
   return <ModelGigi3D {...props} onGagal={() => setHilang(true)} />;
 }
