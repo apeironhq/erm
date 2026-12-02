@@ -720,20 +720,17 @@ function RingkasanTersimpan({
               />
               {t.potongan && <p className="-mt-1 text-caption text-muted-foreground">{t.potongan.alasan}</p>}
               <div
-                className="mt-1 flex items-center justify-between gap-3 rounded-field bg-surface-selected px-4 py-3"
+                className="mt-1 flex items-baseline justify-between gap-3 border-t border-dashed border-control-border pt-3"
                 data-total
               >
-                <dt className="font-medium text-primary-text">Total tagihan</dt>
-                <dd className="text-section font-semibold text-primary-text tabular">{formatRupiah(t.total)}</dd>
+                <dt className="font-medium text-foreground">Total tagihan</dt>
+                <dd className="text-section font-semibold text-foreground tabular">{formatRupiah(t.total)}</dd>
               </div>
             </>
           ) : (
-            <div
-              className="flex items-center justify-between gap-3 rounded-field bg-surface-selected px-4 py-3"
-              data-nominal
-            >
-              <dt className="font-medium text-primary-text">Nominal tercatat</dt>
-              <dd className="text-section font-semibold text-primary-text tabular">{formatRupiah(data.nominal)}</dd>
+            <div className="flex items-baseline justify-between gap-3" data-nominal>
+              <dt className="font-medium text-foreground">Nominal tercatat</dt>
+              <dd className="text-section font-semibold text-foreground tabular">{formatRupiah(data.nominal)}</dd>
             </div>
           )}
         </dl>
@@ -1277,11 +1274,11 @@ function EditorTagihan({
               redup
             />
             <div
-              className="mt-1 flex items-center justify-between gap-3 rounded-field bg-surface-selected px-4 py-3"
+              className="mt-1 flex items-baseline justify-between gap-3 border-t border-dashed border-control-border pt-3"
               data-total
             >
-              <dt className="font-medium text-primary-text">Total tagihan</dt>
-              <dd className="text-section font-semibold text-primary-text tabular">{formatRupiah(h.total)}</dd>
+              <dt className="font-medium text-foreground">Total tagihan</dt>
+              <dd className="text-section font-semibold text-foreground tabular">{formatRupiah(h.total)}</dd>
             </div>
           </dl>
 
@@ -1346,13 +1343,13 @@ function EditorTagihan({
             {h.kembalian > 0 && !lebihNonTunai && (
               <div className="flex items-baseline justify-between gap-3" data-kembalian>
                 <dt className="font-medium">Kembalian</dt>
-                <dd className="text-panel font-semibold tabular">{formatRupiah(h.kembalian)}</dd>
+                <dd className="text-panel font-medium tabular">{formatRupiah(h.kembalian)}</dd>
               </div>
             )}
             {h.sisa > 0 && uangDiisi && (
               <div className="flex items-baseline justify-between gap-3" data-sisa>
                 <dt className="font-medium">Sisa pembayaran</dt>
-                <dd className="text-panel font-semibold text-warning tabular">{formatRupiah(h.sisa)}</dd>
+                <dd className="text-panel font-medium text-warning tabular">{formatRupiah(h.sisa)}</dd>
               </div>
             )}
           </dl>
