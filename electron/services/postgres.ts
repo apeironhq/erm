@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
-import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Client } from "pg";
@@ -147,6 +147,51 @@ export class PostgresService {
     if (!this.initialized) return;
     const code = await this.detached("pg_ctl", ["stop", "-D", this.opts.dataDir, "-m", "fast", "-w", "-t", "30"]);
     this.opts.log(`dihentikan (kode ${code})`);
+  }
+
+  /** Ringkasan keadaan untuk log saat database tidak merespons: status pg_ctl dan baris terakhir log PostgreSQL. */
+  async diagnosis() {
+    const st = await this.run("pg_ctl", ["status", "-D", this.opts.dataDir]);
+    let ekor = "";
+    try {
+      const isi = await readFile(this.opts.logFile, "utf8");
+      ekor = isi.split(/\r?\n/).filter(Boolean).slice(-8).join(" | ");
+    } catch {
+      ekor = "(log PostgreSQL tidak terbaca)";
+    }
+    return `pg_ctl status kode ${st.code}: ${st.output.replace(/\s+/g, " ").slice(0, 200)} — log: ${ekor.slice(0, 1200)}`;
+  }
+
+  /**
+   * Menyalakan ulang PostgreSQL di port yang sama agar koneksi aplikasi yang sedang berjalan tersambung kembali
+   * tanpa memuat ulang halaman. Instance yang masih hidup tetapi tidak merespons dihentikan dulu.
+   */
+  async pulihkan() {
+    if (!this.port) return false;
+    if (await this.isRunning()) await this.stop();
+    const code = await this.detached("pg_ctl", [
+      "start",
+      "-D",
+      this.opts.dataDir,
+      "-l",
+      this.opts.logFile,
+      "-w",
+      "-t",
+      "60",
+      "-o",
+      `-p ${this.port}`,
+    ]);
+    if (code !== 0) {
+      this.opts.log(`pemulihan: pg_ctl start keluar dengan kode ${code}`);
+      return false;
+    }
+    try {
+      await this.waitReady(30_000);
+    } catch {
+      return false;
+    }
+    this.opts.log(`dipulihkan di 127.0.0.1:${this.port}`);
+    return true;
   }
 
   url(database: string) {

@@ -5,6 +5,7 @@ type Internet = "checking" | "online" | "offline";
 contextBridge.exposeInMainWorld("brinadental", {
   retry: () => ipcRenderer.invoke("app:retry"),
   openLogs: () => ipcRenderer.invoke("app:open-logs"),
+  perbaruiVersi: () => ipcRenderer.invoke("app:perbarui-versi"),
   info: () => ipcRenderer.invoke("app:info"),
   setTheme: (pref: "light" | "dark" | "system") => ipcRenderer.invoke("prefs:theme", pref),
   setSidebarCollapsed: (collapsed: boolean) => ipcRenderer.invoke("prefs:sidebar", collapsed),

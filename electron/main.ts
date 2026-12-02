@@ -20,7 +20,7 @@ import path from "node:path";
 import { Client } from "pg";
 import { errorMessage, log } from "./log";
 import { paths } from "./paths";
-import { errorScreen, splashScreen } from "./screens";
+import { errorScreen, pesanScreen, splashScreen } from "./screens";
 import { BackupError, layananBackup, ruangKosong, type HasilBackup } from "./services/backup";
 import type { JenisBackup } from "./services/bdbak";
 import { PRINTER_BAWAAN, rapikanPengaturanPrinter } from "../src/lib/kuitansi";
@@ -304,7 +304,19 @@ async function awasiDatabase() {
   gagalBeruntun++;
   if (gagalBeruntun < 2) return;
   dbGagal = true;
-  log("postgres", "layanan database tidak merespons saat aplikasi berjalan");
+  log("postgres", `layanan database tidak merespons saat aplikasi berjalan; ${await pg.diagnosis()}`);
+  // Coba pulihkan diam-diam di port yang sama; halaman yang terbuka tetap tersambung bila berhasil.
+  for (let percobaan = 1; percobaan <= 2 && pg; percobaan++) {
+    log("postgres", `pemulihan otomatis, percobaan ${percobaan}`);
+    if ((await pg.pulihkan().catch(() => false)) && (await cekDatabase(pg.url("postgres")))) {
+      log("postgres", "database pulih otomatis tanpa memuat ulang aplikasi");
+      gagalBeruntun = 0;
+      dbGagal = false;
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  log("postgres", `pemulihan otomatis gagal; ${pg ? await pg.diagnosis() : "layanan tidak tersedia"}`);
   const s = server;
   server = null;
   await s?.stop().catch(() => {});
@@ -439,7 +451,7 @@ function describe(err: unknown): [string, string] {
     if (err.code === "SCHEMA_NEWER")
       return [
         "Versi aplikasi lebih lama dari data",
-        "Data dibuat oleh versi aplikasi yang lebih baru dan tidak diubah. Pasang installer versi yang sama atau lebih baru dari versi terakhir yang dipakai.",
+        "Data dibuat oleh versi aplikasi yang lebih baru dan tidak diubah. Pilih Periksa pembaruan untuk mengunduh versi terbaru, atau pasang installer versi yang sama atau lebih baru.",
       ];
     return [
       "Pembaruan belum berhasil",
@@ -619,13 +631,87 @@ async function boot() {
   } catch (err) {
     log("main", `gagal memulai: ${errorMessage(err)}`);
     const [title, detail] = describe(err);
-    await win?.loadURL(errorScreen(title, detail));
+    const versiLama = err instanceof MigrationError && err.code === "SCHEMA_NEWER";
+    await win?.loadURL(errorScreen(title, detail, { perbarui: versiLama }));
   } finally {
     booting = false;
   }
 }
 
 handle("app:retry", () => boot());
+handle("app:perbarui-versi", () => perbaruiVersiLama());
+
+let memperbaruiVersi = false;
+
+/** Dari layar "versi aplikasi lebih lama dari data": unduh dan pasang versi terbaru tanpa menyentuh data. */
+async function perbaruiVersiLama() {
+  if (memperbaruiVersi || booting) return;
+  memperbaruiVersi = true;
+  const kembali = (judul: string, isi: string) => win?.loadURL(errorScreen(judul, isi, { perbarui: true }));
+  try {
+    if (!updaterTerkonfigurasi()) {
+      await kembali(
+        "Pembaruan otomatis belum tersedia",
+        "Aplikasi ini tidak terhubung ke server pembaruan. Pasang installer versi terbaru secara manual. Data tidak diubah.",
+      );
+      return;
+    }
+    if (internet?.current() === "offline") {
+      await kembali(
+        "Tidak ada koneksi internet",
+        "Sambungkan komputer ke internet lalu pilih Periksa pembaruan lagi, atau pasang installer versi terbaru secara manual. Data tidak diubah.",
+      );
+      return;
+    }
+    await win?.loadURL(pesanScreen("Memeriksa pembaruan…", "Mencari versi aplikasi yang lebih baru"));
+    const r = await autoUpdater.checkForUpdates();
+    if (!r?.isUpdateAvailable) {
+      await kembali(
+        "Belum ada versi yang lebih baru",
+        `Server pembaruan belum memiliki versi yang lebih baru dari ${app.getVersion()}. Pasang installer dari versi yang dipakai sebelumnya. Data tidak diubah.`,
+      );
+      return;
+    }
+    const versi = r.updateInfo.version;
+    let tampil = -1;
+    const progres = (p: ProgressInfo) => {
+      const persen = Math.floor(p.percent / 10) * 10;
+      if (persen === tampil) return;
+      tampil = persen;
+      void win?.loadURL(
+        pesanScreen(
+          `Mengunduh versi ${versi}…`,
+          `${persen}% dari ${Math.round(p.total / 1048576)} MB. Data tidak diubah.`,
+        ),
+      );
+    };
+    await win?.loadURL(pesanScreen(`Mengunduh versi ${versi}…`, "Menyiapkan unduhan"));
+    autoUpdater.on("download-progress", progres);
+    try {
+      await autoUpdater.downloadUpdate();
+    } finally {
+      autoUpdater.off("download-progress", progres);
+    }
+    await win?.loadURL(
+      pesanScreen(`Memasang versi ${versi}…`, "Aplikasi akan tertutup lalu terbuka kembali secara otomatis"),
+    );
+    log("update", `memasang versi ${versi} dari layar versi lama`);
+    quitting = true;
+    internet?.stop();
+    await stopServices();
+    await rpc?.close();
+    rpc = null;
+    autoUpdater.quitAndInstall(true, true);
+  } catch (err) {
+    log("update", `pembaruan dari layar versi lama gagal: ${errorMessage(err)}`);
+    await kembali(
+      "Pembaruan belum berhasil",
+      "Unduhan atau pemasangan gagal. Data tidak diubah. Periksa koneksi lalu coba lagi, atau pasang installer versi terbaru secara manual.",
+    );
+  } finally {
+    memperbaruiVersi = false;
+  }
+}
 handle("update:status", () => pembaruan?.status ?? null);
 handle("update:check", () => pembaruan?.periksa(true) ?? null);
 handle("update:download", () => pembaruan?.unduh() ?? null);

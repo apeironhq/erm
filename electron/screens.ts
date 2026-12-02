@@ -35,9 +35,10 @@ footer span:last-child{font-variant-numeric:tabular-nums}
 .intro .progres,.intro .aksi{animation:naik .5s .6s var(--ease) both}
 .intro~footer{animation:muncul .5s .7s var(--ease) both}
 h1{margin:40px 0 0;font-size:16px;line-height:24px;font-weight:600;color:var(--danger)}
+h1.netral{color:var(--fg)}
 .detail{margin:8px 0 0;color:var(--muted);font-size:13px}
-.aksi{display:flex;gap:8px;justify-content:center;margin-top:24px}
-button{font:inherit;font-weight:500;height:40px;padding:0 20px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer;transition:background-color .15s,border-color .15s}
+.aksi{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:24px}
+button{font:inherit;font-weight:500;height:40px;padding:0 20px;white-space:nowrap;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer;transition:background-color .15s,border-color .15s}
 button:hover{border-color:var(--track)}
 button.primary{background:var(--primary);border-color:var(--primary);color:var(--on)}
 button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
@@ -104,8 +105,19 @@ export function splashScreen(phase: string) {
   );
 }
 
-export function errorScreen(title: string, detail: string) {
+export function errorScreen(title: string, detail: string, opsi: { perbarui?: boolean } = {}) {
+  // Tanpa autofocus: cincin fokus keyboard tidak muncul sendiri saat layar dibuka dengan mouse.
+  const tombol = opsi.perbarui
+    ? `<button onclick="window.brinadental.openLogs()">Buka folder log</button><button onclick="window.brinadental.retry()">Coba lagi</button><button class="primary" onclick="window.brinadental.perbaruiVersi()">Periksa pembaruan</button>`
+    : `<button onclick="window.brinadental.openLogs()">Buka folder log</button><button class="primary" onclick="window.brinadental.retry()">Coba lagi</button>`;
   return page(
-    `<main class="${kelasIntro()}" role="alert">${kepala()}<h1>${escape(title)}</h1><p class="detail">${escape(detail)}</p><div class="aksi"><button onclick="window.brinadental.openLogs()">Buka folder log</button><button class="primary" autofocus onclick="window.brinadental.retry()">Coba lagi</button></div></main>`,
+    `<main class="${kelasIntro()}" role="alert">${kepala()}<h1>${escape(title)}</h1><p class="detail">${escape(detail)}</p><div class="aksi">${tombol}</div></main>`,
+  );
+}
+
+/** Layar keterangan tanpa tombol, misalnya saat memeriksa atau mengunduh pembaruan. */
+export function pesanScreen(title: string, detail: string) {
+  return page(
+    `<main role="status" aria-live="polite">${kepala()}<h1 class="netral">${escape(title)}</h1><p class="detail">${escape(detail)}</p></main>`,
   );
 }

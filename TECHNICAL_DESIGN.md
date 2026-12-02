@@ -57,6 +57,7 @@ flowchart LR
 6. Fork server Next dengan env: `DATABASE_URL`, `PORT`, `HOSTNAME=127.0.0.1`, `LAUNCH_TOKEN`, `SESSION_SECRET`.
 7. Set cookie `bd_launch` di session Electron untuk origin server, lalu muat `/`.
 8. Jika langkah 4–6 gagal: tampilkan `Database lokal belum tersedia` dengan Coba lagi dan Bantuan pemulihan. Tidak membuat database baru jika data lama ada tetapi rusak.
+9. Saat aplikasi berjalan, pemantau memeriksa database setiap 5 detik. Setelah dua kegagalan berturut-turut, status `pg_ctl` dan baris terakhir `postgres.log` ditulis ke `main.log`, lalu PostgreSQL dinyalakan ulang di port yang sama (maksimal dua percobaan) sehingga halaman yang terbuka tersambung kembali tanpa dimuat ulang. Layar `Database lokal tidak terhubung` hanya muncul bila pemulihan otomatis gagal.
 
 Saat keluar: guard perubahan belum disimpan → hentikan server Next → `pg_ctl stop -m fast` → keluar. Jika aplikasi crash, startup berikutnya menangani pemulihan PostgreSQL secara normal (WAL).
 
@@ -406,7 +407,7 @@ File `.bdbak` (satu file):
 - Runner sendiri (`electron/services/migrations.ts`) menjalankan migrasi tertunda **dalam satu transaksi** (PostgreSQL mendukung DDL transaksional), mencatat ke `_prisma_migrations`.
 - Pra-syarat: ada backup PRE_UPDATE dengan `schema_version` sama dengan skema saat ini. Jika tidak ada (mis. update lewat installer manual), runner membuatnya terlebih dahulu.
 - Gagal → transaksi rollback, database tetap di skema lama, aplikasi menampilkan `Pembaruan belum berhasil` dengan langkah pemulihan: pasang ulang installer versi sebelumnya (database belum berubah), atau restore backup PRE_UPDATE.
-- **Downgrade guard:** aplikasi menolak membuka database yang `schema_version`-nya lebih baru dari yang dikenalnya dan mengarahkan ke installer versi yang sesuai.
+- **Downgrade guard:** aplikasi menolak membuka database yang `schema_version`-nya lebih baru dari yang dikenalnya. Layar `Versi aplikasi lebih lama dari data` menyediakan `Periksa pembaruan`, yang memeriksa server rilis, mengunduh versi terbaru dengan progres, lalu memasangnya tanpa menyentuh data (versi baru yang membuat backup dan menjalankan migrasi). Bila tidak ada versi lebih baru, aplikasi offline, atau build tidak terhubung ke server rilis, layar menjelaskannya dan menyarankan installer manual.
 - Migrasi harus forward-only dan non-destruktif terhadap data klinis (tambah kolom/tabel, backfill). Penghapusan kolom memerlukan review khusus.
 - **Versi major PostgreSQL** dikunci selama siklus 1.x. Upgrade major akan dilakukan lewat dump/restore otomatis yang dirancang terpisah.
 

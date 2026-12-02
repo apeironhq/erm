@@ -70,6 +70,7 @@ export type JembatanPrinter = {
 
 export type BrinaDentalBridge = {
   retry: () => Promise<void>;
+  perbaruiVersi: () => Promise<void>;
   openLogs: () => Promise<string>;
   info: () => Promise<AppInfo>;
   setTheme: (pref: ThemePref) => Promise<"light" | "dark">;
