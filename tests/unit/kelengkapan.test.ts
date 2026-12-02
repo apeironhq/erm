@@ -12,6 +12,7 @@ const dasar: BahanKelengkapan = {
   tindakLanjut: { tidakAda: true, instruksi: null, tanggalKontrol: null },
   tindakan: [],
   tindakanDisetujui: [],
+  drafConsent: [],
 };
 
 describe("kelengkapan finalisasi", () => {
@@ -42,6 +43,16 @@ describe("kelengkapan finalisasi", () => {
     });
     expect(items.find((i) => i.kode === "consent-ditentukan")?.detail).toBe("Tindakan B");
     expect(items.find((i) => i.kode === "consent")?.detail).toBe("Tindakan A");
+  });
+
+  it("draf consent yang belum diputuskan menahan pengesahan", () => {
+    const items = periksaKelengkapan({ ...dasar, drafConsent: ["Tindakan A", "Tanpa tindakan terkait"] });
+    expect(items.find((i) => i.kode === "consent-draf")).toMatchObject({
+      ok: false,
+      detail: "Tindakan A; Tanpa tindakan terkait",
+      tab: "consent",
+    });
+    expect(lengkap(items)).toBe(false);
   });
 
   it("nama tindakan dicocokkan tanpa membedakan huruf besar dan spasi", () => {

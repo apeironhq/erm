@@ -189,6 +189,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
                 adaTindakan: isi.tindakan.some((t) => t.nama.trim()),
                 adaPembayaran: !!data.pembayaran,
                 consent: data.consent,
+                drafConsentAktif: !data.batal && (data.status === "DRAF" || koreksi),
               },
               null,
             )}

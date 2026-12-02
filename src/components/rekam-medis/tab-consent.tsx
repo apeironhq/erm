@@ -209,6 +209,7 @@ export function TabConsent({
             efektif={r.efektif}
             pemeriksaanId={pemeriksaanId}
             statusPemeriksaan={statusPemeriksaan}
+            drafTerbuka={bisaBaru}
             namaPasien={namaPasien}
             zona={zona}
             sibuk={sibuk}
@@ -239,6 +240,7 @@ function KartuConsent({
   urutan,
   efektif,
   statusPemeriksaan,
+  drafTerbuka,
   zona,
   sibuk,
   onBuka,
@@ -248,6 +250,8 @@ function KartuConsent({
   efektif: DataConsent | null;
   pemeriksaanId: string;
   statusPemeriksaan: string;
+  /** Draf consent baru masih bisa diisi: pemeriksaan draf atau koreksi terbuka. */
+  drafTerbuka: boolean;
   namaPasien: string;
   zona: ZonaPraktik;
   sibuk: boolean;
@@ -256,6 +260,8 @@ function KartuConsent({
 }) {
   const terakhir = urutan[urutan.length - 1];
   const draf = terakhir.keputusan ? null : terakhir;
+  // Penarikan boleh dilanjutkan setelah final; draf consent biasa hanya selama draf atau koreksi.
+  const bisaLanjut = !!draf && statusPemeriksaan !== "BATAL" && (!!draf.consentSebelumnyaId || drafTerbuka);
   const judul = (efektif ?? terakhir).isi.tindakan.join(", ") || "Consent baru";
   const bisaTarik =
     !draf && efektif?.keputusan === "SETUJU" && efektif.id === terakhir.id && statusPemeriksaan !== "BATAL";
@@ -304,15 +310,27 @@ function KartuConsent({
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-body font-medium">
-              {draf.consentSebelumnyaId ? "Draf penarikan persetujuan" : "Draf consent belum lengkap"}
+              {draf.consentSebelumnyaId
+                ? "Draf penarikan persetujuan"
+                : bisaLanjut
+                  ? "Draf consent belum lengkap"
+                  : "Draf tidak dilanjutkan"}
             </p>
-            <p className="text-caption text-muted-foreground">
-              {draf.isi.tindakan.length ? draf.isi.tindakan.join(", ") : "Belum ada tindakan terkait"}
+            <p className="text-caption text-muted-foreground" data-draf-tertinggal={bisaLanjut ? undefined : ""}>
+              {bisaLanjut
+                ? draf.isi.tindakan.length
+                  ? draf.isi.tindakan.join(", ")
+                  : "Belum ada tindakan terkait"
+                : statusPemeriksaan === "BATAL"
+                  ? "Pemeriksaan dibatalkan sebelum consent ini diputuskan"
+                  : "Belum diputuskan saat pemeriksaan disahkan. Buat koreksi bila consent ini masih perlu dicatat."}
             </p>
           </div>
-          <Button type="button" variant="primary" size="sm" disabled={sibuk} onClick={() => onBuka(draf.id)}>
-            <Pencil /> Lanjutkan pengisian
-          </Button>
+          {bisaLanjut && (
+            <Button type="button" variant="primary" size="sm" disabled={sibuk} onClick={() => onBuka(draf.id)}>
+              <Pencil /> Lanjutkan pengisian
+            </Button>
+          )}
         </div>
       )}
     </section>

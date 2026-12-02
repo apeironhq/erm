@@ -239,6 +239,7 @@ export function menuDokumenPemeriksaan(d: DetailRiwayat, versiDipilih: number | 
       adaTindakan: d.isi.tindakan.length > 0,
       adaPembayaran: !!d.pembayaran,
       consent: d.consent,
+      drafConsentAktif: false,
     },
     versiDipilih,
   );

@@ -31,15 +31,26 @@ async function muatVersi(tx: Tx | typeof db, versiId: string): Promise<VersiLeng
   return tx.pemeriksaanVersi.findUniqueOrThrow({ where: { id: versiId }, include: ISI_VERSI });
 }
 
-async function tindakanDisetujui(tx: Tx | typeof db, pemeriksaanId: string) {
+function namaTindakan(tindakanTerkait: unknown) {
+  return (Array.isArray(tindakanTerkait) ? tindakanTerkait : []).map((t) =>
+    String((t as { nama?: unknown }).nama ?? ""),
+  );
+}
+
+async function statusConsent(tx: Tx | typeof db, pemeriksaanId: string) {
   const rows = await tx.consent.findMany({
     where: { pemeriksaanId },
+    orderBy: [{ dibuatAt: "asc" }, { id: "asc" }],
     select: { id: true, consentSebelumnyaId: true, keputusan: true, tindakanTerkait: true },
   });
-  return susunRantai(rows.map((r) => ({ ...r, keputusan: r.keputusan as KeputusanConsent | null })))
+  const disetujui = susunRantai(rows.map((r) => ({ ...r, keputusan: r.keputusan as KeputusanConsent | null })))
     .filter((r) => r.efektif?.keputusan === "SETUJU")
-    .flatMap((r) => (Array.isArray(r.efektif!.tindakanTerkait) ? r.efektif!.tindakanTerkait : []))
-    .map((t) => String((t as { nama?: unknown }).nama ?? ""));
+    .flatMap((r) => namaTindakan(r.efektif!.tindakanTerkait));
+  // Draf penarikan tidak menahan pengesahan: penarikan boleh dicatat kapan saja setelah final.
+  const draf = rows
+    .filter((r) => !r.keputusan && !r.consentSebelumnyaId)
+    .map((r) => namaTindakan(r.tindakanTerkait).filter(Boolean).join(", ") || "Tanpa tindakan terkait");
+  return { disetujui, draf };
 }
 
 async function hitungKelengkapan(tx: Tx | typeof db, pemeriksaanId: string, v: VersiLengkap) {
@@ -56,7 +67,7 @@ async function hitungKelengkapan(tx: Tx | typeof db, pemeriksaanId: string, v: V
         }
       : null,
     tindakan: v.tindakan.map((t) => ({ nama: t.nama, memerlukanConsent: t.memerlukanConsent })),
-    tindakanDisetujui: await tindakanDisetujui(tx, pemeriksaanId),
+    ...(await statusConsent(tx, pemeriksaanId).then((s) => ({ tindakanDisetujui: s.disetujui, drafConsent: s.draf }))),
   });
 }
 

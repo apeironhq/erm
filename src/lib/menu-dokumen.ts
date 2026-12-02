@@ -23,7 +23,15 @@ type ConsentMenu = {
  * supaya isi, keterangan, dan aturan nonaktif selalu sama di kedua tempat.
  */
 export function daftarDokumenPemeriksaan(
-  p: { id: string; adaOdontogram: boolean; adaTindakan: boolean; adaPembayaran: boolean; consent: ConsentMenu[] },
+  p: {
+    id: string;
+    adaOdontogram: boolean;
+    adaTindakan: boolean;
+    adaPembayaran: boolean;
+    consent: ConsentMenu[];
+    /** Draf consent masih bisa dilanjutkan (pemeriksaan draf atau koreksi terbuka); di luar itu draf tidak ditawarkan. */
+    drafConsentAktif: boolean;
+  },
   versi: number | null,
 ): ItemMenuDokumen[] {
   const item: ItemMenuDokumen[] = [
@@ -36,6 +44,7 @@ export function daftarDokumenPemeriksaan(
     { jenis: "pembayaran", id: p.id, versi, nonaktif: p.adaPembayaran ? undefined : "Pembayaran belum diisi" },
   ];
   for (const r of susunRantai(p.consent)) {
+    if (!r.efektif?.keputusan && !p.drafConsentAktif) continue;
     item.push({
       jenis: "consent",
       id: r.akar.id,

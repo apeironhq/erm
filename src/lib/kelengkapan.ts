@@ -14,6 +14,8 @@ export type BahanKelengkapan = {
   tindakLanjut: { tidakAda: boolean; instruksi: string | null; tanggalKontrol: string | null } | null;
   tindakan: { nama: string; memerlukanConsent: boolean | null }[];
   tindakanDisetujui: string[];
+  /** Consent (bukan penarikan) yang belum diputuskan, berupa daftar tindakannya. */
+  drafConsent: string[];
 };
 
 export function kunciTindakan(nama: string) {
@@ -64,6 +66,13 @@ export function periksaKelengkapan(b: BahanKelengkapan): ItemKelengkapan[] {
       label: "Tindakan yang memerlukan consent memiliki persetujuan yang berlaku",
       ok: tanpaConsent.length === 0,
       detail: tanpaConsent.length ? tanpaConsent.join(", ") : undefined,
+      tab: "consent",
+    },
+    {
+      kode: "consent-draf",
+      label: "Draf consent sudah diputuskan atau dihapus",
+      ok: b.drafConsent.length === 0,
+      detail: b.drafConsent.length ? b.drafConsent.join("; ") : undefined,
       tab: "consent",
     },
   ];

@@ -375,8 +375,12 @@ describe("koreksi (AC-14)", () => {
 
   it("membuang koreksi ikut membuang draf consent yang dimulai di dalamnya", async () => {
     const { id, revisi } = await periksa();
-    const sebelum = await consent.buatDrafConsent(id);
     await sah.finalisasiPemeriksaan(id, revisi);
+    // Draf lama dari versi sebelum finalisasi menahan draf (data instalasi lama).
+    const [sebelum] = await sql<{ id: string }>(
+      `INSERT INTO consent (id, pemeriksaan_id, dibuat_at, diubah_at) VALUES (gen_random_uuid(), $1, now() - interval '1 hour', now()) RETURNING id`,
+      [id],
+    );
     await sah.buatKoreksi(id, "Percobaan consent dalam koreksi");
     await setujui(id, "Tindakan sintetis A (data uji)");
     const drafKoreksi = await consent.buatDrafConsent(id);
@@ -393,6 +397,27 @@ describe("koreksi (AC-14)", () => {
       [id],
     );
     expect(a.ringkasan.drafConsentDibuang).toEqual([drafKoreksi.id]);
+  });
+
+  it("draf consent yang belum diputuskan menahan finalisasi dan pengesahan koreksi (A-03)", async () => {
+    const { id, revisi } = await periksa();
+    const d = await consent.buatDrafConsent(id);
+    expect((await sah.kelengkapanPemeriksaan(id))?.find((i) => i.kode === "consent-draf")).toMatchObject({
+      ok: false,
+      detail: "Tanpa tindakan terkait",
+    });
+    await expect(sah.finalisasiPemeriksaan(id, revisi)).rejects.toThrow(/draf consent/i);
+    await consent.hapusDrafConsent(d.id);
+    await sah.finalisasiPemeriksaan(id, revisi);
+
+    const k = await sah.buatKoreksi(id, "Consent ditinggal sebagai draf");
+    const [{ revisi: rk }] = await sql<{ revisi: number }>(`SELECT revisi FROM pemeriksaan_versi WHERE id = $1`, [
+      k.id,
+    ]);
+    const lagi = await consent.buatDrafConsent(id);
+    await expect(sah.sahkanKoreksi(id, rk)).rejects.toThrow(/draf consent/i);
+    await consent.hapusDrafConsent(lagi.id);
+    await sah.sahkanKoreksi(id, rk);
   });
 
   it("koreksi tidak dapat dibuat dari draf", async () => {

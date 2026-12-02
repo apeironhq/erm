@@ -1508,6 +1508,12 @@ try {
         !u.pathname.endsWith(keduaPemeriksaanId),
     );
     const batalId = pathnameOf(page).split("/").pop();
+    // Draf consent yang ditinggal tidak boleh menawarkan pengisian yang pasti gagal (A-03).
+    await page.getByRole("tab", { name: "Informed Consent" }).click();
+    await page.getByRole("button", { name: "Consent baru" }).click();
+    await page.getByRole("dialog").last().waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Lanjutkan pengisian" }).waitFor();
     await page.getByRole("button", { name: "Batalkan pemeriksaan" }).click();
     await page.getByLabel("Alasan pembatalan").fill("Pasien tidak jadi diperiksa (data uji)");
     await page.getByRole("dialog").getByRole("button", { name: "Batalkan pemeriksaan" }).click();
@@ -1515,6 +1521,19 @@ try {
     const [p] = await sql(app, "SELECT status::text, batal_alasan FROM pemeriksaan WHERE id = $1", [batalId]);
     assert(p.status === "BATAL" && p.batal_alasan === "Pasien tidak jadi diperiksa (data uji)", JSON.stringify(p));
     assert((await page.getByRole("button", { name: "Finalisasi" }).count()) === 0, "finalisasi tampil pada batal");
+    await page.getByRole("tab", { name: "Informed Consent" }).click();
+    await page.getByText("Draf tidak dilanjutkan").waitFor();
+    assert(
+      (await page.getByRole("button", { name: "Lanjutkan pengisian" }).count()) === 0,
+      "Lanjutkan pengisian tampil pada pemeriksaan batal",
+    );
+    await page.getByRole("button", { name: "Dokumen", exact: true }).click();
+    await page.getByRole("menuitem").first().waitFor();
+    assert(
+      (await page.getByRole("menuitem", { name: /Informed consent/ }).count()) === 0,
+      "draf consent tertinggal masih ditawarkan di menu Dokumen",
+    );
+    await page.keyboard.press("Escape");
   });
 
   await step("dashboard: statistik cocok dengan data nyata (AC-16)", async () => {
