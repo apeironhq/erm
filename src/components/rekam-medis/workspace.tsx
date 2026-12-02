@@ -56,7 +56,7 @@ const TAB: { id: string; label: string; icon: LucideIcon | typeof IkonGigi }[] =
 
 function Info({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 border-border px-5 first:pl-0 @min-[1100px]:border-l @min-[1100px]:first:border-l-0">
+    <div className="flex min-w-0 flex-col gap-0.5 border-border @min-[1100px]:border-l @min-[1100px]:px-5 @min-[1100px]:first:border-l-0 @min-[1100px]:first:pl-0">
       <dt className="text-caption text-muted-foreground">{label}</dt>
       <dd className={cn("truncate text-panel font-semibold", mono && "font-mono text-body")}>{children}</dd>
     </div>
@@ -190,6 +190,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
                 adaPembayaran: !!data.pembayaran,
                 consent: data.consent,
                 drafConsentAktif: !data.batal && (data.status === "DRAF" || koreksi),
+                batal: !!data.batal,
               },
               null,
             )}
@@ -200,7 +201,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
             </Link>
           </Button>
         </div>
-        <dl className="grid grid-cols-2 gap-y-3 border-t border-border pt-4 @min-[700px]:grid-cols-3 @min-[1100px]:grid-cols-6">
+        <dl className="grid grid-cols-2 gap-x-5 gap-y-3 border-t border-border pt-4 @min-[700px]:grid-cols-3 @min-[1100px]:grid-cols-6 @min-[1100px]:gap-x-0">
           <Info label="No. RM" mono>
             {pasien.nomorRm}
           </Info>

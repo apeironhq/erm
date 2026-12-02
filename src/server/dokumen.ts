@@ -216,6 +216,7 @@ export async function infoPratinjau(
   if (!p) return null;
   const tanggal = p.waktuKunjungan.toISOString().slice(0, 10);
   const kosongBayar = jenis === "pembayaran" && !p.pembayaran;
+  const batalTertutup = p.status === "BATAL" && jenis !== "rekam-medis" && jenis !== "consent";
   return {
     judul,
     keterangan: `${p.pasien.nama} · ${p.pasien.nomorRm} · kunjungan ke-${p.nomorKunjungan}${versi ? ` · versi ${versi}` : ""}`,
@@ -224,8 +225,12 @@ export async function infoPratinjau(
       p.status === "DRAF"
         ? `/rekam-medis/${pemeriksaanId}`
         : `/riwayat/${pemeriksaanId}${versi ? `?versi=${versi}` : ""}`,
-    tersedia: !kosongBayar,
-    alasanTidakTersedia: kosongBayar ? "Pembayaran untuk kunjungan ini belum diisi." : null,
+    tersedia: !kosongBayar && !batalTertutup,
+    alasanTidakTersedia: batalTertutup
+      ? "Kunjungan ini dibatalkan. Hanya rekam medis yang dapat dibuka."
+      : kosongBayar
+        ? "Pembayaran untuk kunjungan ini belum diisi."
+        : null,
   };
 }
 
@@ -240,6 +245,7 @@ export function menuDokumenPemeriksaan(d: DetailRiwayat, versiDipilih: number | 
       adaPembayaran: !!d.pembayaran,
       consent: d.consent,
       drafConsentAktif: false,
+      batal: d.pemeriksaan.status === "BATAL",
     },
     versiDipilih,
   );
@@ -247,7 +253,7 @@ export function menuDokumenPemeriksaan(d: DetailRiwayat, versiDipilih: number | 
 
 export async function muatDokumenKuitansi(pemeriksaanId: string) {
   const dasar = await muatDokumenPemeriksaan(pemeriksaanId, null);
-  if (!dasar?.d.pembayaran) return null;
+  if (!dasar?.d.pembayaran || dasar.d.pemeriksaan.status === "BATAL") return null;
   const [{ n }] = await db.$queryRaw<{ n: number }[]>`
     SELECT count(*)::int AS n FROM audit_log
     WHERE aksi = 'dokumen.cetak' AND entitas_id = ${pemeriksaanId} AND ringkasan->>'jenis' = 'pembayaran'`;

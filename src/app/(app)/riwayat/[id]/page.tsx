@@ -51,7 +51,7 @@ function Info({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 border-border px-5 first:pl-0 @min-[1100px]:border-l @min-[1100px]:first:border-l-0">
+    <div className="flex min-w-0 items-center gap-3 border-border @min-[1100px]:border-l @min-[1100px]:px-5 @min-[1100px]:first:border-l-0 @min-[1100px]:first:pl-0">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-surface-subtle text-muted-foreground">
         <Ikon aria-hidden className="size-4" strokeWidth={1.8} />
       </span>
@@ -132,7 +132,7 @@ export default async function DetailRiwayatPage({
             )}
           </div>
         </div>
-        <dl className="mt-5 grid grid-cols-2 gap-y-4 border-t border-border pt-5 @min-[700px]:grid-cols-3 @min-[1100px]:grid-cols-5">
+        <dl className="mt-5 grid grid-cols-2 gap-x-5 gap-y-4 border-t border-border pt-5 @min-[700px]:grid-cols-3 @min-[1100px]:grid-cols-5 @min-[1100px]:gap-x-0">
           <Info label="No. RM" ikon={Hash} mono>
             {rm}
           </Info>

@@ -52,7 +52,9 @@ function Ubin({ label, children, mono }: { label: string; children: React.ReactN
   return (
     <div className="sub-kartu gap-1.5 p-4">
       <dt className="text-caption text-muted-foreground">{label}</dt>
-      <dd className={cn("text-body font-medium break-all", mono && "font-mono text-table")}>{children}</dd>
+      <dd className={cn("text-body font-medium", mono ? "font-mono text-table break-all" : "text-pretty break-words")}>
+        {children}
+      </dd>
     </div>
   );
 }

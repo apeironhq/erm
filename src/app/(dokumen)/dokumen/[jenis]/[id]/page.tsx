@@ -40,6 +40,7 @@ export default async function HalamanDokumen({
     return <DokumenKuitansi data={data} ukuran={isUkuranKertas(ukuran) ? ukuran : "a4"} dicetak={dicetak} />;
   }
   const data = await muatDokumenPemeriksaan(id, nomorVersi);
-  if (!data) notFound();
+  // Kunjungan batal hanya punya rekam medis bertanda dibatalkan (R-02).
+  if (!data || (jenis !== "rekam-medis" && data.d.pemeriksaan.status === "BATAL")) notFound();
   return <DokumenPemeriksaan jenis={jenis} data={data} dicetak={dicetak} />;
 }

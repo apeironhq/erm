@@ -31,20 +31,30 @@ export function daftarDokumenPemeriksaan(
     consent: ConsentMenu[];
     /** Draf consent masih bisa dilanjutkan (pemeriksaan draf atau koreksi terbuka); di luar itu draf tidak ditawarkan. */
     drafConsentAktif: boolean;
+    /** Kunjungan batal hanya menawarkan rekam medis (bertanda dibatalkan) dan consent yang sudah diputuskan. */
+    batal?: boolean;
   },
   versi: number | null,
 ): ItemMenuDokumen[] {
-  const item: ItemMenuDokumen[] = [
-    { jenis: "rekam-medis", id: p.id, versi, keterangan: "Seluruh isi kunjungan" },
-    { jenis: "resume", id: p.id, versi, keterangan: "Ringkasan untuk pasien atau rujukan" },
-    { jenis: "odontogram", id: p.id, versi, nonaktif: p.adaOdontogram ? undefined : "Odontogram tidak diisi" },
-    { jenis: "rencana", id: p.id, versi },
-    { jenis: "tindak-lanjut", id: p.id, versi },
-    { jenis: "tindakan", id: p.id, versi, nonaktif: p.adaTindakan ? undefined : "Belum ada tindakan" },
-    { jenis: "pembayaran", id: p.id, versi, nonaktif: p.adaPembayaran ? undefined : "Pembayaran belum diisi" },
-  ];
+  const rekamMedis: ItemMenuDokumen = {
+    jenis: "rekam-medis",
+    id: p.id,
+    versi,
+    keterangan: p.batal ? "Ditandai dibatalkan" : "Seluruh isi kunjungan",
+  };
+  const item: ItemMenuDokumen[] = p.batal
+    ? [rekamMedis]
+    : [
+        rekamMedis,
+        { jenis: "resume", id: p.id, versi, keterangan: "Ringkasan untuk pasien atau rujukan" },
+        { jenis: "odontogram", id: p.id, versi, nonaktif: p.adaOdontogram ? undefined : "Odontogram tidak diisi" },
+        { jenis: "rencana", id: p.id, versi },
+        { jenis: "tindak-lanjut", id: p.id, versi },
+        { jenis: "tindakan", id: p.id, versi, nonaktif: p.adaTindakan ? undefined : "Belum ada tindakan" },
+        { jenis: "pembayaran", id: p.id, versi, nonaktif: p.adaPembayaran ? undefined : "Pembayaran belum diisi" },
+      ];
   for (const r of susunRantai(p.consent)) {
-    if (!r.efektif?.keputusan && !p.drafConsentAktif) continue;
+    if (!r.efektif?.keputusan && (p.batal || !p.drafConsentAktif)) continue;
     item.push({
       jenis: "consent",
       id: r.akar.id,

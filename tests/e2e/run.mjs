@@ -1585,7 +1585,16 @@ try {
       (await page.getByRole("menuitem", { name: /Informed consent/ }).count()) === 0,
       "draf consent tertinggal masih ditawarkan di menu Dokumen",
     );
+    // R-02: kunjungan batal hanya menawarkan rekam medis bertanda dibatalkan.
+    const menuBatal = await page.getByRole("menuitem").allInnerTexts();
+    assert(
+      menuBatal.length === 1 && /^Rekam medis/.test(menuBatal[0]),
+      `menu Dokumen kunjungan batal: ${JSON.stringify(menuBatal)}`,
+    );
     await page.keyboard.press("Escape");
+    await page.goto(`${origin}/cetak?jenis=resume&id=${batalId}`);
+    await page.getByText("Kunjungan ini dibatalkan. Hanya rekam medis yang dapat dibuka.").waitFor();
+    await page.goto(`${origin}/rekam-medis/${batalId}`);
   });
 
   await step("dashboard: statistik cocok dengan data nyata (AC-16)", async () => {
