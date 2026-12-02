@@ -54,7 +54,9 @@ jobs:
           RELEASES_OWNER: ${{ vars.RELEASES_OWNER || github.repository_owner }}
           RELEASES_REPO: ${{ vars.RELEASES_REPO || github.event.repository.name }}
         run: |
-          opsi="-c.publish.provider=github -c.publish.owner=$RELEASES_OWNER -c.publish.repo=$RELEASES_REPO -c.publish.releaseType=release -c.releaseInfo.releaseNotesFile=docs/rilis/${GITHUB_REF_NAME}.md"
+          # releaseType=draft: unggahan masuk ke draf yang dibuat langkah "Siapkan draf rilis",
+          # lalu draf diterbitkan setelah semua aset lengkap.
+          opsi="-c.publish.provider=github -c.publish.owner=$RELEASES_OWNER -c.publish.repo=$RELEASES_REPO -c.publish.releaseType=draft -c.releaseInfo.releaseNotesFile=docs/rilis/${GITHUB_REF_NAME}.md"
           if [ -n "$WIN_CSC_LINK" ]; then
             opsi="$opsi -c.win.publisherName=$WIN_PUBLISHER_NAME"
           else
@@ -72,7 +74,20 @@ jobs:
           npx electron-builder --win nsis --publish never $OPSI_BUILD
       - name: Uji build terpasang
         run: npm run test:pkg
-      - name: Terbitkan rilis
+      # electron-builder menjalankan beberapa unggahan sekaligus; bila rilis belum ada,
+      # masing-masing bisa membuat rilis sendiri (v0.0.3 sempat terbelah dua).
+      # Membuat draf lebih dulu membuat semua unggahan masuk ke satu rilis.
+      - name: Siapkan draf rilis
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          RELEASES_REPO_PENUH: ${{ vars.RELEASES_OWNER || github.repository_owner }}/${{ vars.RELEASES_REPO || github.event.repository.name }}
+        run: |
+          jumlah=$(gh api "repos/$RELEASES_REPO_PENUH/releases?per_page=100" --jq "[.[] | select(.tag_name == \"$GITHUB_REF_NAME\")] | length")
+          [ "$jumlah" = "0" ] || { echo "Rilis $GITHUB_REF_NAME sudah ada ($jumlah). Hapus atau rapikan dulu."; exit 1; }
+          gh release create "$GITHUB_REF_NAME" --repo "$RELEASES_REPO_PENUH" --draft --verify-tag \
+            --title "${GITHUB_REF_NAME#v}" --notes-file "docs/rilis/${GITHUB_REF_NAME}.md"
+      - name: Unggah aset rilis
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
@@ -81,3 +96,18 @@ jobs:
         run: |
           [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
           npx electron-builder --win nsis --prepackaged release/win-unpacked --publish always $OPSI_BUILD
+      - name: Terbitkan rilis
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          RELEASES_REPO_PENUH: ${{ vars.RELEASES_OWNER || github.repository_owner }}/${{ vars.RELEASES_REPO || github.event.repository.name }}
+        run: |
+          versi="${GITHUB_REF_NAME#v}"
+          sesuai=".[] | select(.tag_name == \"$GITHUB_REF_NAME\")"
+          jumlah=$(gh api "repos/$RELEASES_REPO_PENUH/releases?per_page=100" --jq "[$sesuai] | length")
+          [ "$jumlah" = "1" ] || { echo "Rilis untuk $GITHUB_REF_NAME tidak tunggal ($jumlah)"; exit 1; }
+          aset=$(gh api "repos/$RELEASES_REPO_PENUH/releases?per_page=100" --jq "$sesuai | .assets[].name")
+          for nama in "BrinaDental-Setup-$versi.exe" "BrinaDental-Setup-$versi.exe.blockmap" latest.yml; do
+            grep -qxF "$nama" <<<"$aset" || { echo "Aset $nama belum ada. Aset: $aset"; exit 1; }
+          done
+          gh release edit "$GITHUB_REF_NAME" --repo "$RELEASES_REPO_PENUH" --draft=false --latest
