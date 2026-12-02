@@ -29,6 +29,23 @@ const pasienFhir = {};
 const fhir = await jalankanFhirTiruan({ clientSecret: rahasia.satusehat, pasien: pasienFhir });
 
 let halamanAktif = null;
+// Pelanggaran Content-Security-Policy dari semua jendela (utama, layar pasien, dokumen) selama uji.
+const pelanggaranCsp = [];
+let halamanBerCsp = 0;
+function pantauCsp(p) {
+  pantauCsp.terpantau ??= new WeakSet();
+  if (pantauCsp.terpantau.has(p)) return;
+  pantauCsp.terpantau.add(p);
+  p.on("console", (m) => {
+    const t = m.text();
+    if (/Content Security Policy|Refused to (load|execute|apply|evaluate|compile|connect|frame)/i.test(t))
+      pelanggaranCsp.push(`${p.url().replace(/^http:\/\/127\.0\.0\.1:\d+/, "")}: ${t.slice(0, 200)}`);
+  });
+  p.on("response", (r) => {
+    if (r.request().resourceType() === "document" && r.headers()["content-security-policy"]?.includes("nonce-"))
+      halamanBerCsp++;
+  });
+}
 const folderGagal = path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "bd-e2e-gagal");
 
 async function step(name, fn) {
@@ -77,7 +94,10 @@ async function launch(dataDir) {
       return { response: globalThis.__dialog.jawaban, checkboxChecked: false };
     };
   });
+  app.on("window", pantauCsp);
   const page = await app.firstWindow();
+  // Jendela pertama bisa sudah ada sebelum listener terpasang.
+  if (!pantauCsp.terpantau?.has(page)) pantauCsp(page);
   await page.emulateMedia({ colorScheme: null });
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120_000 });
   await page.waitForLoadState("domcontentloaded");
@@ -2360,6 +2380,15 @@ await step("log dan konfigurasi bebas kata sandi, kode, dan token", async () => 
 await fhir.tutup();
 await rm(dirA, { recursive: true, force: true, maxRetries: 5 });
 await rm(dirB, { recursive: true, force: true, maxRetries: 5 });
+
+// A-06: setiap halaman aplikasi membawa CSP bernonce dan tidak ada sumber yang diblokir.
+if (halamanBerCsp === 0 || pelanggaranCsp.length) {
+  failed++;
+  const contoh = [...new Set(pelanggaranCsp)].slice(0, 5).join(" | ");
+  results.push(
+    `  GAGAL keamanan: CSP pada ${halamanBerCsp} halaman, ${pelanggaranCsp.length} pelanggaran${contoh ? ` | ${contoh}` : ""}`,
+  );
+} else results.push(`  ok    keamanan: CSP bernonce pada ${halamanBerCsp} halaman tanpa pelanggaran`);
 
 console.log(results.join("\n"));
 console.log(failed ? `\n${failed} skenario GAGAL` : "\nSemua skenario lulus");
