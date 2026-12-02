@@ -199,11 +199,13 @@ try {
   });
 
   await step("judul jendela tetap generik", async () => {
-    const title = await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()
-        .find((w) => w.isVisible())
-        .getTitle(),
-    );
+    // Jendela utama dikenali dari halamannya, bukan dari visibilitas yang bisa berubah sesaat.
+    const title = await app.evaluate(({ BrowserWindow }) => {
+      const semua = BrowserWindow.getAllWindows();
+      const utama =
+        semua.find((w) => w.isVisible()) ?? semua.find((w) => !w.webContents.getURL().includes("/dokumen/"));
+      return utama?.getTitle() ?? null;
+    });
     assert(title === "BrinaDental ERM", `judul jendela: ${title}`);
   });
 
@@ -1036,7 +1038,7 @@ try {
     await keluarLayarPasien();
 
     const kartu = page.locator("[data-consent]").first();
-    await kartu.getByText("Setuju", { exact: true }).waitFor();
+    await kartu.getByText("Setuju", { exact: true }).first().waitFor();
     await kartu.getByText("Dikonfirmasi di layar pasien", { exact: false }).waitFor();
     await page.waitForFunction(() => {
       const img = document.querySelector("[data-consent] img");
@@ -1099,7 +1101,10 @@ try {
     await page.getByText("Keputusan consent dicatat").waitFor();
     const kartu = page.locator("[data-consent]").nth(1);
     await kartu.getByText("Menolak", { exact: true }).first().waitFor();
-    await kartu.getByText("Wali Sintetis (Wali atau keluarga, Orang tua (data uji))", { exact: false }).waitFor();
+    const pemberi = (await kartu.locator("dd", { hasText: "Wali Sintetis" }).first().textContent())
+      ?.replace(/\s+/g, " ")
+      .trim();
+    assert(pemberi === "Wali Sintetis · Wali atau keluarga, Orang tua (data uji)", `pemberi keputusan ${pemberi}`);
     const rows = await consentDb();
     assert(
       rows[2]?.keputusan === "MENOLAK" && rows[2].pemberi_hubungan === "WALI",
@@ -1120,6 +1125,22 @@ try {
     for (const x of ["consent.layar_pasien_mulai", "consent.keputusan", "consent.layar_pasien_selesai"])
       assert(aksi.includes(x), `aksi ${x} tidak tercatat`);
     await page.screenshot({ path: path.join(evidence, "t6-consent.png") });
+    const kartuSetuju = page.locator("[data-consent]").first();
+    await kartuSetuju.locator("summary", { hasText: "Lihat isi penjelasan" }).click();
+    await kartuSetuju.getByText("Indikasi sintetis", { exact: false }).first().waitFor();
+    await kartuSetuju.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(evidence, "consent-kartu.png") });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(evidence, "consent-kartu-gelap.png") });
+    await page.emulateMedia({ colorScheme: null });
+    await kartuSetuju.locator("summary", { hasText: "Lihat isi penjelasan" }).click();
+    await kartu.locator("summary", { hasText: "Lihat isi penjelasan" }).click();
+    await kartu.evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(evidence, "consent-kartu-tanpa-ttd.png") });
+    await kartu.locator("summary", { hasText: "Lihat isi penjelasan" }).click();
   });
 
   let keduaPemeriksaanId;
@@ -1621,6 +1642,9 @@ try {
         if (!w.isVisible()) w.webContents.print = (_opsi, cb) => cb?.(true, "");
     });
     await page.getByRole("button", { name: "Cetak", exact: true }).click();
+    await page.locator("[data-panel-cetak]").waitFor();
+    await page.screenshot({ path: path.join(evidence, "panel-cetak.png") });
+    await page.getByRole("button", { name: "Cetak sekarang" }).click();
     await page.getByText("Dokumen dikirim ke printer").first().waitFor();
     const aksi = (
       await sql(app, "SELECT aksi FROM audit_log WHERE entitas_id = $1 AND aksi LIKE 'dokumen.%' ORDER BY seq", [
@@ -1713,10 +1737,25 @@ try {
       await page.locator("[data-pilih-kertas]").getByRole("radio", { name: "A5" }).click();
       await page.getByText(/halaman A5/).waitFor({ timeout: 30_000 });
       await page.locator('canvas[data-halaman="1"][data-siap="1"]').waitFor({ timeout: 30_000 });
+      // Panel cetak BrinaDental: langsung ke printer tanpa dialog Windows, dengan salinan pilihan.
       await page.getByRole("button", { name: "Cetak", exact: true }).click();
+      const panelCetak = page.locator("[data-panel-cetak]");
+      await panelCetak.waitFor();
+      await panelCetak.getByRole("button", { name: "Tambah salinan" }).click();
+      await panelCetak.locator("[data-salinan]").getByText("2").waitFor();
+      await panelCetak.getByRole("button", { name: "Cetak sekarang" }).click();
       await page.getByText("Dokumen dikirim ke printer").first().waitFor();
       c = await cetakTerakhir();
-      assert(c.silent === false && c.pageSize === "A5" && c.copies === 1, `pratinjau ${JSON.stringify(c)}`);
+      assert(c.silent === true && c.pageSize === "A5" && c.copies === 2, `panel cetak ${JSON.stringify(c)}`);
+      // Dialog Windows tetap tersedia untuk pengaturan lanjutan.
+      const jumlahCetak = () => app.evaluate(() => globalThis.__cetak.length);
+      const sebelumDialog = await jumlahCetak();
+      await page.getByRole("button", { name: "Cetak", exact: true }).click();
+      await panelCetak.waitFor();
+      await panelCetak.getByRole("button", { name: "Buka dialog cetak Windows" }).click();
+      for (let i = 0; i < 100 && (await jumlahCetak()) === sebelumDialog; i++) await page.waitForTimeout(100);
+      c = await cetakTerakhir();
+      assert(c.silent === false && c.pageSize === "A5" && c.copies === 1, `dialog windows ${JSON.stringify(c)}`);
 
       const langsung = await page.evaluate(
         (j) => window.brinadental.dokumen.cetakLangsung(j, "x.pdf"),
