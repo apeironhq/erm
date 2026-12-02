@@ -202,7 +202,7 @@ function Ringkasan({ data }: { data: DataMaster }) {
     <BarisRingkasan
       item={[
         {
-          label: "Kode ICD-10",
+          label: "Kode diagnosis",
           nilai: aktif?.jumlahKode ?? 0,
           keterangan: aktif ? `${aktif.nama} · versi ${aktif.versi}` : "Belum diimpor",
           ikon: BookMarked,
@@ -245,7 +245,7 @@ export function MasterTabs({ data, zona, tabAwal }: { data: DataMaster; zona: Zo
       <Tabs defaultValue={tabAwal}>
         <TabsList aria-label="Jenis data master">
           <TabsTrigger value="icd10">
-            <BookMarked aria-hidden /> ICD-10
+            <BookMarked aria-hidden /> Diagnosis
           </TabsTrigger>
           <TabsTrigger value="tindakan">
             <Stethoscope aria-hidden /> Tindakan
@@ -362,8 +362,8 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
             {aktif.sintetis && <Badge tone="warning">Data sintetis — bukan ICD-10 resmi</Badge>}
           </div>
         ) : (
-          <Alert tone="warning" title="Referensi ICD-10 belum tersedia">
-            Diagnosis tidak dapat diisi sampai berkas ICD-10 resmi diimpor.
+          <Alert tone="warning" title="Daftar diagnosis belum tersedia">
+            Diagnosis tidak dapat diisi sampai daftar diagnosis resmi (kode ICD-10) diimpor.
           </Alert>
         )}
         {aktif && (
@@ -410,11 +410,11 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
         aria-labelledby="judul-impor-icd"
       >
         <JudulMaster id="judul-impor-icd" ikon={FileUp} nada="teal">
-          Impor berkas ICD-10
+          Impor daftar diagnosis
         </JudulMaster>
         <p className="text-body text-muted-foreground">
-          Gunakan berkas resmi dalam format CSV (kode;nama per baris, UTF-8). Sumber baru menjadi referensi aktif;
-          sumber lama dinonaktifkan tanpa dihapus sehingga diagnosis lama tetap terbaca.
+          Gunakan berkas resmi kode diagnosis ICD-10 dalam format CSV (kode;nama per baris, UTF-8). Sumber baru menjadi
+          referensi aktif; sumber lama dinonaktifkan tanpa dihapus sehingga diagnosis lama tetap terbaca.
         </p>
         <div className="grid gap-4 md:grid-cols-3">
           <Field id="berkas-icd" label="Berkas CSV">

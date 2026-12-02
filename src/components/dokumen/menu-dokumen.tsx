@@ -1,12 +1,43 @@
 "use client";
 
-import { ChevronDown, FileText } from "lucide-react";
+import {
+  CalendarClock,
+  ChevronDown,
+  FileCheck2,
+  FileSignature,
+  FileText,
+  History,
+  IdCard,
+  ListChecks,
+  ReceiptText,
+  Stethoscope,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { JENIS_DOKUMEN, jalurPratinjau, type JenisDokumen } from "@/lib/dokumen";
 import { cn } from "@/lib/cn";
+
+function IkonGigi({ className }: { className?: string }) {
+  return <LogoMark className={cn("text-current", className)} />;
+}
+
+/** Ikon tiap jenis dokumen, sama dengan ikon tab workspace bila jenisnya ada di sana. */
+const IKON: Record<JenisDokumen, LucideIcon | typeof IkonGigi> = {
+  identitas: IdCard,
+  riwayat: History,
+  "rekam-medis": FileText,
+  resume: FileCheck2,
+  odontogram: IkonGigi,
+  rencana: ListChecks,
+  "tindak-lanjut": CalendarClock,
+  tindakan: Stethoscope,
+  pembayaran: ReceiptText,
+  consent: FileSignature,
+};
 
 export type ItemDokumen = {
   jenis: JenisDokumen;
@@ -38,18 +69,22 @@ export function MenuDokumen({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80" aria-label="Pilih dokumen">
         {catatan && <p className="px-3 pt-2 pb-1.5 text-caption text-muted-foreground">{catatan}</p>}
-        <ul className="flex flex-col" role="menu">
+        <ul className="-mr-1 flex max-h-[min(60vh,420px)] flex-col overflow-y-auto pr-1" role="menu">
           {item.map((it) => {
             const judul = it.label ?? JENIS_DOKUMEN[it.jenis].judul;
+            const Ikon = IKON[it.jenis];
             const isi = (
               <>
-                <span className="text-body font-medium">{judul}</span>
-                {(it.nonaktif ?? it.keterangan) && (
-                  <span className="text-caption text-muted-foreground">{it.nonaktif ?? it.keterangan}</span>
-                )}
+                <Ikon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate text-body font-medium">{judul}</span>
+                  {(it.nonaktif ?? it.keterangan) && (
+                    <span className="text-caption text-muted-foreground">{it.nonaktif ?? it.keterangan}</span>
+                  )}
+                </span>
               </>
             );
-            const kelas = "flex flex-col gap-0.5 rounded-[10px] px-3 py-2 text-left";
+            const kelas = "flex items-start gap-2.5 rounded-[10px] px-3 py-2 text-left";
             return (
               <li key={`${it.jenis}-${it.id}`} role="none">
                 {it.nonaktif ? (

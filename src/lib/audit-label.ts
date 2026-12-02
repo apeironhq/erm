@@ -38,7 +38,7 @@ const LABEL: Record<string, string> = {
   "master.kondisi_ubah": "Kondisi gigi diubah",
   "master.jenis_pasien_buat": "Jenis pasien ditambah",
   "master.jenis_pasien_ubah": "Jenis pasien diubah",
-  "icd10.impor": "Referensi ICD-10 diimpor",
+  "icd10.impor": "Daftar diagnosis diimpor",
   "backup.berhasil": "Backup dibuat",
   "backup.gagal": "Backup gagal",
   "backup.pengaturan": "Pengaturan backup diubah",

@@ -23,7 +23,7 @@ export default async function MasterPage({ searchParams }: { searchParams: Promi
     <>
       <PageHeader
         title="Data Master"
-        description="Referensi ICD-10, tindakan, kamus kondisi gigi, dan jenis pasien. Perubahan tidak menulis ulang catatan lama."
+        description="Daftar diagnosis, tindakan, kamus kondisi gigi, dan jenis pasien. Perubahan tidak menulis ulang catatan lama."
       />
       <MasterTabs
         data={{ tindakan, kondisi, jenisPasien, sumberIcd }}

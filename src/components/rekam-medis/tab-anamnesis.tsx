@@ -120,9 +120,9 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
             )}
           </div>
           {!sumberIcd ? (
-            <Alert tone="info" title="Referensi ICD-10 belum tersedia">
-              Diagnosis dapat dipilih setelah data ICD-10 resmi diimpor melalui Data Master. Diagnosis tidak diketik
-              bebas agar kode tetap berasal dari sumber yang sah.
+            <Alert tone="info" title="Daftar diagnosis belum tersedia">
+              Diagnosis dapat dipilih setelah daftar diagnosis resmi diimpor melalui Data Master → Diagnosis. Diagnosis
+              tidak diketik bebas agar kode tetap berasal dari sumber yang sah.
             </Alert>
           ) : (
             !readOnly && (
