@@ -1,10 +1,10 @@
 import "server-only";
 import { pengaturanBackup, backupBerhasilTerakhir } from "./backup/service";
 import { db } from "./db";
-import { infoBackup } from "./main-bridge";
+import { infoBackup, perlindunganDisk } from "./main-bridge";
 
 export type ItemKesiapan = {
-  kode: "diagnosis" | "kondisi" | "tarif" | "lokasi-backup" | "backup-pertama";
+  kode: "diagnosis" | "kondisi" | "tarif" | "lokasi-backup" | "backup-pertama" | "perlindungan-disk";
   label: string;
   keterangan: string;
   /** null: belum dapat diperiksa (misalnya proses utama tidak menjawab). */
@@ -25,7 +25,10 @@ export async function kesiapanInstalasi(): Promise<ItemKesiapan[]> {
     pengaturanBackup(),
     backupBerhasilTerakhir(),
   ]);
-  const info = await infoBackup(pb.lokasi).catch(() => null);
+  const [info, disk] = await Promise.all([
+    infoBackup(pb.lokasi).catch(() => null),
+    perlindunganDisk().catch(() => null),
+  ]);
   return [
     {
       kode: "diagnosis",
@@ -61,6 +64,16 @@ export async function kesiapanInstalasi(): Promise<ItemKesiapan[]> {
       keterangan: "Pastikan backup terenkripsi berhasil dibuat dan dapat ditemukan",
       selesai: !!backup,
       href: "/pengaturan?bagian=backup",
+    },
+    {
+      kode: "perlindungan-disk",
+      label: disk?.drive ? `Aktifkan BitLocker di drive ${disk.drive}` : "Aktifkan BitLocker di drive data",
+      keterangan:
+        disk?.aktif === false
+          ? "Database aktif tidak dienkripsi aplikasi. Tanpa BitLocker, data terbaca bila disk dicabut"
+          : "Periksa di Windows: Pengaturan › Privasi & keamanan › Enkripsi perangkat atau BitLocker",
+      selesai: disk?.aktif ?? null,
+      href: "/pengaturan?bagian=database",
     },
   ];
 }

@@ -42,6 +42,8 @@ describe("kesiapan instalasi (A-08, R-01)", () => {
       // Tanpa proses utama, lokasi backup tidak dapat diperiksa dan tidak dianggap selesai.
       "lokasi-backup": null,
       "backup-pertama": false,
+      // Status BitLocker dibaca proses utama; tanpa proses utama tidak dianggap selesai.
+      "perlindungan-disk": null,
     });
   });
 
@@ -91,6 +93,7 @@ describe("kesiapan instalasi (A-08, R-01)", () => {
       tarif: true,
       "lokasi-backup": null,
       "backup-pertama": true,
+      "perlindungan-disk": null,
     });
   });
 });

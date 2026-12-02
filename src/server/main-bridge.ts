@@ -70,6 +70,13 @@ export type RestoreSiapMain = {
   header: { appVersion: string; schemaVersion: string; createdAt: string; jenis: JenisBackup; instalasiSama: boolean };
 };
 
+export type PerlindunganDiskMain = { drive: string; aktif: boolean | null };
+
+/** Status BitLocker drive tempat data aplikasi disimpan (B-05). */
+export function perlindunganDisk() {
+  return call<PerlindunganDiskMain>("disk.perlindungan", {}, 20_000);
+}
+
 export function infoBackup(folder: string | null) {
   return call<InfoBackupMain>("backup.info", { folder });
 }

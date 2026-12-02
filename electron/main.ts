@@ -30,6 +30,7 @@ import { DokumenError, layananDokumen } from "./services/dokumen";
 import { RpcError, startMainRpc, type Handler, type MainRpc } from "./services/main-rpc";
 import { MigrationError, applyMigrations, statusMigrasi } from "./services/migrations";
 import { Pembaruan } from "./services/pembaruan";
+import { perlindunganDisk } from "./services/perlindungan-disk";
 import { freePort } from "./services/net";
 import { startNextServer, type NextServer } from "./services/next-server";
 import { PostgresError, PostgresService } from "./services/postgres";
@@ -549,6 +550,7 @@ async function boot() {
         return true;
       },
       "backup.info": aman(({ folder }) => layanan().info(pathMutlak(folder) ?? undefined)),
+      "disk.perlindungan": () => perlindunganDisk(paths.dataRoot),
       "backup.buat": aman(({ jenis, folder }) => {
         if (!JENIS_BACKUP.includes(jenis as JenisBackup)) throw new RpcError("VALIDASI", "Jenis backup tidak dikenal.");
         return layanan().buat(jenis as JenisBackup, pathMutlak(folder) ?? undefined);

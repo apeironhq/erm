@@ -24,7 +24,7 @@ import { cn } from "@/lib/cn";
 import { formatUkuran } from "@/lib/backup";
 import { formatAngka } from "@/lib/format";
 import { pengaturanBackup, riwayatBackup, statusBackup } from "@/server/backup/service";
-import { infoBackup } from "@/server/main-bridge";
+import { infoBackup, perlindunganDisk } from "@/server/main-bridge";
 import { statusDatabase } from "@/server/status-db";
 import { appVersion } from "@/lib/env";
 import { isZonaPraktik, ZONA_DEFAULT, ZONA_PRAKTIK } from "@/lib/time";
@@ -100,7 +100,10 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
     konfigurasiSatusehat(),
     ringkasanOutbox(),
   ]);
-  const info = await infoBackup(pb.lokasi).catch(() => null);
+  const [info, disk] = await Promise.all([
+    infoBackup(pb.lokasi).catch(() => null),
+    aktif === "database" ? perlindunganDisk().catch(() => null) : null,
+  ]);
   const zona = isZonaPraktik(profil.zonaWaktu) ? profil.zonaWaktu : ZONA_DEFAULT;
   return (
     <>
@@ -284,6 +287,17 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
                   <Ubin label="Isi">
                     {formatAngka(statusDb.jumlah.pasien)} pasien · {formatAngka(statusDb.jumlah.pemeriksaan)}{" "}
                     pemeriksaan · {formatAngka(statusDb.jumlah.audit)} catatan audit
+                  </Ubin>
+                  <Ubin label={disk?.drive ? `BitLocker drive ${disk.drive}` : "BitLocker drive data"}>
+                    <span
+                      data-perlindungan-disk={disk?.aktif === true ? "aktif" : disk?.aktif === false ? "mati" : "?"}
+                    >
+                      {disk?.aktif === true
+                        ? "Aktif"
+                        : disk?.aktif === false
+                          ? "Tidak aktif. Aktifkan lewat Pengaturan Windows › Privasi & keamanan"
+                          : "Belum dapat dipastikan. Periksa di Pengaturan Windows"}
+                    </span>
                   </Ubin>
                   {info && (
                     <Ubin label="Folder backup bawaan" mono>

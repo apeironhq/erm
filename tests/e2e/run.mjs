@@ -222,6 +222,13 @@ try {
       .getByText("Backup di drive yang sama tidak melindungi", { exact: false })
       .waitFor();
     await page.screenshot({ path: path.join(evidence, "dashboard-kesiapan.png") });
+    // B-05: status BitLocker drive data dibaca proses utama dan tampil di Pengaturan › Database.
+    await kartu.locator('[data-kesiapan-item="perlindungan-disk"]').waitFor();
+    await page.goto(`${origin}/pengaturan?bagian=database`);
+    const disk = await page.locator("[data-perlindungan-disk]").getAttribute("data-perlindungan-disk");
+    console.log(`  info  BitLocker drive data: ${disk}`);
+    await page.goto(`${origin}/dashboard`);
+    await kartu.waitFor();
     await kartu.getByRole("link", { name: /Pilih folder backup di drive lain/ }).click();
     await page.waitForURL((u) => new URL(u).search === "?bagian=backup");
     await page.locator("[data-status-backup]").waitFor();

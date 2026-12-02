@@ -236,7 +236,7 @@ Rekomendasi berikut tidak menambah modul di luar ruang lingkup PRD.
 
 ## 6. Status gate produksi
 
-Diambil dari `IMPLEMENTATION_PLAN.md` § "Gate sebelum data pasien nyata".
+Diambil dari `IMPLEMENTATION_PLAN.md` § "Gate sebelum data pasien nyata". Langkah penutupan setiap gate dan lembar UAT ada di `docs/GATE-PRODUKSI.md`.
 
 | Gate | Status audit |
 |---|---|
@@ -247,7 +247,7 @@ Diambil dari `IMPLEMENTATION_PLAN.md` § "Gate sebelum data pasien nyata".
 | Status/Jenis pasien dikonfirmasi | Masih **[menunggu]** di `KEPUTUSAN.md` #17 |
 | Installer ditandatangani | Belum (B-02) |
 | Lokasi backup terpisah, jadwal, retensi, pemegang kata sandi | Belum (A-08) |
-| BitLocker aktif | Belum diperiksa (B-05) |
+| BitLocker aktif | Perangkat pengembang: C: aktif. Perangkat praktik belum diperiksa; status kini tampil di dashboard dan Pengaturan › Database (B-05) |
 | SATUSEHAT terverifikasi | Belum (B-03) |
 | UAT disetujui dokter | Belum |
 
