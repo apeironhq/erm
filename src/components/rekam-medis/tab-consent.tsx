@@ -2,14 +2,22 @@
 
 import {
   Check,
+  ChevronRight,
+  FileCheck2,
   FileSignature,
+  Fingerprint,
+  MessageSquareText,
   MonitorSmartphone,
+  PenLine,
   Pencil,
   Plus,
   Save,
+  Stethoscope,
   Trash2,
   TriangleAlert,
   Undo2,
+  UserRound,
+  type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -277,7 +285,7 @@ function KartuConsent({
       </div>
 
       {urutan.some((c) => c.keputusan) && (
-        <ol aria-label="Riwayat keputusan" className="flex flex-col gap-3">
+        <ol aria-label="Riwayat keputusan" className="flex flex-col divide-y divide-border border-t border-border pt-5">
           {urutan
             .filter((c) => c.keputusan)
             .map((c) => (
@@ -343,59 +351,115 @@ function BagianConsent({
   );
 }
 
+function Info({
+  ikon: Ikon,
+  label,
+  lebar,
+  children,
+}: {
+  ikon: LucideIcon;
+  label: string;
+  lebar?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={cn("grid grid-cols-[16px_minmax(0,1fr)] content-start gap-x-2.5", lebar && "sm:col-span-full")}>
+      <Ikon aria-hidden className="mt-0.5 size-4 text-muted-foreground" strokeWidth={1.6} />
+      <dt className="text-caption text-muted-foreground">{label}</dt>
+      <dd className="col-start-2 text-body break-words">{children}</dd>
+    </div>
+  );
+}
+
+function SidikIsi({ hash }: { hash: string }) {
+  return (
+    <span
+      className="ml-auto flex items-center gap-1.5 text-caption text-muted-foreground"
+      title={`Sidik isi lengkap: ${hash}`}
+    >
+      <Fingerprint aria-hidden className="size-3.5" strokeWidth={1.6} />
+      Sidik isi <span className="font-mono tabular">{hash.slice(0, 16)}</span>
+    </span>
+  );
+}
+
 function ItemKeputusan({ c, zona }: { c: DataConsent; zona: ZonaPraktik }) {
   const k = c.keputusan!;
+  const adaPemberi = k !== "TIDAK_DIPERLUKAN";
   return (
-    <li
-      data-keputusan={k}
-      className="grid grid-cols-[minmax(0,1fr)_auto] gap-4 rounded-field border border-field-line bg-field p-4 backdrop-blur-md"
-    >
-      <div className="flex min-w-0 flex-col gap-1 text-body">
-        <p className="font-medium">
-          {LABEL_KEPUTUSAN[k]} · {waktu(c.diputuskanAt!, zona)}
-        </p>
-        {k !== "TIDAK_DIPERLUKAN" && (
-          <p>
-            Pemberi keputusan: {c.isi.pemberiNama} ({LABEL_PEMBERI[c.isi.pemberiHubungan!]}
-            {c.isi.pemberiHubungan === "WALI" && c.isi.waliKeterangan ? `, ${c.isi.waliKeterangan}` : ""})
-          </p>
-        )}
-        {c.isi.metodeBukti && k !== "TIDAK_DIPERLUKAN" && (
-          <p>
-            Metode bukti: {LABEL_METODE[c.isi.metodeBukti]}
-            {c.isi.buktiKeterangan ? ` — ${c.isi.buktiKeterangan}` : ""}
-          </p>
-        )}
-        {c.alasan && <p>Alasan: {c.alasan}</p>}
-        <p className="text-caption text-muted-foreground">
-          {LABEL_JALUR[c.dicatatMelalui!]} · Dokter penjelas: {c.dokterPenjelas?.nama}
-        </p>
-        <p className="text-caption text-muted-foreground">
-          Sidik isi <span className="font-mono">{c.hashIsi?.slice(0, 16)}</span>
-        </p>
-        {(k === "SETUJU" || k === "MENOLAK") && (
-          <details className="mt-1">
-            <summary className="cursor-pointer text-caption font-medium text-primary-text">
-              Lihat isi penjelasan
-            </summary>
-            <div className="mt-2">
-              <IsiPenjelasan isi={c.isi} />
-            </div>
-          </details>
-        )}
+    <li data-keputusan={k} className="flex flex-col gap-4 py-5 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <p className="text-body font-medium">{LABEL_KEPUTUSAN[k]}</p>
+        <p className="text-caption text-muted-foreground tabular">{waktu(c.diputuskanAt!, zona)}</p>
       </div>
-      {c.adaTandaTangan && (
-        <figure className="flex flex-col items-end gap-1">
-          <Image
-            unoptimized
-            src={`/api/consent/${c.id}/ttd`}
-            alt={`Tanda tangan ${c.isi.pemberiNama ?? ""}`}
-            width={224}
-            height={80}
-            className="rounded-field border border-border bg-white"
-          />
-          <figcaption className="text-caption text-muted-foreground">Rekaman tanda tangan di layar</figcaption>
-        </figure>
+
+      <dl
+        className={cn(
+          "grid gap-x-8 gap-y-4 sm:grid-cols-2",
+          c.adaTandaTangan ? "xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]" : "xl:grid-cols-4",
+        )}
+      >
+        {adaPemberi && (
+          <Info ikon={UserRound} label="Pemberi keputusan">
+            {c.isi.pemberiNama}
+            <span className="text-muted-foreground">
+              {" "}
+              · {LABEL_PEMBERI[c.isi.pemberiHubungan!]}
+              {c.isi.pemberiHubungan === "WALI" && c.isi.waliKeterangan ? `, ${c.isi.waliKeterangan}` : ""}
+            </span>
+          </Info>
+        )}
+        {adaPemberi && c.isi.metodeBukti && (
+          <Info ikon={FileCheck2} label="Metode bukti">
+            {LABEL_METODE[c.isi.metodeBukti]}
+            {c.isi.buktiKeterangan && <span className="text-muted-foreground"> · {c.isi.buktiKeterangan}</span>}
+          </Info>
+        )}
+        <Info ikon={MonitorSmartphone} label="Dicatat melalui">
+          {LABEL_JALUR[c.dicatatMelalui!]}
+        </Info>
+        <Info ikon={Stethoscope} label="Dokter penjelas">
+          {c.dokterPenjelas?.nama ?? "—"}
+        </Info>
+        {c.adaTandaTangan && (
+          <Info ikon={PenLine} label="Tanda tangan">
+            <span className="mt-1 block h-10 w-28 overflow-hidden rounded-[8px] border border-border bg-white">
+              <Image
+                unoptimized
+                src={`/api/consent/${c.id}/ttd`}
+                alt={`Tanda tangan ${c.isi.pemberiNama ?? ""}`}
+                width={240}
+                height={96}
+                className="size-full object-contain"
+              />
+            </span>
+          </Info>
+        )}
+        {c.alasan && (
+          <Info ikon={MessageSquareText} label="Alasan" lebar>
+            <span className="whitespace-pre-wrap">{c.alasan}</span>
+          </Info>
+        )}
+      </dl>
+      {k === "SETUJU" || k === "MENOLAK" ? (
+        <details className="group rounded-field border border-border">
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 rounded-field px-4 py-3 outline-none transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus-ring group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-2 text-body font-medium text-primary-text">
+              <ChevronRight aria-hidden className="size-4 transition-transform duration-200 group-open:rotate-90" />
+              Lihat isi penjelasan
+            </span>
+            {c.hashIsi && <SidikIsi hash={c.hashIsi} />}
+          </summary>
+          <div className="border-t border-border p-4">
+            <IsiPenjelasan isi={c.isi} />
+          </div>
+        </details>
+      ) : (
+        c.hashIsi && (
+          <div className="flex justify-end">
+            <SidikIsi hash={c.hashIsi} />
+          </div>
+        )
       )}
     </li>
   );

@@ -1,6 +1,5 @@
 import { HeartHandshake, Route, Stethoscope, Target, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { IsiConsent } from "@/lib/consent";
-import { cn } from "@/lib/cn";
 
 const BAGIAN: { kunci: "indikasi" | "manfaat" | "risiko" | "alternatif"; judul: string; ikon: LucideIcon }[] = [
   { kunci: "indikasi", judul: "Indikasi dan tujuan", ikon: Target },
@@ -48,23 +47,37 @@ export function IsiPenjelasan({ isi, besar }: { isi: IsiConsent; besar?: boolean
       </div>
     );
   return (
-    <div className={cn("flex flex-col gap-3")}>
-      <section>
-        <h4 className="text-body font-semibold">Tindakan</h4>
-        <ul className="mt-1 list-disc pl-5 text-body">
-          {isi.tindakan.map((t) => (
-            <li key={t}>{t}</li>
-          ))}
-        </ul>
-      </section>
+    <div className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+      <BarisRingkas ikon={Stethoscope} judul="Tindakan" lebar>
+        {isi.tindakan.join(", ")}
+      </BarisRingkas>
       {BAGIAN.map((b) =>
         isi[b.kunci] ? (
-          <section key={b.kunci}>
-            <h4 className="text-body font-semibold">{b.judul}</h4>
-            <p className="mt-1 text-body whitespace-pre-wrap text-muted-foreground">{isi[b.kunci]}</p>
-          </section>
+          <BarisRingkas key={b.kunci} ikon={b.ikon} judul={b.judul}>
+            <span className="whitespace-pre-wrap">{isi[b.kunci]}</span>
+          </BarisRingkas>
         ) : null,
       )}
     </div>
+  );
+}
+
+function BarisRingkas({
+  ikon: Ikon,
+  judul,
+  lebar,
+  children,
+}: {
+  ikon: LucideIcon;
+  judul: string;
+  lebar?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className={`grid grid-cols-[16px_minmax(0,1fr)] content-start gap-x-2.5${lebar ? " md:col-span-2" : ""}`}>
+      <Ikon aria-hidden className="mt-0.5 size-4 text-muted-foreground" strokeWidth={1.6} />
+      <h4 className="text-caption font-medium text-muted-foreground">{judul}</h4>
+      <p className="col-start-2 mt-0.5 text-body text-foreground">{children}</p>
+    </section>
   );
 }

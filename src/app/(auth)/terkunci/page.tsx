@@ -1,4 +1,3 @@
-import { LockKeyhole } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AuthPanel } from "@/components/auth/auth-panel";
 import { statusAuth } from "@/server/auth/guard";
@@ -17,12 +16,9 @@ export default async function TerkunciPage() {
     <AuthPanel
       title="Sesi terkunci"
       description={
-        <span className="flex items-center gap-1.5">
-          <LockKeyhole aria-hidden className="size-4" />
-          {profil?.namaDokter
-            ? `Masukkan kata sandi ${profil.namaDokter} untuk melanjutkan.`
-            : "Masukkan kata sandi untuk melanjutkan."}
-        </span>
+        profil?.namaDokter
+          ? `Masukkan kata sandi ${profil.namaDokter} untuk melanjutkan`
+          : "Masukkan kata sandi untuk melanjutkan"
       }
       footer={<p>Draf yang sudah tersimpan tetap aman selama sesi terkunci.</p>}
     >
