@@ -1,0 +1,241 @@
+import { Client } from "pg";
+import { beforeAll, describe, expect, it } from "vitest";
+import { entriSintetis, importIcd10 } from "../../scripts/icd10.mjs";
+import { siapkanDatabase } from "../support/db";
+import { kolomBawaan, permintaanEksporSchema, type PermintaanEksporInput } from "@/lib/ekspor";
+import { pasienSchema } from "@/lib/schemas/pasien";
+import { pembayaranSchema } from "@/lib/schemas/pembayaran";
+import { drafSchema, type DrafInput } from "@/lib/schemas/pemeriksaan";
+import { tanggalKey } from "@/lib/time";
+
+let url: string;
+let pem: typeof import("@/server/pemeriksaan/service");
+let sah: typeof import("@/server/pemeriksaan/pengesahan");
+let bayar: typeof import("@/server/pembayaran/service");
+let ekspor: typeof import("@/server/ekspor/service");
+let icd: { id: number; kode: string }[];
+let jenisId: number;
+let nomor = 0;
+const hariIni = tanggalKey(new Date(), "Asia/Jakarta");
+const NIK = "3201234567890123";
+
+async function sql<T extends Record<string, unknown>>(text: string, params: unknown[] = []) {
+  const c = new Client({ connectionString: url });
+  await c.connect();
+  try {
+    return (await c.query<T>(text, params)).rows;
+  } finally {
+    await c.end();
+  }
+}
+
+async function pasien(nama: string, nik = "") {
+  const p = await import("@/server/pasien/service");
+  return (
+    await p.buatPasien(
+      pasienSchema.parse({
+        nama,
+        tanggalLahir: "1985-03-04",
+        nomorRmManual: "",
+        nik,
+        tempatLahir: "",
+        jenisKelamin: "P",
+        alamat: "Jalan Uji 1",
+        agama: "",
+        pekerjaan: "",
+        statusPernikahan: "",
+        kontak: "081200000000",
+        jenisPasienId: String(jenisId),
+        riwayatPenyakitStatus: "TIDAK_ADA_DILAPORKAN",
+        riwayatPenyakit: "",
+        alergiStatus: "ADA",
+        alergi: "Penisilin",
+      }),
+      { konfirmasiDuplikat: true },
+    )
+  ).id;
+}
+
+function draf(patch: Partial<DrafInput> = {}) {
+  return drafSchema.parse({
+    waktuKunjungan: new Date(Date.now() - 600_000).toISOString(),
+    subjektif: "Nyeri gigi belakang",
+    objektif: "",
+    rencanaPerawatan: "",
+    riwayatDikonfirmasi: true,
+    diagnosis: [
+      { icdId: icd[0].id, peran: "UTAMA" },
+      { icdId: icd[1].id, peran: "SEKUNDER" },
+    ],
+    tindakLanjut: { tidakAda: true, instruksi: "", tanggalKontrol: "" },
+    tindakan: [
+      { masterTindakanId: null, nama: "Tambal komposit", jumlah: "2", gigiFdi: "36", memerlukanConsent: false },
+    ],
+    ...patch,
+  });
+}
+
+async function kunjungan(pasienId: string, patch: Partial<DrafInput> = {}) {
+  nomor++;
+  const { id } = await pem.buatPemeriksaan(pasienId, `uji-ekspor-${String(nomor).padStart(4, "0")}`);
+  const r = await pem.simpanDraf(id, 1, draf(patch));
+  return { id, revisi: r.revisi };
+}
+
+const bayarPas = (nominal: string) =>
+  pembayaranSchema.parse({
+    item: [{ jenis: "LAINNYA", masterTindakanId: null, nama: "Biaya kunjungan", jumlah: "1", tarif: nominal }],
+    potongan: null,
+    metode: "TUNAI",
+    metodeKeterangan: "",
+    uangDiterima: nominal,
+    tanggalBayar: hariIni,
+    catatan: "",
+  });
+
+const minta = (p: PermintaanEksporInput) => permintaanEksporSchema.parse(p);
+
+function urai(csv: string) {
+  expect(csv.startsWith("﻿")).toBe(true);
+  const baris = csv.slice(1).split("\r\n");
+  expect(baris.pop()).toBe("");
+  return baris.map((b) => b.split(";"));
+}
+
+let a: string;
+let b: string;
+
+beforeAll(async () => {
+  url = await siapkanDatabase("uji_ekspor");
+  await sql(
+    `INSERT INTO format_rm (id, prefix, panjang_angka, nomor_berikutnya, updated_at) VALUES (1, 'P-', 4, 1, now())`,
+  );
+  await sql(
+    `INSERT INTO profil_praktik (id, nama_dokter, str, sip, nama_praktik, alamat_praktik, zona_waktu, idle_menit, updated_at)
+     VALUES (1, 'drg. Ekspor Uji', null, null, 'Praktik Uji', 'Jalan Uji', 'Asia/Jakarta', 10, now())`,
+  );
+  const c = new Client({ connectionString: url });
+  await c.connect();
+  await importIcd10(c, { nama: "Sintetis", versi: "uji", entri: entriSintetis(), sintetis: true });
+  await c.end();
+  icd = await sql<{ id: number; kode: string }>(`SELECT id, kode FROM icd10 ORDER BY kode LIMIT 3`);
+  jenisId = (await sql<{ id: number }>(`SELECT id FROM master_jenis_pasien LIMIT 1`))[0].id;
+  pem = await import("@/server/pemeriksaan/service");
+  sah = await import("@/server/pemeriksaan/pengesahan");
+  bayar = await import("@/server/pembayaran/service");
+  ekspor = await import("@/server/ekspor/service");
+
+  a = await pasien("=Pasien Ekspor A", NIK);
+  b = await pasien("Pasien Ekspor B");
+  // A: satu final dengan pembayaran, satu batal, satu draf. B: satu final.
+  const f1 = await kunjungan(a);
+  await sah.finalisasiPemeriksaan(f1.id, f1.revisi);
+  await bayar.simpanPembayaran(f1.id, 0, bayarPas("150.000"), null);
+  const batal = await kunjungan(a, { subjektif: "Isi kunjungan batal" });
+  await bayar.simpanPembayaran(batal.id, 0, bayarPas("999"), null);
+  await sah.batalkanPemeriksaan(batal.id, "Pasien pulang");
+  await kunjungan(a, { subjektif: "Isi draf" });
+  const f2 = await kunjungan(b, { diagnosis: [{ icdId: icd[2].id, peran: "UTAMA" }], tindakan: [] });
+  await sah.finalisasiPemeriksaan(f2.id, f2.revisi);
+});
+
+describe("ekspor CSV (E1–E3)", () => {
+  it("data pasien: kolom bawaan tanpa data sensitif, nama berawalan rumus diamankan", async () => {
+    const { isi, jumlah } = await ekspor.buatCsv(minta({ data: "pasien", kolom: kolomBawaan("pasien") }));
+    const [kepala, ...rows] = urai(isi);
+    expect(jumlah).toBe(2);
+    expect(kepala.slice(0, 3)).toEqual(["Nomor RM", "Nama", "Jenis kelamin"]);
+    expect(isi).not.toContain(NIK.slice(0, 12));
+    expect(isi).not.toContain("081200000000");
+    expect(isi).not.toContain("Penisilin");
+    const ra = rows.find((r) => r[1] === "'=Pasien Ekspor A")!;
+    expect(ra).toBeDefined();
+    // Kunjungan batal dan draf tidak dihitung sebagai kunjungan.
+    expect(ra[kepala.indexOf("Jumlah kunjungan")]).toBe("2");
+    expect(ra[kepala.indexOf("Kunjungan terakhir")]).toBe(hariIni);
+  });
+
+  it("NIK disamarkan kecuali diminta lengkap", async () => {
+    const samar = await ekspor.buatCsv(minta({ data: "pasien", kolom: ["nama", "nik"] }));
+    expect(samar.isi).toContain("0123");
+    expect(samar.isi).not.toContain(NIK);
+    const lengkap = await ekspor.buatCsv(minta({ data: "pasien", kolom: ["nama", "nik"], nikLengkap: true }));
+    expect(lengkap.isi).toContain(`"=""${NIK}"""`);
+  });
+
+  it("kunjungan: final dan batal dari versi aktif, tanpa draf; isi kunjungan batal tidak diekspor", async () => {
+    const kolom = [...kolomBawaan("kunjungan"), "subjektif", "alasanBatal"];
+    const { isi, jumlah } = await ekspor.buatCsv(minta({ data: "kunjungan", kolom }));
+    const [kepala, ...rows] = urai(isi);
+    expect(jumlah).toBe(3);
+    expect(isi).not.toContain("Isi draf");
+    expect(isi).not.toContain("Isi kunjungan batal");
+    const st = rows.map((r) => r[kepala.indexOf("Status")]).sort();
+    expect(st).toEqual(["Batal", "Final", "Final"]);
+    const rb = rows.find((r) => r[kepala.indexOf("Status")] === "Batal")!;
+    expect(rb[kepala.indexOf("Alasan batal")]).toBe("Pasien pulang");
+    expect(rb[kepala.indexOf("Total tagihan")]).toBe("");
+    const rf = rows.find((r) => r[kepala.indexOf("Nama pasien")] === "'=Pasien Ekspor A" && r !== rb)!;
+    expect(rf[kepala.indexOf("Total tagihan")]).toBe("150000");
+    expect(rf[kepala.indexOf("Jumlah tindakan")]).toBe("2");
+    expect(rf[kepala.indexOf("Versi berlaku")]).toBe("1");
+
+    const hanyaBatal = await ekspor.buatCsv(minta({ data: "kunjungan", kolom, status: "BATAL" }));
+    expect(hanyaBatal.jumlah).toBe(1);
+  });
+
+  it("diagnosis, tindakan, dan pembayaran hanya dari kunjungan final", async () => {
+    const dx = await ekspor.buatCsv(minta({ data: "diagnosis", kolom: kolomBawaan("diagnosis") }));
+    expect(dx.jumlah).toBe(3);
+    const tx = await ekspor.buatCsv(minta({ data: "tindakan", kolom: kolomBawaan("tindakan") }));
+    expect(tx.jumlah).toBe(1);
+    expect(tx.isi).toContain("Tambal komposit;");
+    const by = await ekspor.buatCsv(minta({ data: "pembayaran", kolom: kolomBawaan("pembayaran") }));
+    expect(by.jumlah).toBe(1);
+    expect(by.isi).not.toContain(";999;");
+    expect((await ekspor.buatCsv(minta({ data: "tindakan", kolom: ["nama"], status: "BATAL" }))).jumlah).toBe(0);
+  });
+
+  it("pratinjau jumlah sama dengan isi berkas, termasuk satu pasien", async () => {
+    for (const data of ["kunjungan", "diagnosis", "tindakan", "pembayaran", "pasien"] as const) {
+      for (const pasienId of [null, a]) {
+        const p = minta({ data, kolom: kolomBawaan(data), pasienId, status: data === "pasien" ? "semua" : "" });
+        const h = await ekspor.hitungEkspor(p);
+        expect(h.baris, `${data} ${pasienId}`).toBe((await ekspor.buatCsv(p)).jumlah);
+      }
+    }
+    expect((await ekspor.hitungEkspor(minta({ data: "kunjungan", kolom: ["nama"] }))).pasien).toBe(2);
+    expect((await ekspor.hitungEkspor(minta({ data: "kunjungan", kolom: ["nama"], pasienId: b }))).baris).toBe(1);
+    expect((await ekspor.hitungEkspor(minta({ data: "kunjungan", kolom: ["nama"], q: "Ekspor B" }))).baris).toBe(1);
+  });
+
+  it("audit mencatat ringkasan dan hash tanpa data pasien; token sekali pakai", async () => {
+    const p = minta({ data: "kunjungan", kolom: ["nama", "nik"], pasienId: a, q: "Ekspor A" });
+    const { token, nama } = await ekspor.siapkanEkspor(p);
+    expect(nama).toMatch(/^Riwayat-Kunjungan_P-0001_\d{4}-\d{2}-\d{2}\.csv$/);
+    const isi = await ekspor.isiEkspor(token);
+    await ekspor.selesaikanEkspor(token, { nama, ukuran: Buffer.byteLength(isi), sha256: ekspor.sha256(isi) });
+    await expect(ekspor.isiEkspor(token)).rejects.toThrow(/kedaluwarsa/);
+
+    const [log] = await sql<{ aksi: string; entitas_id: string; ringkasan: Record<string, unknown> }>(
+      `SELECT aksi, entitas_id, ringkasan FROM audit_log WHERE aksi = 'ekspor.csv' ORDER BY seq DESC LIMIT 1`,
+    );
+    expect(log.entitas_id).toBe(a);
+    expect(log.ringkasan).toMatchObject({
+      data: "kunjungan",
+      sensitif: true,
+      nikLengkap: false,
+      baris: 2,
+      sha256: ekspor.sha256(isi),
+      filter: { pencarian: true, satuPasien: true },
+    });
+    const teks = JSON.stringify(log.ringkasan);
+    expect(teks).not.toContain("Pasien Ekspor");
+    expect(teks).not.toContain("Ekspor A");
+    expect(teks).not.toContain("0123");
+
+    const t2 = await ekspor.siapkanEkspor(p);
+    ekspor.batalkanEkspor(t2.token);
+    await expect(ekspor.isiEkspor(t2.token)).rejects.toThrow(/kedaluwarsa/);
+  });
+});

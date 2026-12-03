@@ -1946,6 +1946,115 @@ try {
     await page.goto(`${origin}/dashboard`);
   });
 
+  await step("ekspor: CSV riwayat, data pasien dengan kata sandi, dan satu pasien tanpa draf (E1–E3)", async () => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), "bd-e2e-ekspor-"));
+    const pasang = (f) =>
+      app.evaluate(({ dialog }, f) => {
+        globalThis.__bdNamaAwal = null;
+        dialog.showSaveDialog = async (...a) => {
+          globalThis.__bdNamaAwal = (a.at(-1) ?? {}).defaultPath ?? null;
+          return { canceled: false, filePath: f };
+        };
+      }, f);
+    const jumlahSiap = () =>
+      page.waitForFunction(() => {
+        const el = document.querySelector("[data-jumlah-ekspor]");
+        return el && !/Menghitung/.test(el.textContent ?? "");
+      });
+    const baca = async (f) => {
+      const isi = await readFile(f, "utf8");
+      assert(isi.startsWith("\uFEFF"), "CSV tanpa BOM UTF-8");
+      assert(isi.endsWith("\r\n"), "CSV tidak diakhiri CRLF");
+      return isi.slice(1).split("\r\n").filter(Boolean);
+    };
+
+    // Riwayat: dataset tindakan, mengikuti filter daftar.
+    await page.goto(`${origin}/riwayat`);
+    await page.getByRole("button", { name: "Ekspor", exact: true }).click();
+    const dialog = page.locator("[data-dialog-ekspor]");
+    await dialog.waitFor();
+    await jumlahSiap();
+    await page.screenshot({ path: path.join(evidence, "ekspor-dialog.png") });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(evidence, "ekspor-dialog-gelap.png") });
+    await page.emulateMedia({ colorScheme: null });
+    await dialog.getByRole("radio", { name: /^Tindakan/ }).click();
+    await jumlahSiap();
+    assert(!(await dialog.getByLabel("Kata sandi login dokter").count()), "kata sandi diminta tanpa kolom sensitif");
+    const fTindakan = path.join(folder, "tindakan.csv");
+    await pasang(fTindakan);
+    await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
+    await page.getByText("CSV tersimpan").first().waitFor();
+    const tindakan = await baca(fTindakan);
+    assert(
+      tindakan[0] ===
+        "Tanggal kunjungan;Nomor RM;Nama pasien;Kunjungan ke;Versi;Tindakan;Kode ICD-9-CM;Gigi (FDI);Jumlah",
+      `kepala CSV tindakan: ${tindakan[0]}`,
+    );
+    assert(tindakan.length > 1, "CSV tindakan kosong");
+    const namaAwal = await app.evaluate(() => globalThis.__bdNamaAwal);
+    assert(/Riwayat-Tindakan_\d{4}-\d{2}-\d{2}\.csv$/.test(namaAwal ?? ""), `nama berkas bawaan: ${namaAwal}`);
+
+    // Data pasien dengan kolom sensitif lintas pasien wajib kata sandi.
+    await page.goto(`${origin}/pasien`);
+    await page.getByRole("button", { name: "Ekspor", exact: true }).click();
+    await dialog.waitFor();
+    await jumlahSiap();
+    await dialog.getByRole("checkbox", { name: /^Kontak/ }).check();
+    const sandi = dialog.getByLabel("Kata sandi login dokter");
+    await sandi.waitFor();
+    const fPasien = path.join(folder, "pasien.csv");
+    await pasang(fPasien);
+    await sandi.fill("sandi-yang-salah-sekali");
+    await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
+    await dialog.getByText("Kata sandi tidak sesuai").first().waitFor();
+    await sandi.fill(rahasia.loginBaru);
+    await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
+    await page.getByText("CSV tersimpan").first().waitFor();
+    const pasien = await baca(fPasien);
+    assert(pasien[0].split(";").includes("Kontak"), `kolom Kontak tidak ada: ${pasien[0]}`);
+    assert(!pasien[0].split(";").includes("NIK"), "NIK ikut tanpa dipilih");
+
+    // Satu pasien dari Detail Pasien: kolom klinis tanpa kata sandi, draf tidak ikut.
+    const [{ pasien_id: idPasien }] = await sql(app, "SELECT pasien_id FROM pemeriksaan WHERE id = $1", [
+      keduaPemeriksaanId,
+    ]);
+    await page.goto(`${origin}/pasien/${idPasien}`);
+    await page.getByRole("button", { name: "Dokumen" }).click();
+    await page.getByRole("menuitem", { name: /^Ekspor riwayat/ }).click();
+    await dialog.waitFor();
+    await jumlahSiap();
+    await dialog.getByRole("checkbox", { name: /^Subjektif/ }).check();
+    assert(!(await dialog.getByLabel("Kata sandi login dokter").count()), "kata sandi diminta untuk satu pasien");
+    const fSatu = path.join(folder, "satu.csv");
+    await pasang(fSatu);
+    await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
+    await page.getByText("CSV tersimpan").first().waitFor();
+    const satu = await baca(fSatu);
+    const [{ n }] = await sql(
+      app,
+      "SELECT count(*)::int AS n FROM pemeriksaan WHERE pasien_id = $1 AND status IN ('FINAL', 'BATAL')",
+      [idPasien],
+    );
+    assert(satu.length - 1 === n, `baris CSV ${satu.length - 1}, kunjungan final/batal ${n}`);
+    const namaSatu = await app.evaluate(() => globalThis.__bdNamaAwal);
+    assert(/Riwayat-Kunjungan_[A-Za-z0-9-]+_\d{4}-\d{2}-\d{2}\.csv$/.test(namaSatu ?? ""), `nama berkas: ${namaSatu}`);
+
+    const log = await sql(app, "SELECT ringkasan FROM audit_log WHERE aksi = 'ekspor.csv' ORDER BY seq");
+    assert(log.length === 3, `audit ekspor.csv ${log.length}`);
+    const namaPasien = (await sql(app, "SELECT nama FROM pasien")).map((r) => r.nama);
+    for (const r of log) {
+      assert(/^[0-9a-f]{64}$/.test(r.ringkasan.sha256 ?? ""), "audit tanpa SHA-256");
+      const t = JSON.stringify(r.ringkasan);
+      assert(!namaPasien.some((x) => t.includes(x)), "audit ekspor memuat nama pasien");
+    }
+    const gagal = await sql(app, "SELECT count(*)::int AS n FROM audit_log WHERE aksi = 'ekspor.autentikasi_gagal'");
+    assert(gagal[0].n === 1, "kata sandi salah saat ekspor tidak tercatat");
+    await rm(folder, { recursive: true, force: true });
+    await page.goto(`${origin}/dashboard`);
+  });
+
   await step("master: tindakan, kondisi gigi, dan impor ICD-10 tanpa mengubah histori", async () => {
     await page.goto(`${origin}/master?tab=tindakan`);
     await page.getByRole("button", { name: "Tambah tindakan" }).click();

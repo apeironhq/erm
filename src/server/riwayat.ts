@@ -34,8 +34,8 @@ export async function batasPeriode(periode: Periode) {
   return new Date(awalHari(tanggalKey(new Date(), zona), zona).getTime() - mundur * 86_400_000);
 }
 
-export async function daftarRiwayat(f: FilterRiwayat) {
-  const ukuran = f.ukuran ?? UKURAN_RIWAYAT;
+/** Filter daftar Riwayat; dipakai juga oleh ekspor agar isi berkas sama dengan yang terlihat. */
+export async function whereRiwayat(f: Pick<FilterRiwayat, "q" | "status" | "periode" | "pasienId">) {
   const where: Prisma.PemeriksaanWhereInput = {};
   if (f.status === "histori") where.status = { in: ["FINAL", "BATAL"] };
   else if (f.status !== "semua") where.status = f.status;
@@ -48,6 +48,12 @@ export async function daftarRiwayat(f: FilterRiwayat) {
       OR: [{ nama: { contains: q, mode: "insensitive" } }, { nomorRm: { startsWith: q, mode: "insensitive" } }],
     };
   }
+  return where;
+}
+
+export async function daftarRiwayat(f: FilterRiwayat) {
+  const ukuran = f.ukuran ?? UKURAN_RIWAYAT;
+  const where = await whereRiwayat(f);
   const rows = await db.pemeriksaan.findMany({
     where,
     orderBy: [{ waktuKunjungan: "desc" }, { id: "desc" }],

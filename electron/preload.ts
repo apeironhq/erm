@@ -36,6 +36,10 @@ contextBridge.exposeInMainWorld("brinadental", {
     tutup: (id: string) => ipcRenderer.invoke("dokumen:tutup", id),
     bukaFolder: (berkas: string) => ipcRenderer.invoke("dokumen:buka-folder", berkas),
   },
+  ekspor: {
+    simpan: (token: string, nama: string) => ipcRenderer.invoke("ekspor:simpan", token, nama),
+    bukaFolder: (berkas: string) => ipcRenderer.invoke("ekspor:buka-folder", berkas),
+  },
   setDirty: (dirty: boolean) => ipcRenderer.invoke("guard:dirty", dirty),
   pilihFolderBackup: () => ipcRenderer.invoke("backup:pilih-folder"),
   pilihBerkasBackup: () => ipcRenderer.invoke("backup:pilih-berkas"),

@@ -268,7 +268,8 @@ export type FilterPasien = { q: string; status: "aktif" | "nonaktif" | "semua"; 
 
 export const UKURAN_HALAMAN = 25;
 
-export async function cariPasien(f: FilterPasien) {
+/** Filter daftar Data Pasien; dipakai juga oleh ekspor. */
+export function wherePasien(f: Pick<FilterPasien, "q" | "status">) {
   const q = f.q.trim();
   const where: Prisma.PasienWhereInput = {};
   if (f.status === "aktif") where.aktif = true;
@@ -280,6 +281,11 @@ export async function cariPasien(f: FilterPasien) {
   } else if (q) {
     where.OR = [{ nama: { contains: q, mode: "insensitive" } }, { nomorRm: { startsWith: q, mode: "insensitive" } }];
   }
+  return { where, cocokNik };
+}
+
+export async function cariPasien(f: FilterPasien) {
+  const { where, cocokNik } = wherePasien(f);
   const rows = await db.pasien.findMany({
     where,
     orderBy: [{ nama: "asc" }, { id: "asc" }],

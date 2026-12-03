@@ -60,6 +60,8 @@ const LABEL: Record<string, string> = {
   "dokumen.pratinjau": "Dokumen dipratinjau",
   "dokumen.cetak": "Dokumen dicetak",
   "dokumen.pdf": "Dokumen disimpan sebagai PDF",
+  "ekspor.csv": "Data diekspor ke CSV",
+  "ekspor.autentikasi_gagal": "Kata sandi salah saat ekspor",
 };
 
 export function labelAudit(aksi: string) {

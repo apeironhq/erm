@@ -1,5 +1,6 @@
 import { ChevronRight, SearchX, ShieldAlert, ShieldQuestion, UserPlus, UserRoundCheck, Users } from "lucide-react";
 import Link from "next/link";
+import { TombolEkspor } from "@/components/ekspor/dialog-ekspor";
 import { FilterBar } from "@/components/shell/filter-bar";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,12 @@ import { cariPasien, jumlahPasien } from "@/server/pasien/service";
 import { profilPraktik } from "@/server/profil";
 
 export type ParamDaftarPasien = { q?: string; status?: string; setelah?: string; cari?: string };
+
+const STATUS_PASIEN_EKSPOR = { aktif: "pasien aktif", nonaktif: "pasien nonaktif", semua: "semua pasien" } as const;
+
+function keteranganEksporPasien(q: string, status: keyof typeof STATUS_PASIEN_EKSPOR) {
+  return `Mengikuti filter daftar: ${STATUS_PASIEN_EKSPOR[status]}${q ? `, pencarian “${q}”` : ""}.`;
+}
 
 export async function HalamanDaftarPasien({ sp }: { sp: ParamDaftarPasien }) {
   const q = (sp.q ?? "").slice(0, 100);
@@ -49,11 +56,18 @@ export async function HalamanDaftarPasien({ sp }: { sp: ParamDaftarPasien }) {
         title="Data Pasien"
         description={`${jumlah.aktif} pasien aktif${jumlah.total > jumlah.aktif ? ` · ${jumlah.total - jumlah.aktif} nonaktif` : ""}`}
         actions={
-          <Button asChild variant="primary">
-            <Link href="/pasien/baru">
-              <UserPlus /> Tambah pasien
-            </Link>
-          </Button>
+          <>
+            <TombolEkspor
+              pilihanData={["pasien"]}
+              filter={{ q, status }}
+              keterangan={keteranganEksporPasien(q, status)}
+            />
+            <Button asChild variant="primary">
+              <Link href="/pasien/baru">
+                <UserPlus /> Tambah pasien
+              </Link>
+            </Button>
+          </>
         }
       />
       <BarisRingkasan

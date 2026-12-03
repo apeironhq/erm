@@ -220,6 +220,12 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
                   nonaktif: kunjungan.length ? undefined : "Belum ada kunjungan",
                 },
               ]}
+              eksporPasien={{
+                id: p.id,
+                nonaktif: kunjungan.some((k) => k.status !== "DRAF")
+                  ? undefined
+                  : "Belum ada kunjungan final atau batal",
+              }}
             />
             <Button asChild variant="outline">
               <Link href={`/pasien/${p.id}/ubah`}>

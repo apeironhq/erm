@@ -62,6 +62,11 @@ export type JembatanDokumen = {
   bukaFolder: (berkas: string) => Promise<boolean>;
 };
 
+export type JembatanEkspor = {
+  simpan: (token: string, nama: string) => Promise<{ berkas: string; ukuran: number; sha256: string } | null>;
+  bukaFolder: (berkas: string) => Promise<boolean>;
+};
+
 export type PrinterTersedia = { nama: string; label: string; bawaan: boolean };
 
 export type JembatanPrinter = {
@@ -83,6 +88,7 @@ export type BrinaDentalBridge = {
   onSessionLocked: (cb: () => void) => () => void;
   print: () => Promise<boolean>;
   dokumen: JembatanDokumen;
+  ekspor: JembatanEkspor;
   printer: JembatanPrinter;
   setDirty: (dirty: boolean) => Promise<void>;
   pilihFolderBackup: () => Promise<string | null>;

@@ -27,6 +27,7 @@ import { PRINTER_BAWAAN, rapikanPengaturanPrinter } from "../src/lib/kuitansi";
 import { readConfig, updateConfig, type ThemePref } from "./services/config";
 import { watchInternet, type Internet } from "./services/connectivity";
 import { DokumenError, layananDokumen } from "./services/dokumen";
+import { EksporError, layananEkspor } from "./services/ekspor";
 import { RpcError, startMainRpc, type Handler, type MainRpc } from "./services/main-rpc";
 import { MigrationError, applyMigrations, statusMigrasi } from "./services/migrations";
 import { Pembaruan } from "./services/pembaruan";
@@ -816,6 +817,17 @@ handle("printer:tes", (nilai: unknown) => dokumen.tesCetak(rapikanPengaturanPrin
 handle("dokumen:simpan", (id: string) => dokumen.simpan(String(id)).catch(pesanDokumen));
 handle("dokumen:tutup", (id: string) => dokumen.tutup(String(id)));
 handle("dokumen:buka-folder", (berkas: string) => dokumen.bukaFolder(String(berkas)));
+
+const ekspor = layananEkspor({ panggil: panggilInternal, induk: () => win });
+
+handle("ekspor:simpan", (token: string, nama: string) =>
+  ekspor.simpan(String(token), String(nama)).catch((err: unknown) => {
+    if (err instanceof EksporError) throw new Error(err.message);
+    log("ekspor", errorMessage(err));
+    throw new Error("Ekspor gagal diproses.");
+  }),
+);
+handle("ekspor:buka-folder", (berkas: string) => ekspor.bukaFolder(String(berkas)));
 
 handle(
   "app:print",

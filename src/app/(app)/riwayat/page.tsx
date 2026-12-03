@@ -2,7 +2,9 @@ import { ChevronRight, History, SearchX } from "lucide-react";
 import Link from "next/link";
 import { StatusPemeriksaanBadge } from "@/components/rekam-medis/status-badge";
 import { PenandaVersi, ringkasTindakan, tautanKunjungan } from "@/components/riwayat/label";
+import { TombolEkspor } from "@/components/ekspor/dialog-ekspor";
 import { FilterBar } from "@/components/shell/filter-bar";
+import { DATA_RIWAYAT } from "@/lib/ekspor";
 import { PageHeader } from "@/components/shell/page-header";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
@@ -46,6 +48,13 @@ export default async function RiwayatPage({ searchParams }: { searchParams: Para
       <PageHeader
         title="Riwayat Pemeriksaan"
         description="Kunjungan yang sudah difinalisasi atau dibatalkan. Draf yang masih berjalan ada di Rekam Medis."
+        actions={
+          <TombolEkspor
+            pilihanData={DATA_RIWAYAT}
+            filter={{ q, status, periode }}
+            keterangan={`Mengikuti filter daftar: ${STATUS[status].toLowerCase()}, ${PERIODE[periode].toLowerCase()}${q ? `, pencarian “${q}”` : ""}. Draf tidak ikut diekspor.`}
+          />
+        }
       />
       <FilterBar
         q={q}
