@@ -1,4 +1,5 @@
 import "server-only";
+import { Client } from "pg";
 import type { Prisma } from "@/generated/prisma/client";
 import { DomainError } from "@/lib/errors";
 import {
@@ -355,8 +356,37 @@ async function prosesPemeriksaan(
 
 let berjalan: Promise<{ diproses: number }> | null = null;
 
+// Kunci advisory PostgreSQL agar hanya satu pengiriman berjalan di seluruh server. Penjaga `berjalan` di memori tidak
+// cukup: tombol "Kirim sekarang" (server action) dan jadwal proses utama (route handler) dapat memuat modul ini
+// sebagai instance terpisah, dan dua pengiriman bersamaan menggandakan resource di SATUSEHAT.
+const KUNCI_OUTBOX = 7_120_301;
+const BATAS_TUNGGU_KUNCI = "120s";
+
+async function denganKunciOutbox(fn: () => Promise<{ diproses: number }>) {
+  const c = new Client({ connectionString: process.env.DATABASE_URL });
+  c.on("error", () => {});
+  await c.connect();
+  try {
+    try {
+      await c.query(`SET lock_timeout = '${BATAS_TUNGGU_KUNCI}'`);
+      // Menunggu pengiriman lain selesai, lalu memproses sisa antrean (biasanya sudah kosong).
+      await c.query("SELECT pg_advisory_lock($1)", [KUNCI_OUTBOX]);
+    } catch (err) {
+      if ((err as { code?: string }).code === "55P03") return { diproses: 0 };
+      throw err;
+    }
+    try {
+      return await fn();
+    } finally {
+      await c.query("SELECT pg_advisory_unlock($1)", [KUNCI_OUTBOX]).catch(() => {});
+    }
+  } finally {
+    await c.end().catch(() => {});
+  }
+}
+
 export function prosesOutbox(): Promise<{ diproses: number }> {
-  berjalan ??= jalankan().finally(() => {
+  berjalan ??= denganKunciOutbox(jalankan).finally(() => {
     berjalan = null;
   });
   return berjalan;

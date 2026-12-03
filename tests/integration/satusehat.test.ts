@@ -265,6 +265,32 @@ describe("pengiriman", () => {
     expect(fhir.permintaan.filter((p) => p.metode === "POST").length).toBe(posts);
   });
 
+  it("dua pemicu bersamaan dari instance modul berbeda tidak menggandakan Encounter", async () => {
+    // Tombol "Kirim sekarang" (server action) dan jadwal proses utama (route handler) bisa memuat modul ini
+    // sebagai instance terpisah, sehingga penjaga di memori tidak saling melihat.
+    const id = await finalPemeriksaan(pasienNik);
+    await majukanJadwal();
+    vi.resetModules();
+    const ss2 = await import("@/server/satusehat/service");
+    expect(ss2).not.toBe(ss);
+    fhir.kontrol.jedaMs = 150;
+    const mulaiLog = fhir.permintaan.length;
+    try {
+      await Promise.all([ss.prosesOutbox(), ss2.prosesOutbox()]);
+    } finally {
+      fhir.kontrol.jedaMs = 0;
+    }
+    const enc = [...fhir.simpanan.Encounter.values()].filter((e) => e.identifier[0].value === id);
+    expect(enc).toHaveLength(1);
+    const milik = (peta: Map<string, { encounter: { reference: string } }>) =>
+      [...peta.values()].filter((r) => r.encounter.reference === `Encounter/${enc[0].id}`).length;
+    expect(milik(fhir.simpanan.Condition)).toBe(2);
+    expect(milik(fhir.simpanan.Procedure)).toBe(1);
+    const posts = fhir.permintaan.slice(mulaiLog).filter((p) => p.metode === "POST" && p.jalur.startsWith("/fhir"));
+    expect(posts).toHaveLength(4);
+    expect((await ss.statusPemeriksaan(id)).status).toBe("BERHASIL");
+  });
+
   it("respons yang hilang setelah tersimpan tidak membuat Encounter ganda", async () => {
     const id = await finalPemeriksaan(pasienNik);
     fhir.kontrol.putusSetelahSimpan = 1;

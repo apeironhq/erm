@@ -12,7 +12,8 @@ export async function jalankanFhirTiruan({
   const token = `token-${randomUUID()}`;
   const simpanan = { Encounter: new Map(), Condition: new Map(), Procedure: new Map() };
   const permintaan = [];
-  const kontrol = { gagal503: 0, putusSetelahSimpan: 0, tolak400: null };
+  // jedaMs meniru latensi jaringan ke server SATUSEHAT sungguhan.
+  const kontrol = { gagal503: 0, putusSetelahSimpan: 0, tolak400: null, jedaMs: 0 };
 
   const kirim = (res, status, body) => {
     res.writeHead(status, { "content-type": "application/json" });
@@ -31,6 +32,7 @@ export async function jalankanFhirTiruan({
     let teks = "";
     for await (const c of req) teks += c;
     permintaan.push({ metode: req.method, jalur: u.pathname, cari: u.search, badan: teks });
+    if (kontrol.jedaMs > 0) await new Promise((r) => setTimeout(r, kontrol.jedaMs));
 
     if (req.method === "POST" && u.pathname === "/oauth2/v1/accesstoken") {
       const f = new URLSearchParams(teks);
