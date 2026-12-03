@@ -32,6 +32,7 @@ let dir: string;
 let kdf: KdfInfo;
 let dek: Buffer;
 let ganti = 0;
+let berkasArsip = "";
 const buatDb: string[] = [];
 
 function urlDb(nama: string) {
@@ -142,7 +143,16 @@ describe("Mulai Praktik Baru", () => {
     const h = await bacaHeaderBdbak(path.join(dir, "arsip-praktik", berkas[0]));
     expect(h.header.dekDpapi).toBe("");
     expect(h.header.jenis).toBe("ARSIP_PRAKTIK");
+    berkasArsip = path.join(dir, "arsip-praktik", berkas[0]);
   });
+
+  it("berkas arsip praktik selalu meminta sandi backup, walaupun dari instalasi yang sama", async () => {
+    const k = kontek(NAMA);
+    await expect(k.backup.siapkanRestore(berkasArsip, null)).rejects.toMatchObject({ kode: "PERLU_SANDI" });
+    await expect(k.backup.siapkanRestore(berkasArsip, "sandi-salah")).rejects.toMatchObject({ kode: "KUNCI_SALAH" });
+    await k.backup.siapkanRestore(berkasArsip, SANDI);
+    await k.backup.batalRestore();
+  }, 120_000);
 
   it("pemulihan penanda TUKAR: database arsip kembali sebagai database aktif", async () => {
     await admin(`DROP DATABASE IF EXISTS "${NAMA}"`);

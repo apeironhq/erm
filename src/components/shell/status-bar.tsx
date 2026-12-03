@@ -10,6 +10,9 @@ import type { InternetState } from "@/types/brinadental";
 type DbState = "checking" | "ok" | "error";
 
 const POLL_MS = 15_000;
+// Setelah gagal, cek ulang cepat; status merah baru tampil bila gagal beruntun, bukan karena satu kali tersendat.
+const POLL_GAGAL_MS = 3_000;
+const BATAS_GAGAL = 2;
 
 export function StatusBar({
   version,
@@ -26,19 +29,34 @@ export function StatusBar({
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
+    let gagal = 0;
+    let berjalan = false;
     const check = async () => {
+      if (berjalan) return;
+      berjalan = true;
+      clearTimeout(timer);
+      let ok = false;
       try {
-        const res = await fetch("/api/health", { cache: "no-store" });
-        if (alive) setDb(res.ok ? "ok" : "error");
-      } catch {
-        if (alive) setDb("error");
-      }
-      if (alive) timer = setTimeout(check, POLL_MS);
+        ok = (await fetch("/api/health", { cache: "no-store" })).ok;
+      } catch {}
+      berjalan = false;
+      if (!alive) return;
+      gagal = ok ? 0 : gagal + 1;
+      if (ok) setDb("ok");
+      else if (gagal >= BATAS_GAGAL) setDb("error");
+      timer = setTimeout(check, ok ? POLL_MS : POLL_GAGAL_MS);
+    };
+    const saatKembali = () => {
+      if (document.visibilityState === "visible") void check();
     };
     void check();
+    document.addEventListener("visibilitychange", saatKembali);
+    window.addEventListener("online", saatKembali);
     return () => {
       alive = false;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", saatKembali);
+      window.removeEventListener("online", saatKembali);
     };
   }, []);
 

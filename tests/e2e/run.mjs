@@ -2554,15 +2554,30 @@ try {
     await step(`tata letak ${size.label} (${size.w}×${size.h} logis)`, async () => {
       // Jendela dicari dari URL halaman uji, bukan jendela terlihat pertama (bisa jendela lain).
       await app.evaluate(
-        ({ BrowserWindow }, { s, asal }) => {
+        async ({ BrowserWindow }, { s, asal }) => {
+          // Windows menerapkan unmaximize dan setContentSize secara asinkron. Tanpa menunggu, ukuran bisa tertahan
+          // di area kerja (1536×816 pada skala 125%) dan tata letak diuji di ukuran yang salah.
+          const tunggu = (cek) =>
+            new Promise((resolve) => {
+              const mulai = Date.now();
+              const tick = () => (cek() || Date.now() - mulai > 3000 ? resolve() : setTimeout(tick, 50));
+              tick();
+            });
           const w = BrowserWindow.getAllWindows().find(
             (x) => !x.isDestroyed() && x.webContents.getURL().startsWith(asal),
           );
           if (w.isKiosk()) w.setKiosk(false);
           if (w.isFullScreen()) w.setFullScreen(false);
-          if (w.isMaximized()) w.unmaximize();
+          if (w.isMaximized()) {
+            w.unmaximize();
+            await tunggu(() => !w.isMaximized());
+          }
           w.setMinimumSize(400, 300);
           w.setContentSize(s.w, s.h);
+          await tunggu(() => {
+            const [cw, ch] = w.getContentSize();
+            return Math.abs(cw - s.w) <= 2 && Math.abs(ch - s.h) <= 2;
+          });
         },
         { s: size, asal: origin },
       );

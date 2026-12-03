@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { rapikanPengaturanPrinter, type PengaturanPrinter } from "../../src/lib/kuitansi";
@@ -54,4 +55,9 @@ export function updateConfig(patch: Partial<AppConfig>) {
   renameSync(tmp, file);
   cache = next;
   return next;
+}
+
+/** Praktik baru memakai identitas instalasi baru; pengaturan lain (tema, jendela, printer) tetap. */
+export function gantiInstalasiId() {
+  return updateConfig({ instalasiId: randomUUID() }).instalasiId as string;
 }

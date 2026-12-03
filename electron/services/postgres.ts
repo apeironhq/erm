@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -8,6 +8,17 @@ import { Client } from "pg";
 import { freePort, sleep } from "./net";
 
 export const DB_USER = "brinadental";
+const MAKS_PERCOBAAN_START = 3;
+
+function prosesHidup(pid: number) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
 
 type Options = {
   binDir: string;
@@ -123,29 +134,84 @@ export class PostgresService {
       this.opts.log("instance lama masih berjalan, dihentikan dulu");
       await this.stop();
     }
+    await this.tungguMati(20_000);
     await mkdir(path.dirname(this.opts.logFile), { recursive: true });
-    this.port = await freePort();
-    const code = await this.detached("pg_ctl", [
-      "start",
-      "-D",
-      this.opts.dataDir,
-      "-l",
-      this.opts.logFile,
-      "-w",
-      "-t",
-      "60",
-      "-o",
-      `-p ${this.port}`,
-    ]);
-    if (code !== 0) throw new PostgresError("START_FAILED", `pg_ctl start keluar dengan kode ${code}`);
-    await this.waitReady(30_000);
-    this.opts.log(`berjalan di 127.0.0.1:${this.port}`);
-    return this.port;
+    let terakhir = "";
+    for (let percobaan = 1; percobaan <= MAKS_PERCOBAAN_START; percobaan++) {
+      const hasil = await this.startSekali();
+      if (hasil.code === 0) {
+        await this.waitReady(30_000);
+        this.opts.log(`berjalan di 127.0.0.1:${this.port}${percobaan > 1 ? ` (setelah ${percobaan} percobaan)` : ""}`);
+        return this.port;
+      }
+      terakhir = hasil.output;
+      this.opts.log(`pg_ctl start gagal (percobaan ${percobaan}, kode ${hasil.code}): ${hasil.output}`);
+      // Penyebab umum yang sementara: port direbut proses lain, atau instance lama belum selesai mati.
+      await this.tungguMati(10_000);
+      await sleep(1000 * percobaan);
+    }
+    throw new PostgresError(
+      "START_FAILED",
+      `pg_ctl start gagal setelah ${MAKS_PERCOBAAN_START} percobaan: ${terakhir.slice(-600)}`,
+    );
+  }
+
+  /** Satu kali pg_ctl start di port baru. Keluaran pg_ctl ditulis ke berkas agar penyebab gagal tercatat. */
+  private async startSekali(port?: number): Promise<{ code: number; output: string }> {
+    // Pemulihan memakai port yang sama agar koneksi aplikasi yang sudah terbuka tersambung kembali.
+    this.port = port ?? (await freePort());
+    const keluaran = path.join(path.dirname(this.opts.logFile), "pg_ctl-start.log");
+    const fd = openSync(keluaran, "w");
+    try {
+      const code = await new Promise<number>((resolve) => {
+        const child = spawn(
+          this.exe("pg_ctl"),
+          ["start", "-D", this.opts.dataDir, "-l", this.opts.logFile, "-w", "-t", "60", "-o", `-p ${this.port}`],
+          { windowsHide: true, stdio: ["ignore", fd, fd] },
+        );
+        child.on("error", () => resolve(1));
+        child.on("exit", (c) => resolve(c ?? 1));
+      });
+      const output = (await readFile(keluaran, "utf8").catch(() => "")).replace(/\s+/g, " ").trim();
+      return { code, output };
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  /** Proses postmaster masih hidup menurut postmaster.pid, walaupun mungkin sedang lambat merespons. */
+  prosesBerjalan() {
+    const pidFile = path.join(this.opts.dataDir, "postmaster.pid");
+    try {
+      return prosesHidup(Number(readFileSync(pidFile, "utf8").split(/\r?\n/)[0]));
+    } catch {
+      return false;
+    }
+  }
+
+  /** Menunggu proses postmaster lama benar-benar selesai (berkas postmaster.pid hilang atau PID-nya sudah mati). */
+  private async tungguMati(timeoutMs: number): Promise<boolean> {
+    const pidFile = path.join(this.opts.dataDir, "postmaster.pid");
+    const until = Date.now() + timeoutMs;
+    while (Date.now() < until) {
+      if (!existsSync(pidFile)) return true;
+      const pid = Number((await readFile(pidFile, "utf8").catch(() => "")).split(/\r?\n/)[0]);
+      if (!prosesHidup(pid)) return true;
+      await sleep(300);
+    }
+    this.opts.log("postmaster lama belum selesai mati setelah batas waktu");
+    return false;
   }
 
   async stop() {
     if (!this.initialized) return;
-    const code = await this.detached("pg_ctl", ["stop", "-D", this.opts.dataDir, "-m", "fast", "-w", "-t", "30"]);
+    let code = await this.detached("pg_ctl", ["stop", "-D", this.opts.dataDir, "-m", "fast", "-w", "-t", "30"]);
+    if (code !== 0) {
+      // Shutdown cepat tidak selesai (misalnya ada transaksi panjang): paksa berhenti tanpa menunggu checkpoint.
+      this.opts.log(`stop cepat gagal (kode ${code}), mencoba mode immediate`);
+      code = await this.detached("pg_ctl", ["stop", "-D", this.opts.dataDir, "-m", "immediate", "-w", "-t", "15"]);
+    }
+    await this.tungguMati(10_000);
     this.opts.log(`dihentikan (kode ${code})`);
   }
 
@@ -169,20 +235,9 @@ export class PostgresService {
   async pulihkan() {
     if (!this.port) return false;
     if (await this.isRunning()) await this.stop();
-    const code = await this.detached("pg_ctl", [
-      "start",
-      "-D",
-      this.opts.dataDir,
-      "-l",
-      this.opts.logFile,
-      "-w",
-      "-t",
-      "60",
-      "-o",
-      `-p ${this.port}`,
-    ]);
-    if (code !== 0) {
-      this.opts.log(`pemulihan: pg_ctl start keluar dengan kode ${code}`);
+    const hasil = await this.startSekali(this.port);
+    if (hasil.code !== 0) {
+      this.opts.log(`pemulihan: pg_ctl start kode ${hasil.code}: ${hasil.output}`);
       return false;
     }
     try {

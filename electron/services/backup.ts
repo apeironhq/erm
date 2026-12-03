@@ -23,7 +23,16 @@ export const DB_RESTORE = "brinadental_restore";
 const MB = 1024 * 1024;
 
 export type KodeBackup =
-  "BELUM_SETUP" | "RUANG" | "DUMP" | "RESTORE" | "PERLU_SANDI" | "KUNCI_SALAH" | "RUSAK" | "SKEMA_BARU" | "TIDAK_SIAP";
+  | "BELUM_SETUP"
+  | "RUANG"
+  | "DUMP"
+  | "RESTORE"
+  | "PERLU_SANDI"
+  | "KUNCI_SALAH"
+  | "RUSAK"
+  | "SKEMA_BARU"
+  | "TIDAK_SIAP"
+  | "DILINDUNGI";
 
 export class BackupError extends Error {
   constructor(
@@ -106,6 +115,13 @@ export async function ruangKosong(folder: string) {
 export function dilindungiDariHapus(berkas: string, dataRoot: string) {
   const folder = path.resolve(dataRoot, "arsip-praktik") + path.sep;
   return path.resolve(berkas).toLowerCase().startsWith(folder.toLowerCase());
+}
+
+/** Penghapusan berkas backup atas permintaan pengguna. Arsip praktik ditolak: hanya boleh dihapus manual di luar aplikasi. */
+export async function hapusBerkasBackup(berkas: string, dataRoot: string) {
+  if (dilindungiDariHapus(berkas, dataRoot))
+    throw new BackupError("DILINDUNGI", "Arsip praktik tidak dapat dihapus dari aplikasi.");
+  await rm(berkas, { force: true });
 }
 
 export function satuDrive(a: string, b: string) {

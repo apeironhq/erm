@@ -21,10 +21,10 @@ import { Client } from "pg";
 import { errorMessage, log } from "./log";
 import { paths } from "./paths";
 import { errorScreen, pesanScreen, splashScreen } from "./screens";
-import { BackupError, dilindungiDariHapus, layananBackup, ruangKosong, type HasilBackup } from "./services/backup";
+import { BackupError, hapusBerkasBackup, layananBackup, ruangKosong, type HasilBackup } from "./services/backup";
 import type { JenisBackup } from "./services/bdbak";
 import { PRINTER_BAWAAN, rapikanPengaturanPrinter } from "../src/lib/kuitansi";
-import { readConfig, updateConfig, type ThemePref } from "./services/config";
+import { gantiInstalasiId, readConfig, updateConfig, type ThemePref } from "./services/config";
 import { watchInternet, type Internet } from "./services/connectivity";
 import { DokumenError, layananDokumen } from "./services/dokumen";
 import { EksporError, layananEkspor } from "./services/ekspor";
@@ -63,6 +63,9 @@ let backup: ReturnType<typeof layananBackup> | null = null;
 let memulihkan = false;
 let dbGagal = false;
 let gagalBeruntun = 0;
+let memeriksaDb = false;
+// Pengawas database dijeda selama sleep dan sesaat setelah bangun, saat koneksi lokal belum tentu siap.
+let awasDijedaSampai = 0;
 let restoreSelesai: Record<string, unknown> | null = null;
 let pembaruan: Pembaruan | null = null;
 let feedUji = false;
@@ -258,7 +261,7 @@ function konteksPraktik(): KontekPraktik {
     },
     backup: layanan(),
     gantiInstalasi: () => {
-      updateConfig({ instalasiId: randomUUID() });
+      gantiInstalasiId();
     },
     log: (m) => log("praktik", m),
   };
@@ -324,8 +327,14 @@ async function jalankanPemulihan(pre: HasilBackup | null) {
   }
 }
 
+// Batas gagal beruntun sebelum pemulihan. Jika proses PostgreSQL masih hidup, kegagalan biasanya karena lambat
+// (disk sibuk, antivirus, backup berjalan), jadi ditunggu jauh lebih lama sebelum layanan dinyalakan ulang.
+const BATAS_GAGAL_PROSES_MATI = 2;
+const BATAS_GAGAL_PROSES_HIDUP = 12;
+const JEDA_AWAS_BANGUN_MS = 30_000;
+
 async function cekDatabase(url: string) {
-  const c = new Client({ connectionString: url, connectionTimeoutMillis: 3000, query_timeout: 3000 });
+  const c = new Client({ connectionString: url, connectionTimeoutMillis: 5000, query_timeout: 5000 });
   c.on("error", () => {});
   try {
     await c.connect();
@@ -339,13 +348,29 @@ async function cekDatabase(url: string) {
 }
 
 async function awasiDatabase() {
-  if (!server || !pg || booting || memulihkan || dbGagal) return;
-  if (await cekDatabase(pg.url("postgres"))) {
-    gagalBeruntun = 0;
-    return;
+  if (!server || !pg || booting || memulihkan || dbGagal || memeriksaDb) return;
+  if (Date.now() < awasDijedaSampai) return;
+  memeriksaDb = true;
+  try {
+    if (await cekDatabase(pg.url("postgres"))) {
+      if (gagalBeruntun > 0) log("postgres", `database merespons lagi setelah ${gagalBeruntun} pemeriksaan gagal`);
+      gagalBeruntun = 0;
+      return;
+    }
+    if (!pg || Date.now() < awasDijedaSampai) return;
+    gagalBeruntun++;
+    const hidup = pg.prosesBerjalan();
+    if (gagalBeruntun === 1)
+      log("postgres", `pemeriksaan database gagal (proses ${hidup ? "hidup" : "tidak ditemukan"})`);
+    if (gagalBeruntun < (hidup ? BATAS_GAGAL_PROSES_HIDUP : BATAS_GAGAL_PROSES_MATI)) return;
+    await pulihkanDatabase();
+  } finally {
+    memeriksaDb = false;
   }
-  gagalBeruntun++;
-  if (gagalBeruntun < 2) return;
+}
+
+async function pulihkanDatabase() {
+  if (!pg) return;
   dbGagal = true;
   log("postgres", `layanan database tidak merespons saat aplikasi berjalan; ${await pg.diagnosis()}`);
   // Coba pulihkan diam-diam di port yang sama; halaman yang terbuka tetap tersambung bila berhasil.
@@ -606,9 +631,7 @@ async function boot() {
       "backup.hapus": aman(async ({ berkas }) => {
         const p = pathMutlak(berkas, ".bdbak");
         if (!p) throw new RpcError("VALIDASI", "Berkas backup tidak valid.");
-        if (dilindungiDariHapus(p, paths.dataRoot))
-          throw new RpcError("DILINDUNGI", "Arsip praktik tidak dapat dihapus dari aplikasi.");
-        await rm(p, { force: true });
+        await hapusBerkasBackup(p, paths.dataRoot);
         return true;
       }),
       "restore.siapkan": aman(({ berkas, sandi }) => {
@@ -937,7 +960,14 @@ app.whenReady().then(() => {
     if (win) applyWindowColors(win);
   });
   powerMonitor.on("lock-screen", () => void lockAllSessions("lock-screen"));
-  powerMonitor.on("suspend", () => void lockAllSessions("suspend"));
+  powerMonitor.on("suspend", () => {
+    awasDijedaSampai = Number.MAX_SAFE_INTEGER;
+    void lockAllSessions("suspend");
+  });
+  powerMonitor.on("resume", () => {
+    gagalBeruntun = 0;
+    awasDijedaSampai = Date.now() + JEDA_AWAS_BANGUN_MS;
+  });
   setInterval(() => void awasiDatabase(), 5000);
   setInterval(() => void cekBackupOtomatis(), 10 * 60_000);
   setInterval(() => void prosesSatusehat(), 60_000);
