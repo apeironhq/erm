@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Download, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
+import { CircleCheck, Download, Loader2, PackageCheck, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/feedback";
+import { cn } from "@/lib/cn";
 import type { StatusPembaruan } from "@/types/brinadental";
 import { formatMb, usePembaruan } from "./use-pembaruan";
 
@@ -41,6 +42,16 @@ function harusTampil(s: StatusPembaruan) {
       return false;
   }
 }
+
+type Nada = "utama" | "proses" | "peringatan" | "bahaya" | "berhasil";
+
+const WARNA_NADA: Record<Nada, string> = {
+  utama: "bg-primary-fill text-primary-on",
+  proses: "bg-primary-fill text-primary-on",
+  peringatan: "bg-warning-bg text-warning",
+  bahaya: "bg-danger-bg text-danger",
+  berhasil: "bg-success-bg text-success",
+};
 
 function Catatan({ teks }: { teks: string }) {
   if (!teks) return <p className="text-body text-muted-foreground">Catatan perubahan tidak tersedia.</p>;
@@ -76,13 +87,16 @@ export function DialogPembaruan() {
     deskripsi?: string;
     badan?: React.ReactNode;
     tombol?: React.ReactNode;
-    ikon?: React.ReactNode;
+    ikon: LucideIcon;
+    nada: Nada;
   };
   switch (status.jenis) {
     case "tersedia":
       isi = {
         judul: "Pembaruan tersedia",
         deskripsi: `BrinaDental ERM versi ${status.versi}${status.ukuran ? ` · ${formatMb(status.ukuran)}` : ""}. Pembaruan tidak wajib dipasang sekarang.`,
+        ikon: Download,
+        nada: "utama",
         badan: <Catatan teks={status.catatan} />,
         tombol: (
           <>
@@ -100,6 +114,8 @@ export function DialogPembaruan() {
       isi = {
         judul: "Mengunduh pembaruan…",
         deskripsi: `Versi ${status.versi}. Anda dapat lanjut bekerja selama unduhan berjalan.`,
+        ikon: Download,
+        nada: "utama",
         badan: (
           <Progress
             value={status.persen}
@@ -122,7 +138,8 @@ export function DialogPembaruan() {
       isi = {
         judul: "Unduhan belum selesai",
         deskripsi: status.pesan,
-        ikon: <TriangleAlert className="size-5 text-warning" aria-hidden />,
+        ikon: TriangleAlert,
+        nada: "peringatan",
         tombol: (
           <>
             <Button type="button" variant="outline" onClick={() => setDitutup(k)}>
@@ -139,6 +156,8 @@ export function DialogPembaruan() {
       isi = {
         judul: "Pembaruan siap diinstal",
         deskripsi: `Versi ${status.versi} sudah diunduh. Sebelum dipasang, aplikasi memeriksa paket dan mencadangkan data.`,
+        ikon: PackageCheck,
+        nada: "utama",
         tombol: (
           <>
             <Button type="button" variant="outline" onClick={tutup}>
@@ -156,7 +175,8 @@ export function DialogPembaruan() {
         judul: "Selesaikan atau simpan pemeriksaan terlebih dahulu",
         deskripsi:
           "Ada perubahan yang belum disimpan. Simpan draf atau selesaikan pekerjaan, lalu siapkan instalasi kembali dari Pengaturan.",
-        ikon: <TriangleAlert className="size-5 text-warning" aria-hidden />,
+        ikon: TriangleAlert,
+        nada: "peringatan",
         tombol: (
           <Button type="button" variant="primary" onClick={() => setDitutup(k)}>
             Kembali ke pemeriksaan
@@ -167,20 +187,25 @@ export function DialogPembaruan() {
     case "verifikasi":
       isi = {
         judul: "Memeriksa paket pembaruan…",
-        ikon: <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />,
+        deskripsi: "Paket yang diunduh sedang diperiksa sebelum dipasang. Jangan menutup aplikasi.",
+        ikon: Loader2,
+        nada: "proses",
       };
       break;
     case "backup":
       isi = {
         judul: "Mencadangkan data…",
         deskripsi: "Backup sebelum pembaruan sedang dibuat dan diperiksa. Jangan menutup aplikasi.",
-        ikon: <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />,
+        ikon: Loader2,
+        nada: "proses",
       };
       break;
     case "siap-pasang":
       isi = {
         judul: "Pasang pembaruan sekarang?",
         deskripsi: `Versi ${status.versi} sudah diperiksa dan data sudah dicadangkan.`,
+        ikon: PackageCheck,
+        nada: "utama",
         badan: (
           <div className="flex flex-col gap-2 text-body">
             <p>
@@ -206,14 +231,16 @@ export function DialogPembaruan() {
       isi = {
         judul: "Memasang pembaruan…",
         deskripsi: "Aplikasi akan ditutup dan dibuka kembali setelah pembaruan terpasang.",
-        ikon: <Loader2 className="size-5 animate-spin text-muted-foreground" aria-hidden />,
+        ikon: Loader2,
+        nada: "proses",
       };
       break;
     case "berhasil":
       isi = {
         judul: "Pembaruan berhasil",
         deskripsi: `BrinaDental ERM kini versi ${status.versi}. Data sudah diperiksa dan siap digunakan.`,
-        ikon: <CircleCheck className="size-5 text-success" aria-hidden />,
+        ikon: CircleCheck,
+        nada: "berhasil",
         badan: status.catatan ? (
           <details>
             <summary className="cursor-pointer text-body font-medium text-primary-text">Lihat perubahan</summary>
@@ -233,7 +260,8 @@ export function DialogPembaruan() {
       isi = {
         judul: "Pembaruan belum berhasil",
         deskripsi: status.jenis === "gagal" ? status.pesan : undefined,
-        ikon: <TriangleAlert className="size-5 text-danger" aria-hidden />,
+        ikon: TriangleAlert,
+        nada: "bahaya",
         tombol: (
           <Button type="button" variant="primary" onClick={() => setDitutup(k)}>
             Tutup
@@ -242,15 +270,20 @@ export function DialogPembaruan() {
       };
   }
 
+  const Ikon = isi.ikon;
   return (
     <Dialog open={buka} onOpenChange={(o) => !o && !terkunci && tutup()}>
       <DialogContent size="md" dismissible={!terkunci} data-dialog-pembaruan={status.jenis}>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {isi.ikon}
-            {isi.judul}
-          </DialogTitle>
-          {isi.deskripsi && <DialogDescription>{isi.deskripsi}</DialogDescription>}
+        <DialogHeader className={cn("flex-row items-center gap-4", !isi.badan && "pb-6")}>
+          <span
+            className={cn("flex size-12 shrink-0 items-center justify-center rounded-[14px]", WARNA_NADA[isi.nada])}
+          >
+            <Ikon aria-hidden className={cn("size-6", isi.nada === "proses" && "animate-spin")} />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <DialogTitle className="text-section">{isi.judul}</DialogTitle>
+            {isi.deskripsi && <DialogDescription>{isi.deskripsi}</DialogDescription>}
+          </div>
         </DialogHeader>
         {isi.badan && <DialogBody>{isi.badan}</DialogBody>}
         {isi.tombol && <DialogFooter>{isi.tombol}</DialogFooter>}
