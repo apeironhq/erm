@@ -216,6 +216,14 @@ describe("backup dan restore dengan pg_dump/pg_restore nyata (AC-19)", () => {
       `SELECT count(*)::int AS n FROM pg_trigger WHERE tgname IN ('consent_terkunci', 'pembayaran_terjaga', 'pemeriksaan_terjaga')`,
     );
     expect(trig[0].n).toBe(3);
+    // T1: pemulihan kedua tidak boleh menghapus database sebelum-pemulihan yang pertama.
+    await new Promise((r) => setTimeout(r, 1100));
+    const pertama = hasil.databaseSebelumnya;
+    await lain.siapkanRestore(berkas, SANDI_BACKUP);
+    const kedua = await lain.tukarDatabase();
+    expect(kedua.databaseSebelumnya).not.toBe(pertama);
+    expect(await daftarDb()).toEqual(expect.arrayContaining([pertama, kedua.databaseSebelumnya, "brinadental"]));
+
     await expect(lain.tukarDatabase()).rejects.toMatchObject({ kode: "TIDAK_SIAP" });
   });
 

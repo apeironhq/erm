@@ -102,6 +102,12 @@ export async function ruangKosong(folder: string) {
   return Number(s.bavail) * Number(s.bsize);
 }
 
+/** Arsip praktik lama disimpan di folder `arsip-praktik` dan tidak boleh dihapus lewat jalur aplikasi (T4). */
+export function dilindungiDariHapus(berkas: string, dataRoot: string) {
+  const folder = path.resolve(dataRoot, "arsip-praktik") + path.sep;
+  return path.resolve(berkas).toLowerCase().startsWith(folder.toLowerCase());
+}
+
 export function satuDrive(a: string, b: string) {
   return path.parse(path.resolve(a)).root.toLowerCase() === path.parse(path.resolve(b)).root.toLowerCase();
 }
@@ -320,11 +326,8 @@ export function layananBackup(k: KonteksBackup) {
         await c.query(`ALTER DATABASE "${lama}" RENAME TO "${dbAktif}"`);
         throw err;
       }
-      const sisa = await c.query<{ datname: string }>(
-        `SELECT datname FROM pg_database WHERE datname LIKE $1 ORDER BY datname DESC`,
-        [`${awalanLama}%`],
-      );
-      for (const r of sisa.rows.slice(1)) await c.query(`DROP DATABASE IF EXISTS "${r.datname}"`);
+      // Database sebelum pemulihan tidak dihapus di sini: setiap database yang pernah aktif adalah data praktik
+      // dan hanya boleh dihapus manual (lihat docs/rancangan/mulai-praktik-baru.md, T1).
     });
     siap = null;
     k.log(`database dipulihkan dari ${path.basename(s.berkas)}; data sebelumnya disimpan sebagai ${lama}`);

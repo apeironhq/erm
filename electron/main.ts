@@ -21,7 +21,7 @@ import { Client } from "pg";
 import { errorMessage, log } from "./log";
 import { paths } from "./paths";
 import { errorScreen, pesanScreen, splashScreen } from "./screens";
-import { BackupError, layananBackup, ruangKosong, type HasilBackup } from "./services/backup";
+import { BackupError, dilindungiDariHapus, layananBackup, ruangKosong, type HasilBackup } from "./services/backup";
 import type { JenisBackup } from "./services/bdbak";
 import { PRINTER_BAWAAN, rapikanPengaturanPrinter } from "../src/lib/kuitansi";
 import { readConfig, updateConfig, type ThemePref } from "./services/config";
@@ -563,6 +563,8 @@ async function boot() {
       "backup.hapus": aman(async ({ berkas }) => {
         const p = pathMutlak(berkas, ".bdbak");
         if (!p) throw new RpcError("VALIDASI", "Berkas backup tidak valid.");
+        if (dilindungiDariHapus(p, paths.dataRoot))
+          throw new RpcError("DILINDUNGI", "Arsip praktik tidak dapat dihapus dari aplikasi.");
         await rm(p, { force: true });
         return true;
       }),
