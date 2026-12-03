@@ -1,8 +1,9 @@
 "use client";
 
-import { CircleAlert, Database, DatabaseBackup, Loader2, Wifi, WifiOff } from "lucide-react";
+import { CircleAlert, Database, DatabaseBackup, HardDrive, Loader2, Wifi, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { formatUkuran } from "@/lib/backup";
 import { cn } from "@/lib/cn";
 import type { InternetState } from "@/types/brinadental";
 
@@ -10,7 +11,15 @@ type DbState = "checking" | "ok" | "error";
 
 const POLL_MS = 15_000;
 
-export function StatusBar({ version, backupTerlambat = false }: { version: string; backupTerlambat?: boolean }) {
+export function StatusBar({
+  version,
+  backupTerlambat = false,
+  diskRendah = null,
+}: {
+  version: string;
+  backupTerlambat?: boolean;
+  diskRendah?: { drive: string; bebas: number } | null;
+}) {
   const [db, setDb] = useState<DbState>("checking");
   const [internet, setInternet] = useState<InternetState>("checking");
 
@@ -63,6 +72,17 @@ export function StatusBar({ version, backupTerlambat = false }: { version: strin
           data-backup-terlambat
         >
           <DatabaseBackup aria-hidden className="size-3.5" /> Backup harian terlewat
+        </Link>
+      )}
+      {diskRendah && (
+        <Link
+          href="/pengaturan?bagian=database"
+          className="flex items-center gap-1.5 font-medium text-warning hover:underline"
+          title="Backup, pembaruan, dan database memerlukan ruang kosong. Kosongkan ruang di drive ini."
+          data-disk-rendah={diskRendah.bebas}
+        >
+          <HardDrive aria-hidden className="size-3.5" /> Ruang {diskRendah.drive} tinggal{" "}
+          {formatUkuran(diskRendah.bebas)}
         </Link>
       )}
       <span className="flex items-center gap-1.5">

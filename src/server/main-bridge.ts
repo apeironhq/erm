@@ -77,6 +77,13 @@ export function perlindunganDisk() {
   return call<PerlindunganDiskMain>("disk.perlindungan", {}, 20_000);
 }
 
+export type RuangDiskMain = { drive: string; bebas: number };
+
+/** Ruang kosong drive data aplikasi, untuk peringatan di status bar (A-11). */
+export function ruangDiskData() {
+  return call<RuangDiskMain>("disk.ruang", {}, 10_000);
+}
+
 export function infoBackup(folder: string | null) {
   return call<InfoBackupMain>("backup.info", { folder });
 }

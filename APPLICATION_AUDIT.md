@@ -270,3 +270,29 @@ Urutan disusun berdasarkan risiko terhadap data dan pengguna, lalu ketergantunga
 11. **Gate produksi (B-02 s.d. B-05).** Sertifikat, BitLocker, uji printer fisik, SATUSEHAT sandbox resmi, lalu UAT bersama dokter.
 
 Setiap butir di atas menunggu persetujuan sebelum diimplementasikan.
+
+## 8. Status perbaikan (3 Desember 2026)
+
+Diperiksa ulang terhadap `main` @ `9f61a31`. Temuan yang tertutup oleh commit sebelumnya ditandai dengan commit-nya; butir P4 dikerjakan pada commit setelah tanggal ini.
+
+| Temuan | Status | Keterangan |
+|---|---|---|
+| A-01 | Sebagian, kode selesai | Rilis 0.0.3 lewat tag (`fdf4caf`, `c9c557f`). P4: `npm run dist` kini menghasilkan `BrinaDental-Setup-<versi>-lokal.exe` lewat `scripts/dist-lokal.mjs`, dan panel pembaruan menjelaskan bahwa instalasi tanpa sumber pembaruan perlu dipasang ulang dari rilis resmi. Pemasangan ulang di komputer ini tetap langkah manual |
+| A-02 | Selesai | `9f2ca22` |
+| A-03 | Selesai | `3923af8` |
+| A-04, A-09, R-03 | Selesai | `b3a5460` |
+| A-05 | Selesai di kode | `6f02f30`. Impor ulang referensi di instalasi pengguna tetap langkah manual |
+| A-06 | Selesai | `b12dc2e` |
+| A-07, A-10, R-02 | Selesai | `46a6bea` |
+| A-08, R-01 | Selesai | `5a5cda6` |
+| A-11, R-04 | Kode selesai | P4: status bar menampilkan "Ruang C: tinggal …" bila ruang kosong drive data di bawah 5 GB, dengan tautan ke Pengaturan › Status database yang kini memuat ubin ruang kosong. Mengosongkan ruang perangkat tetap tindakan operasional |
+| A-12 | Selesai | `9be9d0d` |
+| A-13 | Selesai | Semua pekerjaan di-commit dan di-push |
+| B-01 | Belum | Butuh relasi eksplisit consent ↔ baris tindakan (perubahan skema dan migrasi). Ditunda sampai disetujui; jalur "Tambahkan tindakan …" dari daftar tindakan kunjungan tetap jalur utama |
+| B-02, B-03, B-04 | Gate, di luar kode | Lihat `docs/GATE-PRODUKSI.md` |
+| B-05 | Selesai | `071f7f9` |
+| B-06 | Selesai | Diverifikasi: popup consent sudah melapor ke penjaga perubahan, sehingga menutup aplikasi meminta konfirmasi. Ctrl+K diabaikan selama popup terbuka. P4 menutup celah yang tersisa di workspace (autosave belum selesai, tanpa popup): Ctrl+K kini lewat `navigasiTerjaga` dan penjaga yang sama dengan klik tautan. E2E menguji formulir pasien dan popup consent (Ctrl+K tidak berpindah, menutup aplikasi dijaga) |
+| B-07 | Selesai | P4: backup "Sebelum pembaruan" disimpan 5 terbaru; yang lebih lama dihapus berkasnya dan ditandai `DIHAPUS` di riwayat, sama seperti retensi harian. Yang terbaru selalu tersisa |
+| R-05 | Belum | Uji pembaca layar dan reduced motion perlu dilakukan manual |
+
+Uji P4: unit `tests/unit/backup-retensi.test.ts` (retensi sebelum pembaruan, ambang ruang disk), integrasi `tests/integration/backup-layanan.test.ts` (lima terbaru disimpan, jenis lain tidak tersentuh), dan E2E (ruang disk di Pengaturan sesuai peringatan status bar; Ctrl+K tidak berpindah dan menutup aplikasi dijaga saat ada isian belum tersimpan).

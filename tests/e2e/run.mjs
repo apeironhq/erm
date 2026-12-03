@@ -232,6 +232,15 @@ try {
     await page.goto(`${origin}/pengaturan?bagian=database`);
     const disk = await page.locator("[data-perlindungan-disk]").getAttribute("data-perlindungan-disk");
     console.log(`  info  BitLocker drive data: ${disk}`);
+    // A-11/R-04: ruang kosong drive data tampil di Pengaturan › Database, dan status bar memperingatkan
+    // tepat ketika ruangnya di bawah ambang.
+    const ruang = await page.locator("[data-ruang-disk]").getAttribute("data-ruang-disk");
+    const peringatan = await page.locator("[data-disk-rendah]").count();
+    assert(
+      (ruang === "rendah" && peringatan === 1) || (ruang === "cukup" && peringatan === 0),
+      `ruang disk ${ruang}, peringatan status bar ${peringatan}`,
+    );
+    console.log(`  info  ruang disk data: ${ruang}`);
     await page.goto(`${origin}/dashboard`);
     await kartu.waitFor();
     await kartu.getByRole("link", { name: /Pilih folder backup di drive lain/ }).click();
@@ -468,6 +477,11 @@ try {
     await page.getByRole("button", { name: "Tetap di halaman" }).click();
     assert(pathnameOf(page) === "/pasien/baru", `berpindah ke ${pathnameOf(page)}`);
     assert((await page.getByLabel(/Nama lengkap/).inputValue()) === "Isian Bertahan", "isian hilang");
+    // Pintasan Ctrl+K tidak berpindah halaman selama formulir popup terbuka (B-06).
+    await page.keyboard.press("Control+K");
+    await page.waitForTimeout(300);
+    assert(pathnameOf(page) === "/pasien/baru", `Ctrl+K berpindah ke ${pathnameOf(page)}`);
+    assert((await page.getByLabel(/Nama lengkap/).inputValue()) === "Isian Bertahan", "isian hilang setelah Ctrl+K");
     await app.evaluate(() => {
       globalThis.__dialog.panggilan = 0;
       globalThis.__dialog.jawaban = 0;
@@ -1068,6 +1082,33 @@ try {
     await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat sintetis");
     await page.getByLabel("Risiko", { exact: true }).fill("Risiko sintetis");
     await page.getByLabel("Alternatif", { exact: true }).fill("Alternatif sintetis");
+    // B-06: isian popup consent yang belum tersimpan dijaga saat aplikasi ditutup; pintasan Ctrl+K tidak
+    // berpindah halaman selama popup terbuka.
+    await app.evaluate(() => {
+      globalThis.__dialog.panggilan = 0;
+      globalThis.__dialog.jawaban = 0;
+    });
+    await page.keyboard.press("Control+K");
+    await page.waitForTimeout(300);
+    assert(pathnameOf(page) === `/rekam-medis/${pemeriksaanId}`, `Ctrl+K berpindah ke ${pathnameOf(page)}`);
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((w) => w.isVisible())
+        .close(),
+    );
+    await page.waitForTimeout(500);
+    const jaga = await app.evaluate(({ BrowserWindow }) => ({
+      jendela: BrowserWindow.getAllWindows().length,
+      panggilan: globalThis.__dialog.panggilan,
+    }));
+    assert(jaga.panggilan === 1 && jaga.jendela === 1, `isian consent tidak dijaga: ${JSON.stringify(jaga)}`);
+    assert(
+      (await page.getByLabel("Alternatif", { exact: true }).inputValue()) === "Alternatif sintetis",
+      "isian consent hilang setelah penutupan dibatalkan",
+    );
+    await app.evaluate(() => {
+      globalThis.__dialog.jawaban = 1;
+    });
     await pilihDropdown("Pemberi keputusan", "Pasien sendiri");
     assert(
       (await page.getByLabel("Nama pemberi keputusan").inputValue()) === "Rina Sintetis Uji",

@@ -1,7 +1,13 @@
 import "server-only";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
-import { backupTerlambat, perluBackupHarian, pilihUntukDihapus, type JenisBackup } from "@/lib/backup";
+import {
+  backupTerlambat,
+  perluBackupHarian,
+  pilihPraPembaruanDihapus,
+  pilihUntukDihapus,
+  type JenisBackup,
+} from "@/lib/backup";
 import { DomainError } from "@/lib/errors";
 import { tulisAudit, verifikasiRantaiAudit } from "../audit";
 import { db } from "../db";
@@ -132,6 +138,25 @@ export async function jalankanBackup(
   return hasil;
 }
 
+async function hapusRiwayat(
+  ada: { id: string; lokasi: string | null }[],
+  hapus: Set<string>,
+  penghapus: PenghapusBerkas,
+) {
+  for (const r of ada.filter((x) => hapus.has(x.id))) {
+    try {
+      if (r.lokasi) await penghapus(r.lokasi);
+      await db.backupRiwayat.update({
+        where: { id: r.id },
+        data: { status: "DIHAPUS", pesan: "Dihapus oleh retensi" },
+      });
+    } catch {
+      continue;
+    }
+  }
+  return hapus.size;
+}
+
 export async function terapkanRetensi(
   harian: number,
   mingguan: number,
@@ -147,18 +172,22 @@ export async function terapkanRetensi(
       { harian, mingguan },
     ),
   );
-  for (const r of ada.filter((x) => hapus.has(x.id))) {
-    try {
-      if (r.lokasi) await penghapus(r.lokasi);
-      await db.backupRiwayat.update({
-        where: { id: r.id },
-        data: { status: "DIHAPUS", pesan: "Dihapus oleh retensi" },
-      });
-    } catch {
-      continue;
-    }
-  }
-  return hapus.size;
+  return hapusRiwayat(ada, hapus, penghapus);
+}
+
+/**
+ * Backup sebelum pembaruan tidak ikut retensi harian/mingguan; simpan yang terbaru saja agar tidak menumpuk di
+ * setiap pembaruan (APPLICATION_AUDIT.md B-07). Yang terbaru selalu tersisa untuk pemulihan pembaruan.
+ */
+export async function terapkanRetensiPraPembaruan(penghapus: PenghapusBerkas = hapusBerkasBackup) {
+  const ada = await db.backupRiwayat.findMany({
+    where: { status: "BERHASIL", jenis: "PRE_UPDATE" },
+    select: { id: true, jenis: true, selesaiAt: true, lokasi: true },
+  });
+  const hapus = new Set(
+    pilihPraPembaruanDihapus(ada.map((r) => ({ id: r.id, jenis: r.jenis as JenisBackup, waktu: r.selesaiAt }))),
+  );
+  return hapusRiwayat(ada, hapus, penghapus);
 }
 
 export async function backupOtomatis(

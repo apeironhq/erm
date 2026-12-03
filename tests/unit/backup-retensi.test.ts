@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { backupTerlambat, formatUkuran, perluBackupHarian, pilihUntukDihapus, type BerkasRetensi } from "@/lib/backup";
+import {
+  AMBANG_RUANG_DISK,
+  backupTerlambat,
+  formatUkuran,
+  perluBackupHarian,
+  pilihPraPembaruanDihapus,
+  pilihUntukDihapus,
+  ruangDiskRendah,
+  SIMPAN_PRA_PEMBARUAN,
+  type BerkasRetensi,
+} from "@/lib/backup";
 
 const hari = (n: number) => new Date(Date.UTC(2026, 10, 29, 3) - n * 86_400_000);
 
@@ -29,7 +39,36 @@ describe("retensi backup", () => {
   });
 });
 
+describe("retensi backup sebelum pembaruan (B-07)", () => {
+  it("menyimpan lima terbaru dan tidak menyentuh jenis lain", () => {
+    const daftar: BerkasRetensi[] = [
+      ...Array.from({ length: 8 }, (_, i) => ({ id: `u${i}`, jenis: "PRE_UPDATE" as const, waktu: hari(i) })),
+      { id: "h0", jenis: "HARIAN", waktu: hari(30) },
+      { id: "m0", jenis: "MANUAL", waktu: hari(40) },
+    ];
+    expect(SIMPAN_PRA_PEMBARUAN).toBe(5);
+    expect(pilihPraPembaruanDihapus([...daftar].reverse())).toEqual(["u5", "u6", "u7"]);
+  });
+
+  it("selalu menyisakan yang terbaru walau batasnya nol", () => {
+    const daftar: BerkasRetensi[] = [
+      { id: "lama", jenis: "PRE_UPDATE", waktu: hari(3) },
+      { id: "baru", jenis: "PRE_UPDATE", waktu: hari(0) },
+    ];
+    expect(pilihPraPembaruanDihapus(daftar, 0)).toEqual(["lama"]);
+  });
+});
+
 describe("jadwal dan peringatan", () => {
+  it("ruang disk rendah di bawah 5 GB; nilai tidak diketahui tidak memicu peringatan (A-11)", () => {
+    expect(AMBANG_RUANG_DISK).toBe(5 * 1024 ** 3);
+    expect(ruangDiskRendah(2.2 * 1024 ** 3)).toBe(true);
+    expect(ruangDiskRendah(AMBANG_RUANG_DISK)).toBe(false);
+    expect(ruangDiskRendah(40 * 1024 ** 3)).toBe(false);
+    expect(ruangDiskRendah(null)).toBe(false);
+    expect(ruangDiskRendah(Number.NaN)).toBe(false);
+  });
+
   it("backup harian dijalankan bila belum ada atau sudah lewat 20 jam", () => {
     const now = new Date("2026-11-29T10:00:00Z");
     expect(perluBackupHarian(null, now)).toBe(true);

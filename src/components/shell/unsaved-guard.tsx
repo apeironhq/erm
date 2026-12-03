@@ -12,6 +12,18 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+/** Event untuk navigasi lewat kode (misalnya pintasan keyboard) agar tetap melewati penjaga perubahan. */
+export const NAVIGASI_TERJAGA = "bd:navigasi";
+
+/**
+ * Berpindah halaman lewat kode. Bila ada perubahan yang belum disimpan, penjaga menahan perpindahan dan menanyakan
+ * dokter lebih dulu, sama seperti klik tautan (APPLICATION_AUDIT.md B-06).
+ */
+export function navigasiTerjaga(tujuan: string, lanjut: (tujuan: string) => void) {
+  const e = new CustomEvent<string>(NAVIGASI_TERJAGA, { detail: tujuan, cancelable: true });
+  if (window.dispatchEvent(e)) lanjut(tujuan);
+}
+
 export function UnsavedGuard({ aktif }: { aktif: boolean }) {
   const router = useRouter();
   const [tujuan, setTujuan] = React.useState<string | null>(null);
@@ -36,8 +48,16 @@ export function UnsavedGuard({ aktif }: { aktif: boolean }) {
       e.stopPropagation();
       setTujuan(url.pathname + url.search + url.hash);
     };
+    const onNavigasi = (e: Event) => {
+      e.preventDefault();
+      setTujuan((e as CustomEvent<string>).detail);
+    };
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    window.addEventListener(NAVIGASI_TERJAGA, onNavigasi);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener(NAVIGASI_TERJAGA, onNavigasi);
+    };
   }, [aktif]);
 
   return (

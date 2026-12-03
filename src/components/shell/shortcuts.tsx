@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { FOKUS_CARI } from "./filter-bar";
+import { navigasiTerjaga } from "./unsaved-guard";
 
 export function Shortcuts() {
   const router = useRouter();
@@ -14,7 +15,7 @@ export function Shortcuts() {
       if (document.querySelector("[role=dialog]")) return;
       e.preventDefault();
       if (pathname === "/pasien") window.dispatchEvent(new Event(FOKUS_CARI));
-      else router.push("/pasien?cari=1");
+      else navigasiTerjaga("/pasien?cari=1", (t) => router.push(t));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

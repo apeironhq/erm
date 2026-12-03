@@ -8,7 +8,9 @@ import { StatusBar } from "@/components/shell/status-bar";
 import { TopBar } from "@/components/shell/top-bar";
 import { appVersion, devToolsEnabled } from "@/lib/env";
 import { wajibAktif } from "@/server/auth/guard";
+import { ruangDiskRendah } from "@/lib/backup";
 import { statusBackup } from "@/server/backup/service";
+import { ruangDiskData } from "@/server/main-bridge";
 import { profilPraktik } from "@/server/profil";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +19,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const sesi = await wajibAktif();
   const profil = await profilPraktik();
   if (!profil) redirect("/setup");
-  const backup = await statusBackup().catch(() => ({ terlambat: false }));
+  const [backup, disk] = await Promise.all([
+    statusBackup().catch(() => ({ terlambat: false })),
+    ruangDiskData().catch(() => null),
+  ]);
   const store = await cookies();
   const collapsed = store.get("bd_sidebar")?.value === "1";
   return (
@@ -28,7 +33,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <main id="konten" className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
           <div className="flex min-h-full w-full flex-col px-5 pt-6 pb-10 lg:px-8 2xl:px-10">{children}</div>
         </main>
-        <StatusBar version={appVersion()} backupTerlambat={backup.terlambat} />
+        <StatusBar
+          version={appVersion()}
+          backupTerlambat={backup.terlambat}
+          diskRendah={disk && ruangDiskRendah(disk.bebas) ? disk : null}
+        />
       </div>
       <SessionGuard idleMenit={sesi.idleMenit} />
       <Shortcuts />

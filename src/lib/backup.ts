@@ -36,6 +36,17 @@ export function pilihUntukDihapus(daftar: BerkasRetensi[], retensi: { harian: nu
   return harian.filter((b) => !simpan.has(b.id)).map((b) => b.id);
 }
 
+/** Jumlah backup "sebelum pembaruan" yang disimpan; yang lebih lama dihapus (APPLICATION_AUDIT.md B-07). */
+export const SIMPAN_PRA_PEMBARUAN = 5;
+
+export function pilihPraPembaruanDihapus(daftar: BerkasRetensi[], simpan = SIMPAN_PRA_PEMBARUAN) {
+  return daftar
+    .filter((b) => b.jenis === "PRE_UPDATE")
+    .sort((a, b) => b.waktu.getTime() - a.waktu.getTime())
+    .slice(Math.max(1, simpan))
+    .map((b) => b.id);
+}
+
 export function perluBackupHarian(terakhir: Date | null, sekarang: Date) {
   return !terakhir || sekarang.getTime() - terakhir.getTime() >= JEDA_HARIAN_JAM * 3_600_000;
 }
@@ -43,6 +54,16 @@ export function perluBackupHarian(terakhir: Date | null, sekarang: Date) {
 export function backupTerlambat(terakhir: Date | null, sejak: Date, sekarang: Date) {
   const acuan = terakhir ?? sejak;
   return sekarang.getTime() - acuan.getTime() > BATAS_TERLAMBAT_JAM * 3_600_000;
+}
+
+/**
+ * Di bawah ambang ini status bar memperingatkan bahwa ruang drive data menipis (APPLICATION_AUDIT.md A-11, R-04):
+ * backup harian, pembaruan, dan PostgreSQL perlu ruang kosong. Target perangkat minimum 10 GB (PRD §16.1).
+ */
+export const AMBANG_RUANG_DISK = 5 * 1024 ** 3;
+
+export function ruangDiskRendah(bebas: number | null | undefined) {
+  return typeof bebas === "number" && Number.isFinite(bebas) && bebas >= 0 && bebas < AMBANG_RUANG_DISK;
 }
 
 export function formatUkuran(byte: number) {

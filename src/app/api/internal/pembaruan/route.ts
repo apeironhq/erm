@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { tokenInternalSah } from "@/lib/internal-auth";
 import { catatAudit } from "@/server/audit";
-import { catatBackup } from "@/server/backup/service";
+import { catatBackup, terapkanRetensiPraPembaruan } from "@/server/backup/service";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +27,7 @@ export async function POST(req: Request) {
   if (d.aksi === "backup") {
     await catatBackup("PRE_UPDATE", new Date(d.hasil.dimulaiAt), d.hasil, null);
     await catatAudit({ aksi: "pembaruan.siap", entitas: "aplikasi", ringkasan: { ke: d.ke, backup: d.hasil.lokasi } });
+    await terapkanRetensiPraPembaruan().catch(() => 0);
   } else if (d.aksi === "selesai") {
     await catatAudit({
       aksi: "pembaruan.selesai",

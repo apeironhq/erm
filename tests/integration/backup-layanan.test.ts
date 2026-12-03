@@ -91,6 +91,31 @@ describe("layanan backup", () => {
     expect(sisa[0].n).toBe(4);
   });
 
+  it("backup sebelum pembaruan hanya menyimpan lima terbaru (B-07)", async () => {
+    for (let i = 0; i < 7; i++) {
+      await sql(
+        `INSERT INTO backup_riwayat (id, jenis, status, lokasi, ukuran, checksum, dimulai_at, selesai_at)
+         VALUES (gen_random_uuid(), 'PRE_UPDATE', 'BERHASIL', $1, 1, 'x', now(), now() - ($2 || ' days')::interval)`,
+        [`C:\\backup\\pre-update\\pu-${i}.bdbak`, String(i)],
+      );
+    }
+    const dihapus: string[] = [];
+    const jumlah = await svc.terapkanRetensiPraPembaruan(async (b) => {
+      dihapus.push(b);
+      return true;
+    });
+    expect(jumlah).toBe(2);
+    expect(dihapus.sort()).toEqual([`C:\\backup\\pre-update\\pu-5.bdbak`, `C:\\backup\\pre-update\\pu-6.bdbak`]);
+    const sisa = await sql<{ n: number }>(
+      `SELECT count(*)::int AS n FROM backup_riwayat WHERE jenis = 'PRE_UPDATE' AND status = 'BERHASIL'`,
+    );
+    expect(sisa[0].n).toBe(5);
+    const harian = await sql<{ n: number }>(
+      `SELECT count(*)::int AS n FROM backup_riwayat WHERE jenis <> 'PRE_UPDATE' AND status = 'BERHASIL'`,
+    );
+    expect(harian[0].n).toBe(4);
+  });
+
   it("pengaturan backup tersimpan dan diaudit", async () => {
     await svc.simpanPengaturanBackup({ lokasi: "E:\\Backup", otomatis: false, retensiHarian: 7, retensiMingguan: 4 });
     expect(await svc.pengaturanBackup()).toMatchObject({ lokasi: "E:\\Backup", otomatis: false, retensiHarian: 7 });

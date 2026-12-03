@@ -26,7 +26,7 @@
     "build:electron": "tsup",
     "dev": "npm run build:electron && node scripts/dev.mjs",
     "start": "npm run build:next && npm run build:electron && node scripts/dev.mjs --standalone",
-    "dist": "npm run build:next && npm run build:electron && electron-builder --win nsis",
+    "dist": "npm run build:next && npm run build:electron && node scripts/dist-lokal.mjs",
     "test:update": "node tests/e2e/pembaruan.mjs",
     "rilis:uji": "node scripts/buat-rilis-uji.mjs",
     "ikon": "electron scripts/buat-ikon.cjs",

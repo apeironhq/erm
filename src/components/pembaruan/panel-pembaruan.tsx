@@ -16,7 +16,7 @@ function teks(s: StatusPembaruan | null): string {
     case "idle":
       return s.terkonfigurasi
         ? "Periksa pembaruan"
-        : "Sumber pembaruan belum dikonfigurasi untuk instalasi ini. Pembaruan dipasang dengan installer.";
+        : "Sumber pembaruan belum dikonfigurasi untuk instalasi ini, biasanya karena dipasang dari installer buatan lokal. Pasang installer dari rilis resmi agar pembaruan otomatis aktif; data tidak terhapus.";
     case "memeriksa":
       return "Memeriksa pembaruan…";
     case "terbaru":
