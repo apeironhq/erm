@@ -1,3 +1,5 @@
+import { kunciNamaTindakan, labelTindakan, tautanSesuai, type TautanTindakan } from "./consent";
+
 export type ItemKelengkapan = {
   kode: string;
   label: string;
@@ -12,23 +14,32 @@ export type BahanKelengkapan = {
   riwayatDikonfirmasi: boolean;
   jumlahDiagnosis: number;
   tindakLanjut: { tidakAda: boolean; instruksi: string | null; tanggalKontrol: string | null } | null;
-  tindakan: { nama: string; memerlukanConsent: boolean | null }[];
-  tindakanDisetujui: string[];
+  tindakan: {
+    kunci: string;
+    nama: string;
+    gigiFdi: number | null;
+    jumlah: number;
+    memerlukanConsent: boolean | null;
+  }[];
+  /** Tautan tindakan dari consent yang berlaku dengan keputusan Setuju (B-01). */
+  tindakanDisetujui: TautanTindakan[];
   /** Consent (bukan penarikan) yang belum diputuskan, berupa daftar tindakannya. */
   drafConsent: string[];
 };
 
-export function kunciTindakan(nama: string) {
-  return nama.trim().toLocaleLowerCase("id-ID").replace(/\s+/g, " ");
-}
+/** Penormal nama tindakan; dipakai untuk saran dan peringatan, tidak lagi untuk menentukan persetujuan. */
+export const kunciTindakan = kunciNamaTindakan;
 
 export function periksaKelengkapan(b: BahanKelengkapan): ItemKelengkapan[] {
   const tl = b.tindakLanjut;
-  const belumDitentukan = b.tindakan.filter((t) => t.memerlukanConsent === null).map((t) => t.nama);
-  const disetujui = new Set(b.tindakanDisetujui.map(kunciTindakan));
+  const belumDitentukan = b.tindakan.filter((t) => t.memerlukanConsent === null).map((t) => labelTindakan(t));
+  // Persetujuan dicocokkan lewat kunci tindakan, bukan nama. Tindakan yang nama, gigi, atau jumlahnya berubah
+  // setelah persetujuan tidak dianggap disetujui.
+  const disetujui = new Map<string, TautanTindakan[]>();
+  for (const t of b.tindakanDisetujui) disetujui.set(t.kunci, [...(disetujui.get(t.kunci) ?? []), t]);
   const tanpaConsent = b.tindakan
-    .filter((t) => t.memerlukanConsent === true && !disetujui.has(kunciTindakan(t.nama)))
-    .map((t) => t.nama);
+    .filter((t) => t.memerlukanConsent === true && !(disetujui.get(t.kunci) ?? []).some((x) => tautanSesuai(x, t)))
+    .map((t) => (disetujui.has(t.kunci) ? `${labelTindakan(t)} (berubah setelah persetujuan)` : labelTindakan(t)));
   return [
     {
       kode: "riwayat",

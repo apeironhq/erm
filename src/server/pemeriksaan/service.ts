@@ -1,4 +1,5 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { DomainError } from "@/lib/errors";
 import type { DrafData, Periode, StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
@@ -142,6 +143,22 @@ export async function catatBukaPemeriksaan(id: string) {
   await db.$transaction((tx) => tulisAudit(tx, { aksi: "pemeriksaan.buka", entitas: "pemeriksaan", entitasId: id }));
 }
 
+const UUID_KETAT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Kunci tetap tiap tindakan (B-01). Kunci dari workspace dipertahankan agar tautan consent tidak putus saat
+ * autosave; kunci kosong, tidak valid, atau ganda diganti kunci baru.
+ */
+export function kunciTindakanStabil(masuk: (string | undefined)[]) {
+  const dipakai = new Set<string>();
+  return masuk.map((k) => {
+    const n = k?.toLowerCase();
+    const hasil = n && UUID_KETAT.test(n) && !dipakai.has(n) ? n : randomUUID();
+    dipakai.add(hasil);
+    return hasil;
+  });
+}
+
 export async function simpanDraf(pemeriksaanId: string, revisi: number, data: DrafData) {
   const waktu = new Date(data.waktuKunjungan);
   if (waktu.getTime() > Date.now() + 5 * 60_000) {
@@ -225,12 +242,14 @@ export async function simpanDraf(pemeriksaanId: string, revisi: number, data: Dr
     });
     await tx.tindakan.deleteMany({ where: { versiId: versi.id } });
     if (data.tindakan.length) {
+      const kunci = kunciTindakanStabil(data.tindakan.map((t) => t.kunci));
       await tx.tindakan.createMany({
         data: data.tindakan.map((t, i) => {
           const m = t.masterTindakanId ? petaMaster.get(t.masterTindakanId)! : null;
           return {
             versiId: versi.id,
             urutan: i,
+            kunci: kunci[i],
             masterTindakanId: m?.id ?? null,
             nama: m?.nama ?? t.nama,
             kodeIcd9cm: m?.kodeIcd9cm ?? null,

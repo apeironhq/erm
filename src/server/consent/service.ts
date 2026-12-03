@@ -2,14 +2,18 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import {
+  kunciNamaTindakan,
+  labelTindakan,
   periksaKeputusan,
   susunRantai,
   syaratLayarPasien,
+  tautanSesuai,
   type IsiConsent,
   type JalurConsent,
   type KeputusanConsent,
   type MetodeBukti,
   type PemberiConsent,
+  type TautanTindakan,
 } from "@/lib/consent";
 import { DomainError } from "@/lib/errors";
 import type { DrafConsent } from "@/lib/schemas/consent";
@@ -18,7 +22,17 @@ import { db } from "../db";
 
 type Tx = Prisma.TransactionClient;
 
-export type TindakanTerkait = { nama: string; tindakanId: string | null };
+/**
+ * Isi kolom tindakan_terkait (ikut sidik isi). Item tertaut membawa kunci tindakan dan salinan gigi/jumlah;
+ * item ketik bebas hanya nama. Consent lama hanya punya nama dengan tindakanId null.
+ */
+export type TindakanTerkait = {
+  nama: string;
+  tindakanId: string | null;
+  gigiFdi?: number | null;
+  jumlah?: number;
+  masterTindakanId?: number | null;
+};
 
 export type DokterPenjelas = { nama: string; str: string | null; sip: string | null };
 
@@ -62,6 +76,10 @@ const PILIH = {
   hashIsi: true,
   revisi: true,
   dibuatAt: true,
+  tindakan: {
+    orderBy: { urutan: "asc" },
+    select: { tindakanKunci: true, nama: true, gigiFdi: true, jumlah: true, sumber: true },
+  },
 } satisfies Prisma.ConsentSelect;
 
 type Baris = Prisma.ConsentGetPayload<{ select: typeof PILIH }>;
@@ -71,12 +89,25 @@ function tindakanDari(json: Prisma.JsonValue): TindakanTerkait[] {
 }
 
 function keData(b: Baris, adaTandaTangan: boolean): DataConsent {
+  const terkait = tindakanDari(b.tindakanTerkait);
+  const tautan: TautanTindakan[] = b.tindakan.map((t) => ({
+    kunci: t.tindakanKunci,
+    nama: t.nama,
+    gigiFdi: t.gigiFdi,
+    jumlah: t.jumlah,
+  }));
+  const namaTertaut = new Set(tautan.map((t) => kunciNamaTindakan(t.nama)));
   return {
     id: b.id,
     pemeriksaanId: b.pemeriksaanId,
     consentSebelumnyaId: b.consentSebelumnyaId,
     isi: {
-      tindakan: tindakanDari(b.tindakanTerkait).map((t) => t.nama),
+      tindakan: terkait.map(labelTindakan),
+      tautan,
+      // Consent lama yang ditautkan saat migrasi masih menyimpan nama tanpa kunci; jangan dihitung dua kali.
+      tindakanLepas: terkait
+        .filter((t) => !t.tindakanId && !namaTertaut.has(kunciNamaTindakan(t.nama)))
+        .map((t) => t.nama),
       indikasi: b.indikasi,
       manfaat: b.manfaat,
       risiko: b.risiko,
@@ -203,6 +234,39 @@ function wajibDrafTerbuka(c: {
     throw new DomainError("TIDAK_DIIZINKAN", "Pemeriksaan ini tidak lagi berstatus draf.");
 }
 
+/** Tindakan di versi yang sedang dikerjakan (draf awal atau koreksi terbuka), atau null bila tidak ada. */
+async function tindakanKerja(tx: Tx, pemeriksaanId: string) {
+  const v = await tx.pemeriksaanVersi.findFirst({
+    where: { pemeriksaanId, status: "DRAF" },
+    select: {
+      tindakan: {
+        orderBy: { urutan: "asc" },
+        select: { kunci: true, nama: true, gigiFdi: true, jumlah: true, masterTindakanId: true },
+      },
+    },
+  });
+  return v?.tindakan ?? null;
+}
+
+/** Tautan yang tidak lagi sesuai dengan tindakan kunjungan saat ini (dihapus, atau nama/gigi/jumlah berubah). */
+async function tautanUsang(tx: Tx, pemeriksaanId: string, tautan: TautanTindakan[]) {
+  if (!tautan.length) return [];
+  const kini = new Map(((await tindakanKerja(tx, pemeriksaanId)) ?? []).map((t) => [t.kunci, t]));
+  return tautan.filter((t) => {
+    const x = kini.get(t.kunci);
+    return !x || !tautanSesuai(t, x);
+  });
+}
+
+function wajibTautanTerkini(usang: TautanTindakan[]) {
+  if (!usang.length) return;
+  throw new DomainError(
+    "VALIDASI",
+    `Tindakan terkait berubah sejak consent disimpan: ${usang.map(labelTindakan).join(", ")}. Buka consent, periksa tindakannya, lalu simpan ulang.`,
+    { tindakan: "Tindakan terkait berubah sejak consent disimpan" },
+  );
+}
+
 async function adaTandaTanganSet(tx: Tx | typeof db, ids: string[]) {
   if (ids.length === 0) return new Set<string>();
   const rows = await tx.consent.findMany({
@@ -261,10 +325,14 @@ export async function simpanDrafConsent(id: string, revisi: number, d: DrafConse
     const c = await kunciConsent(tx, id);
     wajibDrafTerbuka(c);
     if (c.revisi !== revisi) throw new DomainError("KONFLIK_REVISI");
+    // Penarikan mewarisi tindakan persetujuan yang ditarik; hanya consent baru yang memilih tindakannya.
+    const terkait: TindakanTerkait[] = c.consentSebelumnyaId
+      ? tindakanDari(c.tindakanTerkait)
+      : await simpanTautan(tx, c.id, c.pemeriksaanId, d);
     const hasil = await tx.consent.update({
       where: { id },
       data: {
-        tindakanTerkait: d.tindakan.map((nama) => ({ nama, tindakanId: null })),
+        tindakanTerkait: terkait,
         indikasi: d.indikasi,
         manfaat: d.manfaat,
         risiko: d.risiko,
@@ -280,6 +348,50 @@ export async function simpanDrafConsent(id: string, revisi: number, d: DrafConse
     });
     return keData(hasil, false);
   });
+}
+
+/**
+ * Ganti tautan consent draf dengan tindakan yang dipilih dari versi yang sedang dikerjakan. Setiap tautan
+ * menyimpan salinan nama, gigi, dan jumlah saat itu. Mengembalikan isi kolom tindakan_terkait.
+ */
+async function simpanTautan(tx: Tx, consentId: string, pemeriksaanId: string, d: DrafConsent) {
+  const kini = d.tautan.length ? ((await tindakanKerja(tx, pemeriksaanId)) ?? []) : [];
+  const peta = new Map(kini.map((t) => [t.kunci, t]));
+  const hilang = d.tautan.filter((k) => !peta.has(k));
+  if (hilang.length)
+    throw new DomainError(
+      "VALIDASI",
+      "Sebagian tindakan terkait tidak ada di daftar tindakan kunjungan. Tunggu tab Tindakan tersimpan, lalu coba lagi.",
+      { tindakan: "Tindakan terkait tidak ditemukan" },
+    );
+  const dipilih = d.tautan.map((k) => peta.get(k)!);
+  await tx.consentTindakan.deleteMany({ where: { consentId } });
+  if (dipilih.length)
+    await tx.consentTindakan.createMany({
+      data: dipilih.map((t, i) => ({
+        consentId,
+        tindakanKunci: t.kunci,
+        urutan: i,
+        nama: t.nama,
+        gigiFdi: t.gigiFdi,
+        jumlah: t.jumlah,
+        masterTindakanId: t.masterTindakanId,
+        sumber: "DOKTER" as const,
+      })),
+    });
+  const namaTertaut = new Set(dipilih.map((t) => kunciNamaTindakan(labelTindakan(t))));
+  return [
+    ...dipilih.map((t) => ({
+      nama: t.nama,
+      tindakanId: t.kunci,
+      gigiFdi: t.gigiFdi,
+      jumlah: t.jumlah,
+      masterTindakanId: t.masterTindakanId,
+    })),
+    ...d.tindakan
+      .filter((nama) => !namaTertaut.has(kunciNamaTindakan(nama)))
+      .map((nama) => ({ nama, tindakanId: null })),
+  ] satisfies TindakanTerkait[];
 }
 
 export async function hapusDrafConsent(id: string) {
@@ -312,6 +424,16 @@ export async function buatPenarikan(consentId: string) {
         waliKeterangan: c.waliKeterangan,
         metodeBukti: c.metodeBukti,
         buktiKeterangan: c.buktiKeterangan,
+        tindakan: {
+          create: c.tindakan.map((t, i) => ({
+            tindakanKunci: t.tindakanKunci,
+            urutan: i,
+            nama: t.nama,
+            gigiFdi: t.gigiFdi,
+            jumlah: t.jumlah,
+            sumber: t.sumber,
+          })),
+        },
       },
       select: PILIH,
     });
@@ -337,6 +459,8 @@ export async function catatKeputusan(
       { penarikan: !!c.consentSebelumnyaId, jalur },
     );
     if (Object.keys(salah).length) throw new DomainError("VALIDASI", Object.values(salah)[0], salah);
+    // Yang diputuskan pasien harus sama dengan tindakan kunjungan saat ini (B-01).
+    if (!c.consentSebelumnyaId) wajibTautanTerkini(await tautanUsang(tx, c.pemeriksaanId, isi.tautan));
     if (tandaTangan) {
       const sig = tandaTangan.png.subarray(0, 8).toString("hex");
       if (sig !== "89504e470d0a1a0a") throw new DomainError("VALIDASI", "Format tanda tangan tidak valid.");
@@ -428,6 +552,7 @@ export async function mulaiLayarPasien(sesiId: string, consentId: string) {
     const salah = syaratLayarPasien(keData(c, false).isi, !!c.consentSebelumnyaId);
     if (Object.keys(salah).length)
       throw new DomainError("VALIDASI", "Lengkapi isian consent sebelum ditampilkan kepada pasien.", salah);
+    if (!c.consentSebelumnyaId) wajibTautanTerkini(await tautanUsang(tx, c.pemeriksaanId, keData(c, false).isi.tautan));
     const r = await tx.sesi.updateMany({
       where: { id: sesiId, berakhirAt: null, dikunciAt: null },
       data: { modePasienConsentId: consentId },

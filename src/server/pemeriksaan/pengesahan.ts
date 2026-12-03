@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { susunRantai, type KeputusanConsent } from "@/lib/consent";
+import { labelTindakan, susunRantai, type KeputusanConsent, type TautanTindakan } from "@/lib/consent";
 import { DomainError } from "@/lib/errors";
 import { lengkap, periksaKelengkapan, type ItemKelengkapan } from "@/lib/kelengkapan";
 import { LABEL_STATUS_GIGI } from "@/lib/odontogram";
@@ -31,25 +31,36 @@ async function muatVersi(tx: Tx | typeof db, versiId: string): Promise<VersiLeng
   return tx.pemeriksaanVersi.findUniqueOrThrow({ where: { id: versiId }, include: ISI_VERSI });
 }
 
-function namaTindakan(tindakanTerkait: unknown) {
-  return (Array.isArray(tindakanTerkait) ? tindakanTerkait : []).map((t) =>
-    String((t as { nama?: unknown }).nama ?? ""),
-  );
-}
-
 async function statusConsent(tx: Tx | typeof db, pemeriksaanId: string) {
   const rows = await tx.consent.findMany({
     where: { pemeriksaanId },
     orderBy: [{ dibuatAt: "asc" }, { id: "asc" }],
-    select: { id: true, consentSebelumnyaId: true, keputusan: true, tindakanTerkait: true },
+    select: {
+      id: true,
+      consentSebelumnyaId: true,
+      keputusan: true,
+      tindakanTerkait: true,
+      tindakan: { select: { tindakanKunci: true, nama: true, gigiFdi: true, jumlah: true } },
+    },
   });
-  const disetujui = susunRantai(rows.map((r) => ({ ...r, keputusan: r.keputusan as KeputusanConsent | null })))
+  // Hanya tautan (kunci tindakan) yang dihitung; nama ketik bebas tidak lagi dianggap persetujuan (B-01).
+  const disetujui: TautanTindakan[] = susunRantai(
+    rows.map((r) => ({ ...r, keputusan: r.keputusan as KeputusanConsent | null })),
+  )
     .filter((r) => r.efektif?.keputusan === "SETUJU")
-    .flatMap((r) => namaTindakan(r.efektif!.tindakanTerkait));
+    .flatMap((r) =>
+      r.efektif!.tindakan.map((t) => ({ kunci: t.tindakanKunci, nama: t.nama, gigiFdi: t.gigiFdi, jumlah: t.jumlah })),
+    );
   // Draf penarikan tidak menahan pengesahan: penarikan boleh dicatat kapan saja setelah final.
   const draf = rows
     .filter((r) => !r.keputusan && !r.consentSebelumnyaId)
-    .map((r) => namaTindakan(r.tindakanTerkait).filter(Boolean).join(", ") || "Tanpa tindakan terkait");
+    .map(
+      (r) =>
+        (Array.isArray(r.tindakanTerkait) ? (r.tindakanTerkait as { nama?: string }[]) : [])
+          .map((t) => labelTindakan({ ...t, nama: String(t.nama ?? "") }))
+          .filter(Boolean)
+          .join(", ") || "Tanpa tindakan terkait",
+    );
   return { disetujui, draf };
 }
 
@@ -66,7 +77,13 @@ async function hitungKelengkapan(tx: Tx | typeof db, pemeriksaanId: string, v: V
           tanggalKontrol: v.tindakLanjut.tanggalKontrol ? dariTanggal(v.tindakLanjut.tanggalKontrol) : null,
         }
       : null,
-    tindakan: v.tindakan.map((t) => ({ nama: t.nama, memerlukanConsent: t.memerlukanConsent })),
+    tindakan: v.tindakan.map((t) => ({
+      kunci: t.kunci,
+      nama: t.nama,
+      gigiFdi: t.gigiFdi,
+      jumlah: t.jumlah,
+      memerlukanConsent: t.memerlukanConsent,
+    })),
     ...(await statusConsent(tx, pemeriksaanId).then((s) => ({ tindakanDisetujui: s.disetujui, drafConsent: s.draf }))),
   });
 }
@@ -232,6 +249,7 @@ export async function buatKoreksi(pemeriksaanId: string, alasan: string) {
           jumlah: t.jumlah,
           gigiFdi: t.gigiFdi,
           memerlukanConsent: t.memerlukanConsent,
+          kunci: t.kunci,
         })),
       });
     if (asal.odontogram) {

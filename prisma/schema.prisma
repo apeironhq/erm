@@ -427,9 +427,35 @@ model Consent {
   dibuatAt            DateTime          @default(now()) @map("dibuat_at") @db.Timestamptz(6)
   diubahAt            DateTime          @updatedAt @map("diubah_at") @db.Timestamptz(6)
   sesiModePasien      Sesi[]
+  tindakan            ConsentTindakan[]
 
   @@index([pemeriksaanId, dibuatAt])
   @@map("consent")
+}
+
+enum SumberTautanConsent {
+  DOKTER
+  MIGRASI
+}
+
+/// Tindakan yang dicakup satu consent, ditautkan lewat kunci tindakan (B-01). Kolom selain kunci adalah salinan
+/// tindakan saat ditautkan: tindakan yang berubah sesudahnya tidak dianggap disetujui. Terkunci setelah consent
+/// diputuskan.
+model ConsentTindakan {
+  consentId        String              @map("consent_id") @db.Uuid
+  consent          Consent             @relation(fields: [consentId], references: [id], onDelete: Cascade)
+  tindakanKunci    String              @map("tindakan_kunci") @db.Uuid
+  urutan           Int
+  nama             String
+  gigiFdi          Int?                @map("gigi_fdi") @db.SmallInt
+  jumlah           Int
+  masterTindakanId Int?                @map("master_tindakan_id")
+  sumber           SumberTautanConsent @default(DOKTER)
+  dibuatAt         DateTime            @default(now()) @map("dibuat_at") @db.Timestamptz(6)
+
+  @@id([consentId, tindakanKunci])
+  @@index([tindakanKunci])
+  @@map("consent_tindakan")
 }
 
 model MasterTindakan {
@@ -460,9 +486,13 @@ model Tindakan {
   jumlah            Int
   gigiFdi           Int?             @map("gigi_fdi") @db.SmallInt
   memerlukanConsent Boolean?         @map("memerlukan_consent")
+  /// Identitas tetap satu tindakan: bertahan saat autosave dan disalin ke versi koreksi. Consent menautkan ke sini.
+  kunci             String           @db.Uuid
   createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([versiId, urutan])
+  @@unique([versiId, kunci])
+  @@index([kunci])
   @@map("tindakan")
 }
 

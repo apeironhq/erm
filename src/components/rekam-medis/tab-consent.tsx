@@ -54,11 +54,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import {
   keputusanDiizinkan,
+  kunciNamaTindakan,
   LABEL_JALUR,
   LABEL_KEPUTUSAN,
   LABEL_METODE,
   LABEL_PEMBERI,
+  labelTindakan,
   susunRantai,
+  tautanSesuai,
   type IsiConsent,
   type KeputusanConsent,
   type MetodeBukti,
@@ -77,7 +80,20 @@ type Props = {
   namaPasien: string;
   zona: ZonaPraktik;
   onKotor: (kotor: boolean) => void;
-  tindakanUsulan?: string[];
+  /** Tindakan kunjungan dari tab Tindakan (isi workspace terkini), untuk ditautkan ke consent. */
+  tindakanKunjungan?: TindakanKunjungan[];
+  /** Simpan isi workspace lebih dulu agar tindakan yang baru ditambahkan sudah ada di server. */
+  simpanTindakan?: () => Promise<boolean>;
+  /** Daftar consent terbaru dari server, disimpan workspace agar tidak kembali ke data awal saat berpindah tab. */
+  onDaftar?: (daftar: DataConsent[]) => void;
+};
+
+export type TindakanKunjungan = {
+  kunci: string;
+  nama: string;
+  gigiFdi: number | null;
+  jumlah: number;
+  memerlukanConsent: boolean | null;
 };
 
 const NADA: Record<KeputusanConsent, "success" | "danger" | "warning" | "neutral"> = {
@@ -88,6 +104,9 @@ const NADA: Record<KeputusanConsent, "success" | "danger" | "warning" | "neutral
 };
 
 type Form = {
+  /** Kunci tindakan kunjungan yang dicakup. */
+  tautan: string[];
+  /** Tindakan ketik bebas, tidak dihitung sebagai persetujuan tindakan kunjungan. */
   tindakan: string[];
   indikasi: string;
   manfaat: string;
@@ -102,7 +121,8 @@ type Form = {
 
 function keForm(isi: IsiConsent): Form {
   return {
-    tindakan: isi.tindakan,
+    tautan: isi.tautan.map((t) => t.kunci),
+    tindakan: isi.tindakanLepas,
     indikasi: isi.indikasi ?? "",
     manfaat: isi.manfaat ?? "",
     risiko: isi.risiko ?? "",
@@ -136,7 +156,9 @@ export function TabConsent({
   namaPasien,
   zona,
   onKotor,
-  tindakanUsulan = [],
+  tindakanKunjungan = [],
+  simpanTindakan,
+  onDaftar,
 }: Props) {
   const [daftar, setDaftar] = React.useState(awal);
   const [sibuk, mulai] = React.useTransition();
@@ -151,6 +173,7 @@ export function TabConsent({
         const r = await fn();
         if (r.ok && r.daftar) {
           setDaftar(r.daftar);
+          onDaftar?.(r.daftar);
           if (sukses) toast.success(sukses);
         } else if (!r.fieldErrors) toast.error(r.error ?? "Consent gagal disimpan");
         selesai(r);
@@ -215,6 +238,7 @@ export function TabConsent({
             sibuk={sibuk}
             onBuka={setBukaId}
             onTarik={(id) => void buatLaluBuka(() => aksiBuatPenarikan(pemeriksaanId, id))}
+            tindakanKunjungan={bisaBaru ? tindakanKunjungan : null}
           />
         ))
       )}
@@ -228,7 +252,8 @@ export function TabConsent({
           sibuk={sibuk}
           jalankan={jalankan}
           onKotor={onKotor}
-          tindakanUsulan={tindakanUsulan}
+          tindakanKunjungan={tindakanKunjungan}
+          simpanTindakan={simpanTindakan}
           onTutup={() => setBukaId(null)}
         />
       )}
@@ -245,6 +270,7 @@ function KartuConsent({
   sibuk,
   onBuka,
   onTarik,
+  tindakanKunjungan,
 }: {
   urutan: DataConsent[];
   efektif: DataConsent | null;
@@ -257,6 +283,8 @@ function KartuConsent({
   sibuk: boolean;
   onBuka: (id: string) => void;
   onTarik: (id: string) => void;
+  /** Diisi selama consent masih dapat dibuat (draf atau koreksi) untuk menandai tautan yang tidak berlaku. */
+  tindakanKunjungan: TindakanKunjungan[] | null;
 }) {
   const terakhir = urutan[urutan.length - 1];
   const draf = terakhir.keputusan ? null : terakhir;
@@ -265,6 +293,20 @@ function KartuConsent({
   const judul = (efektif ?? terakhir).isi.tindakan.join(", ") || "Consent baru";
   const bisaTarik =
     !draf && efektif?.keputusan === "SETUJU" && efektif.id === terakhir.id && statusPemeriksaan !== "BATAL";
+  // B-01: persetujuan hanya berlaku untuk tindakan yang tertaut dan belum berubah sejak disetujui.
+  const peta = new Map((tindakanKunjungan ?? []).map((t) => [t.kunci, t]));
+  const berubah =
+    tindakanKunjungan && efektif?.keputusan === "SETUJU"
+      ? efektif.isi.tautan.filter((t) => {
+          const x = peta.get(t.kunci);
+          return !x || !tautanSesuai(t, x);
+        })
+      : [];
+  const tanpaTautan =
+    !!tindakanKunjungan &&
+    efektif?.keputusan === "SETUJU" &&
+    efektif.isi.tautan.length === 0 &&
+    efektif.isi.tindakanLepas.length > 0;
 
   return (
     <section
@@ -292,6 +334,24 @@ function KartuConsent({
           </Button>
         )}
       </div>
+
+      {berubah.length > 0 && (
+        <div data-tautan-berubah={berubah.length}>
+          <Alert tone="warning" title="Tindakan berubah setelah persetujuan">
+            {berubah.map(labelTindakan).join(", ")} sudah diubah atau dihapus di tab Tindakan, sehingga persetujuan ini
+            tidak lagi berlaku untuknya. Buat consent baru untuk tindakan yang sekarang.
+          </Alert>
+        </div>
+      )}
+      {tanpaTautan && (
+        <div data-tanpa-tautan="">
+          <Alert tone="info" title="Consent lama belum tertaut ke tindakan">
+            Consent ini dicatat sebelum tindakan ditautkan lewat daftar dan tautannya tidak dapat dipastikan, jadi tidak
+            dihitung saat pengesahan. Isinya tetap tersimpan utuh. Buat consent baru bila tindakan ini masih memerlukan
+            persetujuan.
+          </Alert>
+        </div>
+      )}
 
       {urutan.some((c) => c.keputusan) && (
         <ol aria-label="Riwayat keputusan" className="flex flex-col divide-y divide-border border-t border-border pt-5">
@@ -493,7 +553,8 @@ function FormConsent({
   sibuk,
   jalankan,
   onKotor,
-  tindakanUsulan,
+  tindakanKunjungan,
+  simpanTindakan,
   onTutup,
 }: {
   c: DataConsent;
@@ -502,7 +563,8 @@ function FormConsent({
   sibuk: boolean;
   jalankan: (fn: () => Promise<HasilConsent>, sukses?: string) => Promise<HasilConsent>;
   onKotor: (kotor: boolean) => void;
-  tindakanUsulan: string[];
+  tindakanKunjungan: TindakanKunjungan[];
+  simpanTindakan?: () => Promise<boolean>;
   onTutup: () => void;
 }) {
   const router = useRouter();
@@ -525,7 +587,22 @@ function FormConsent({
     setKotor(true);
   };
 
+  const peta = new Map(tindakanKunjungan.map((t) => [t.kunci, t]));
+  // Tautan yang tindakannya sudah dihapus dari tab Tindakan, dan tautan yang isinya berubah sejak disimpan.
+  const hilang = penarikan ? [] : c.isi.tautan.filter((t) => form.tautan.includes(t.kunci) && !peta.has(t.kunci));
+  const perluSimpanUlang =
+    !penarikan &&
+    form.tautan.some((k) => {
+      const lama = c.isi.tautan.find((t) => t.kunci === k);
+      const kini = peta.get(k);
+      return !!lama && !!kini && !tautanSesuai(lama, kini);
+    });
+
   const simpan = async () => {
+    if (!penarikan && form.tautan.length && simpanTindakan && !(await simpanTindakan())) {
+      setErr({ ...err, tindakan: "Tab Tindakan belum tersimpan. Periksa isiannya lalu coba lagi." });
+      return null;
+    }
     const r = await jalankan(() => aksiSimpanConsent(pemeriksaanId, c.id, revisi, keInput(form)));
     if (r.ok) {
       const baru = r.daftar?.find((x) => x.id === c.id);
@@ -538,23 +615,41 @@ function FormConsent({
     return null;
   };
 
-  const usulan = [...new Set(tindakanUsulan.map((t) => t.trim()))].filter(
-    (t) => t && !form.tindakan.some((x) => x.toLowerCase() === t.toLowerCase()),
-  );
+  const pilih = (kunci: string, aktif: boolean) =>
+    ubah({ tautan: aktif ? [...form.tautan, kunci] : form.tautan.filter((k) => k !== kunci) });
+
+  // B: nama yang diketik dan ternyata ada di daftar tindakan kunjungan diarahkan ke daftar centang, karena hanya
+  // tindakan tertaut yang dihitung sebagai persetujuan.
+  const cocokDaftar = (nama: string) =>
+    tindakanKunjungan.filter((t) => kunciNamaTindakan(t.nama) === kunciNamaTindakan(nama));
 
   const tambahTindakan = () => {
     const t = tindakanBaru.trim();
     if (!t) return;
-    if (form.tindakan.some((x) => x.toLowerCase() === t.toLowerCase())) {
+    if (form.tindakan.some((x) => kunciNamaTindakan(x) === kunciNamaTindakan(t))) {
       setErr({ ...err, tindakan: "Tindakan sudah ada" });
+      return;
+    }
+    const sama = cocokDaftar(t);
+    if (sama.length) {
+      setErr({
+        ...err,
+        tindakan:
+          sama.length === 1
+            ? `"${labelTindakan(sama[0])}" ada di daftar tindakan kunjungan. Centang di daftar agar tertaut.`
+            : `Ada ${sama.length} tindakan "${sama[0].nama}" di daftar kunjungan. Centang yang dimaksud.`,
+      });
       return;
     }
     ubah({ tindakan: [...form.tindakan, t] });
     setTindakanBaru("");
+    setErr({ ...err, tindakan: "" });
   };
 
+  const perluSimpan = kotor || perluSimpanUlang;
+
   const tutup = async () => {
-    if (kotor && (await simpan()) === null) return;
+    if (perluSimpan && (await simpan()) === null) return;
     onTutup();
   };
 
@@ -584,19 +679,77 @@ function FormConsent({
                 <BagianConsent
                   no={1}
                   judul="Tindakan terkait"
-                  deskripsi="Tindakan yang memerlukan persetujuan."
-                  selesai={form.tindakan.length > 0}
+                  deskripsi="Pilih tindakan kunjungan yang dijelaskan. Satu consent boleh mencakup beberapa tindakan."
+                  selesai={form.tautan.length > 0}
                 >
+                  <fieldset className="flex flex-col gap-2">
+                    <legend className="mb-1 text-body font-medium">Dari tab Tindakan</legend>
+                    {tindakanKunjungan.length === 0 ? (
+                      <p className="rounded-field border border-dashed border-border px-4 py-3 text-body text-muted-foreground">
+                        Belum ada tindakan di kunjungan ini. Tambahkan di tab Tindakan, lalu pilih di sini.
+                      </p>
+                    ) : (
+                      <ul
+                        className="flex flex-col divide-y divide-border rounded-field border border-border"
+                        aria-label="Tindakan kunjungan"
+                      >
+                        {tindakanKunjungan.map((t) => {
+                          const dipilih = form.tautan.includes(t.kunci);
+                          return (
+                            <li key={t.kunci}>
+                              <label
+                                className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-surface-hover"
+                                data-tindakan-consent={t.kunci}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={dipilih}
+                                  onChange={(e) => pilih(t.kunci, e.target.checked)}
+                                  className="size-4 shrink-0 cursor-pointer accent-[var(--primary-fill)]"
+                                />
+                                <span className="min-w-0 flex-1 text-body">{labelTindakan(t)}</span>
+                                {t.memerlukanConsent === true && <Badge tone="warning">Memerlukan consent</Badge>}
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {hilang.length > 0 && (
+                      <div data-tautan-hilang="">
+                        <Alert tone="warning" title="Tindakan sudah dihapus dari tab Tindakan">
+                          {hilang.map(labelTindakan).join(", ")}. Lepaskan dari consent ini sebelum menyimpan.{" "}
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              ubah({ tautan: form.tautan.filter((k) => !hilang.some((h) => h.kunci === k)) })
+                            }
+                          >
+                            Lepaskan
+                          </Button>
+                        </Alert>
+                      </div>
+                    )}
+                    {perluSimpanUlang && (
+                      <p className="text-caption text-muted-foreground" data-tautan-diperbarui="">
+                        Tindakan yang dipilih berubah di tab Tindakan sejak consent disimpan. Isinya diperbarui saat
+                        consent disimpan.
+                      </p>
+                    )}
+                  </fieldset>
                   <Field
                     id={`tindakan-${c.id}`}
-                    label="Tindakan terkait"
-                    error={err.tindakan}
-                    hint="Tekan Enter untuk menambah."
+                    label="Tindakan lain"
+                    optional
+                    error={err.tindakan || undefined}
+                    hint="Untuk tindakan yang belum ada di tab Tindakan. Tidak dihitung sebagai persetujuan saat pengesahan."
                   >
                     {(a) => (
                       <div className="flex flex-col gap-2">
                         {form.tindakan.length > 0 && (
-                          <ul className="flex flex-wrap gap-1.5" aria-label="Daftar tindakan terkait">
+                          <ul className="flex flex-wrap gap-1.5" aria-label="Daftar tindakan lain">
                             {form.tindakan.map((t) => (
                               <li
                                 key={t}
@@ -614,23 +767,6 @@ function FormConsent({
                               </li>
                             ))}
                           </ul>
-                        )}
-                        {usulan.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 text-caption">
-                            <span className="text-muted-foreground">Dari tab Tindakan:</span>
-                            {usulan.map((t) => (
-                              <Button
-                                key={t}
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                aria-label={`Tambahkan tindakan ${t}`}
-                                onClick={() => ubah({ tindakan: [...form.tindakan, t] })}
-                              >
-                                <Plus /> {t}
-                              </Button>
-                            ))}
-                          </div>
                         )}
                         <div className="flex gap-2">
                           <Input
@@ -782,7 +918,13 @@ function FormConsent({
             <Button type="button" variant="ghost" className="mr-auto" disabled={sibuk} onClick={() => setHapus(true)}>
               <Trash2 /> Hapus draf
             </Button>
-            <Button type="button" variant="outline" loading={sibuk} disabled={!kotor} onClick={() => void simpan()}>
+            <Button
+              type="button"
+              variant="outline"
+              loading={sibuk}
+              disabled={!perluSimpan}
+              onClick={() => void simpan()}
+            >
               <Save /> Simpan draf consent
             </Button>
             <Button
@@ -790,7 +932,7 @@ function FormConsent({
               variant="primary"
               disabled={sibuk}
               onClick={async () => {
-                const rev = kotor ? await simpan() : revisi;
+                const rev = perluSimpan ? await simpan() : revisi;
                 if (rev === null) return;
                 const r = await aksiMulaiLayarPasien(c.id);
                 if (!r.ok) {
@@ -809,7 +951,7 @@ function FormConsent({
               variant="outline"
               disabled={sibuk}
               onClick={async () => {
-                if (kotor && (await simpan()) === null) return;
+                if (perluSimpan && (await simpan()) === null) return;
                 setDialog(true);
               }}
             >

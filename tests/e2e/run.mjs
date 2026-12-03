@@ -1076,8 +1076,10 @@ try {
     await page.getByText("Template dan metode bukti menunggu validasi SOP").waitFor();
     await page.getByText("Belum ada consent").waitFor();
     await page.getByRole("button", { name: "Consent baru" }).click();
-    await page.getByLabel("Tindakan terkait", { exact: true }).fill("Tindakan sintetis A (data uji)");
-    await page.getByLabel("Tindakan terkait", { exact: true }).press("Enter");
+    // Kunjungan ini belum punya tindakan: daftar centang kosong, tindakan dicatat sebagai "Tindakan lain".
+    await page.getByText("Belum ada tindakan di kunjungan ini", { exact: false }).waitFor();
+    await page.getByLabel(/^Tindakan lain/).fill("Tindakan sintetis A (data uji)");
+    await page.getByLabel(/^Tindakan lain/).press("Enter");
     await page.getByLabel("Indikasi dan tujuan").fill("Indikasi sintetis untuk uji");
     await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat sintetis");
     await page.getByLabel("Risiko", { exact: true }).fill("Risiko sintetis");
@@ -1197,8 +1199,8 @@ try {
 
   await step("consent: penolakan oleh wali dicatat dokter dan tidak dianggap persetujuan (AC-09)", async () => {
     await page.getByRole("button", { name: "Consent baru" }).click();
-    await page.getByLabel("Tindakan terkait", { exact: true }).fill("Tindakan sintetis B (data uji)");
-    await page.getByLabel("Tindakan terkait", { exact: true }).press("Enter");
+    await page.getByLabel(/^Tindakan lain/).fill("Tindakan sintetis B (data uji)");
+    await page.getByLabel(/^Tindakan lain/).press("Enter");
     await page.getByLabel("Indikasi dan tujuan").fill("Indikasi sintetis B");
     await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat sintetis B");
     await page.getByLabel("Risiko", { exact: true }).fill("Risiko sintetis B");
@@ -1426,7 +1428,7 @@ try {
       await dialog.getByRole("button", { name: "Finalisasi" }).isDisabled(),
       "finalisasi aktif saat belum lengkap",
     );
-    await dialog.getByText("Tindakan sintetis A (data uji)", { exact: true }).waitFor();
+    await dialog.getByText("Tindakan sintetis A (data uji) (gigi 36, 2×)", { exact: false }).first().waitFor();
     await dialog.getByRole("button", { name: "Kembali ke draf" }).click();
 
     await page.getByRole("tab", { name: "Identitas" }).click();
@@ -1443,7 +1445,17 @@ try {
 
     await page.getByRole("tab", { name: "Informed Consent" }).click();
     await page.getByRole("button", { name: "Consent baru" }).click();
-    await page.getByRole("button", { name: "Tambahkan tindakan Tindakan sintetis A (data uji)" }).click();
+    // B-01: tindakan kunjungan dipilih lewat daftar centang (tertaut ke kunci tindakan), bukan nama ketikan.
+    const daftarTindakan = page.locator("[data-tindakan-consent]");
+    await daftarTindakan.first().waitFor();
+    assert((await daftarTindakan.count()) === 2, `daftar tindakan consent ${await daftarTindakan.count()}`);
+    await page.getByLabel(/^Tindakan lain/).fill("tindakan sintetis a (data uji)");
+    await page.getByLabel(/^Tindakan lain/).press("Enter");
+    await page.getByText("Centang di daftar agar tertaut", { exact: false }).waitFor();
+    await page.getByLabel(/^Tindakan lain/).fill("");
+    // Satu consent mencakup beberapa tindakan sekaligus.
+    await daftarTindakan.filter({ hasText: "Tindakan sintetis A (data uji) (gigi 36, 2×)" }).click();
+    await daftarTindakan.filter({ hasText: "Tindakan manual uji (data uji)" }).click();
     await page.getByLabel("Indikasi dan tujuan").fill("Indikasi kunjungan kedua");
     await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat");
     await page.getByLabel("Risiko", { exact: true }).fill("Risiko");
@@ -1457,6 +1469,45 @@ try {
     await dialog.getByRole("radio", { name: "Setuju" }).click();
     await dialog.getByRole("button", { name: "Catat keputusan" }).click();
     await page.getByText("Keputusan consent dicatat").waitFor();
+    const tautan = await sql(
+      app,
+      `SELECT ct.nama, ct.gigi_fdi, ct.jumlah, ct.sumber, t.kunci IS NOT NULL AS ada FROM consent_tindakan ct
+         JOIN consent c ON c.id = ct.consent_id
+         LEFT JOIN tindakan t ON t.kunci = ct.tindakan_kunci
+           AND t.versi_id = (SELECT id FROM pemeriksaan_versi WHERE pemeriksaan_id = $1 AND status = 'DRAF')
+        WHERE c.pemeriksaan_id = $1 ORDER BY ct.nama`,
+      [keduaPemeriksaanId],
+    );
+    assert(
+      JSON.stringify(tautan) ===
+        JSON.stringify([
+          { nama: "Tindakan manual uji (data uji)", gigi_fdi: null, jumlah: 3, sumber: "DOKTER", ada: true },
+          { nama: "Tindakan sintetis A (data uji)", gigi_fdi: 36, jumlah: 2, sumber: "DOKTER", ada: true },
+        ]),
+      `tautan consent ${JSON.stringify(tautan)}`,
+    );
+
+    // B-01: tindakan yang diubah setelah persetujuan tidak lagi dianggap disetujui sampai dikembalikan.
+    const ubahJumlahA = async (n) => {
+      await page.getByRole("tab", { name: "Tindakan", exact: true }).click();
+      await page.getByRole("button", { name: "Ubah Tindakan sintetis A (data uji)" }).click();
+      const d = page.getByRole("dialog");
+      await d.getByLabel("Jumlah").fill(String(n));
+      await d.getByRole("button", { name: "Simpan" }).click();
+      await d.waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Simpan draf" }).click();
+      await tunggaTersimpan();
+      await page.getByRole("tab", { name: "Informed Consent" }).click();
+    };
+    await ubahJumlahA(4);
+    await page.locator('[data-tautan-berubah="1"]').waitFor();
+    await page.getByText("Tindakan sintetis A (data uji) (gigi 36, 2×) sudah diubah", { exact: false }).waitFor();
+    await page.getByRole("button", { name: "Finalisasi" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByText("Tindakan sintetis A (data uji) (gigi 36, 4×) (berubah setelah persetujuan)").waitFor();
+    await dialog.getByRole("button", { name: "Kembali ke draf" }).click();
+    await ubahJumlahA(2);
+    await page.locator("[data-tautan-berubah]").waitFor({ state: "detached" });
 
     await page.getByRole("button", { name: "Finalisasi" }).click();
     dialog = page.getByRole("dialog");

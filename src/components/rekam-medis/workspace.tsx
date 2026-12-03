@@ -119,6 +119,14 @@ export function Workspace({ data }: { data: DataWorkspace }) {
   const [isi, setIsi] = React.useState<IsiWorkspace>(data.isi);
   const [pasien, setPasien] = React.useState<PasienWorkspace>(data.pasien);
   const [tab, setTab] = React.useState<string>(data.tabAwal);
+  // Daftar consent hidup di workspace agar consent yang baru dicatat tetap tampil setelah berpindah tab;
+  // data server yang lebih baru (muat ulang halaman) tetap menggantikannya.
+  const [consent, setConsent] = React.useState(data.consent);
+  const [consentServer, setConsentServer] = React.useState(data.consent);
+  if (data.consent !== consentServer) {
+    setConsentServer(data.consent);
+    setConsent(data.consent);
+  }
   const [consentKotor, setConsentKotor] = React.useState(false);
   const [bayarKotor, setBayarKotor] = React.useState(false);
   const [dialog, setDialog] = React.useState<"sahkan" | "koreksi" | "batal" | "buang" | null>(null);
@@ -188,7 +196,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
                 adaOdontogram: !!data.odontogram.dentisi,
                 adaTindakan: isi.tindakan.some((t) => t.nama.trim()),
                 adaPembayaran: !!data.pembayaran,
-                consent: data.consent,
+                consent,
                 drafConsentAktif: !data.batal && (data.status === "DRAF" || koreksi),
                 batal: !!data.batal,
               },
@@ -285,13 +293,23 @@ export function Workspace({ data }: { data: DataWorkspace }) {
           <TabsContent value="consent">
             <TabConsent
               pemeriksaanId={data.id}
-              awal={data.consent}
+              awal={consent}
+              onDaftar={setConsent}
               statusPemeriksaan={data.status}
               koreksi={koreksi}
               namaPasien={pasien.nama}
               zona={data.zona}
               onKotor={setConsentKotor}
-              tindakanUsulan={isi.tindakan.map((t) => t.nama).filter(Boolean)}
+              tindakanKunjungan={isi.tindakan
+                .filter((t) => t.nama.trim())
+                .map((t) => ({
+                  kunci: t.kunci,
+                  nama: t.nama.trim(),
+                  gigiFdi: t.gigiFdi ? Number(t.gigiFdi) : null,
+                  jumlah: Number(t.jumlah) || 1,
+                  memerlukanConsent: t.memerlukanConsent,
+                }))}
+              simpanTindakan={flush}
             />
           </TabsContent>
           <TabsContent value="tindak-lanjut">

@@ -26,8 +26,44 @@ export const LABEL_JALUR: Record<JalurConsent, string> = {
   LAYAR_PASIEN: "Dikonfirmasi di layar pasien",
 };
 
+/** Tindakan kunjungan yang dicakup consent, ditautkan lewat kunci tetap tindakan (B-01). */
+export type TautanTindakan = {
+  kunci: string;
+  nama: string;
+  gigiFdi: number | null;
+  jumlah: number;
+};
+
+export function labelTindakan(t: { nama: string; gigiFdi?: number | null; jumlah?: number | null }) {
+  const rinci = [t.gigiFdi ? `gigi ${t.gigiFdi}` : null, t.jumlah && t.jumlah > 1 ? `${t.jumlah}×` : null].filter(
+    Boolean,
+  );
+  return rinci.length ? `${t.nama} (${rinci.join(", ")})` : t.nama;
+}
+
+export function kunciNamaTindakan(nama: string) {
+  return nama.trim().toLocaleLowerCase("id-ID").replace(/\s+/g, " ");
+}
+
+/** Tautan masih sama dengan tindakan saat ini: nama, gigi, dan jumlah tidak berubah sejak ditautkan. */
+export function tautanSesuai(
+  tautan: Pick<TautanTindakan, "nama" | "gigiFdi" | "jumlah">,
+  tindakan: { nama: string; gigiFdi: number | null; jumlah: number },
+) {
+  return (
+    kunciNamaTindakan(tautan.nama) === kunciNamaTindakan(tindakan.nama) &&
+    (tautan.gigiFdi ?? null) === (tindakan.gigiFdi ?? null) &&
+    tautan.jumlah === tindakan.jumlah
+  );
+}
+
 export type IsiConsent = {
+  /** Label semua tindakan yang dijelaskan (tertaut maupun ketik bebas), untuk tampilan dan dokumen. */
   tindakan: string[];
+  /** Tindakan kunjungan yang tertaut; hanya ini yang dihitung sebagai persetujuan. */
+  tautan: TautanTindakan[];
+  /** Tindakan ketik bebas yang tidak tertaut ke daftar tindakan kunjungan. */
+  tindakanLepas: string[];
   indikasi: string | null;
   manfaat: string | null;
   risiko: string | null;

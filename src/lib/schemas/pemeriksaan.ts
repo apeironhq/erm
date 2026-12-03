@@ -14,6 +14,8 @@ export const diagnosisSchema = z.object({
 });
 
 export const tindakanSchema = z.object({
+  /** Kunci tetap tindakan; dibuat server bila kosong atau tidak valid. */
+  kunci: z.string().optional(),
   masterTindakanId: z.number().int().positive().nullable(),
   nama: z.string().trim().min(1, "Nama tindakan wajib diisi").max(200, "Maksimal 200 karakter"),
   jumlah: z

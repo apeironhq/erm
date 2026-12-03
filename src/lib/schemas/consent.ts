@@ -11,6 +11,12 @@ export const drafConsentSchema = z.object({
     .array(z.string().trim().min(1, "Nama tindakan wajib diisi").max(200, "Maksimal 200 karakter"))
     .max(20, "Maksimal 20 tindakan")
     .refine((v) => new Set(v.map((x) => x.toLowerCase())).size === v.length, "Tindakan tidak boleh ganda"),
+  /** Kunci tindakan kunjungan yang dicakup consent ini (B-01). */
+  tautan: z
+    .array(z.uuid("Tindakan terkait tidak valid"))
+    .max(50, "Maksimal 50 tindakan")
+    .refine((v) => new Set(v).size === v.length, "Tindakan tidak boleh ganda")
+    .default([]),
   indikasi: teks(4000),
   manfaat: teks(4000),
   risiko: teks(4000),

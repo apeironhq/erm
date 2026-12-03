@@ -104,6 +104,7 @@ export function keInputDraf(isi: IsiWorkspace): DrafInput {
       tanggalKontrol: isi.tindakLanjut.tanggalKontrol,
     },
     tindakan: isi.tindakan.map((t) => ({
+      kunci: t.kunci,
       masterTindakanId: t.masterTindakanId,
       nama: t.nama,
       jumlah: t.jumlah,

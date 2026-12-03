@@ -4,6 +4,10 @@ import { kunciTindakan, lengkap, periksaKelengkapan, type BahanKelengkapan } fro
 import { pembayaranSchema } from "@/lib/schemas/pembayaran";
 import { tindakanSchema } from "@/lib/schemas/pemeriksaan";
 
+function t(kunci: string, nama: string, memerlukanConsent: boolean | null, gigiFdi: number | null = null, jumlah = 1) {
+  return { kunci, nama, gigiFdi, jumlah, memerlukanConsent };
+}
+
 const dasar: BahanKelengkapan = {
   subjektif: "Keluhan",
   objektif: null,
@@ -34,11 +38,7 @@ describe("kelengkapan finalisasi", () => {
   it("menunjuk tindakan yang belum ditentukan atau belum disetujui", () => {
     const items = periksaKelengkapan({
       ...dasar,
-      tindakan: [
-        { nama: "Tindakan A", memerlukanConsent: true },
-        { nama: "Tindakan B", memerlukanConsent: null },
-        { nama: "Tindakan C", memerlukanConsent: false },
-      ],
+      tindakan: [t("a", "Tindakan A", true), t("b", "Tindakan B", null), t("c", "Tindakan C", false)],
       tindakanDisetujui: [],
     });
     expect(items.find((i) => i.kode === "consent-ditentukan")?.detail).toBe("Tindakan B");
@@ -55,14 +55,53 @@ describe("kelengkapan finalisasi", () => {
     expect(lengkap(items)).toBe(false);
   });
 
-  it("nama tindakan dicocokkan tanpa membedakan huruf besar dan spasi", () => {
+  it("persetujuan dicocokkan lewat kunci tindakan, bukan nama (B-01)", () => {
     expect(kunciTindakan("  Tindakan   SINTETIS a ")).toBe(kunciTindakan("tindakan sintetis A"));
-    const items = periksaKelengkapan({
+    const tindakan = [t("k1", "Tumpatan komposit", true, 11), t("k2", "Tumpatan komposit", true, 21)];
+    // Nama sama tetapi kunci lain: tidak dihitung.
+    let items = periksaKelengkapan({
       ...dasar,
-      tindakan: [{ nama: "Tindakan A", memerlukanConsent: true }],
-      tindakanDisetujui: [" tindakan  a "],
+      tindakan,
+      tindakanDisetujui: [{ kunci: "lain", nama: "Tumpatan komposit", gigiFdi: 11, jumlah: 1 }],
+    });
+    expect(items.find((i) => i.kode === "consent")?.detail).toBe(
+      "Tumpatan komposit (gigi 11), Tumpatan komposit (gigi 21)",
+    );
+    // Satu consent mencakup dua gigi secara eksplisit.
+    items = periksaKelengkapan({
+      ...dasar,
+      tindakan,
+      tindakanDisetujui: [
+        { kunci: "k1", nama: "Tumpatan komposit", gigiFdi: 11, jumlah: 1 },
+        { kunci: "k2", nama: " tumpatan  KOMPOSIT ", gigiFdi: 21, jumlah: 1 },
+      ],
     });
     expect(lengkap(items)).toBe(true);
+    // Hanya gigi 11 yang disetujui: gigi 21 tetap kurang.
+    items = periksaKelengkapan({
+      ...dasar,
+      tindakan,
+      tindakanDisetujui: [{ kunci: "k1", nama: "Tumpatan komposit", gigiFdi: 11, jumlah: 1 }],
+    });
+    expect(items.find((i) => i.kode === "consent")?.detail).toBe("Tumpatan komposit (gigi 21)");
+  });
+
+  it("tindakan yang berubah setelah persetujuan tidak dianggap disetujui", () => {
+    const setuju = [{ kunci: "k1", nama: "Ekstraksi", gigiFdi: 46, jumlah: 1 }];
+    for (const [ubah, label] of [
+      [t("k1", "Ekstraksi", true, 47), "Ekstraksi (gigi 47)"],
+      [t("k1", "Ekstraksi", true, 46, 2), "Ekstraksi (gigi 46, 2×)"],
+      [t("k1", "Ekstraksi bedah", true, 46), "Ekstraksi bedah (gigi 46)"],
+    ] as const) {
+      const items = periksaKelengkapan({ ...dasar, tindakan: [ubah], tindakanDisetujui: setuju });
+      expect(items.find((i) => i.kode === "consent")).toMatchObject({
+        ok: false,
+        detail: `${label} (berubah setelah persetujuan)`,
+      });
+    }
+    expect(
+      lengkap(periksaKelengkapan({ ...dasar, tindakan: [t("k1", "Ekstraksi", true, 46)], tindakanDisetujui: setuju })),
+    ).toBe(true);
   });
 });
 

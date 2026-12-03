@@ -54,6 +54,16 @@ const TABEL = [
 // Kolom asli yang harus tetap sama; kolom baru dari migrasi berikutnya diperiksa terpisah.
 const KOLOM_ASLI: Record<string, string> = {
   pembayaran: "id, pemeriksaan_id, nominal, tanggal_bayar, catatan, revisi, dibuat_at, diubah_at",
+  tindakan:
+    "id, versi_id, urutan, master_tindakan_id, nama, kode_icd9cm, jumlah, gigi_fdi, memerlukan_consent, created_at",
+};
+
+// Data lama untuk B-01 (consent ditautkan lewat kunci tindakan), dibuat langsung di skema lama.
+const B01 = {
+  v2: "0193a000-0000-7000-8000-000000000002",
+  c1: "0193a000-0000-7000-8000-0000000000c1",
+  c2: "0193a000-0000-7000-8000-0000000000c2",
+  c3: "0193a000-0000-7000-8000-0000000000c3",
 };
 
 async function sidik(db: string) {
@@ -154,10 +164,43 @@ beforeAll(async () => {
       riwayatDikonfirmasi: true,
       diagnosis: [],
       tindakLanjut: { tidakAda: true, instruksi: "", tanggalKontrol: "" },
-      tindakan: [
-        { masterTindakanId: null, nama: "Tindakan migrasi", jumlah: "2", gigiFdi: "11", memerlukanConsent: false },
-      ],
+      tindakan: [],
     }),
+  );
+  // Tindakan dan consent format lama (sebelum B-01): versi 1 disahkan, versi 2 koreksi yang mengubah satu gigi.
+  // Trigger dimatikan hanya untuk menyusun data uji di sesi ini.
+  const [{ id: v1 }] = await sql<{ id: string }>(DB, `SELECT id FROM pemeriksaan_versi WHERE pemeriksaan_id = $1`, [
+    id,
+  ]);
+  const baris = (versi: string, gigiEkstraksi: number) =>
+    [
+      [0, "Tindakan migrasi", 2, 11],
+      [1, "Tumpatan uji", 1, 21],
+      [2, "Tumpatan uji", 1, 22],
+      [3, "Ekstraksi uji", 1, gigiEkstraksi],
+    ]
+      .map(
+        ([u, n, j, g]) =>
+          `(gen_random_uuid(), '${versi}', ${u}, '${n}', ${j}, ${g}, ${u === 0 ? "false" : "true"}, now() - interval '3 hours')`,
+      )
+      .join(",");
+  await sql(
+    DB,
+    `SET session_replication_role = replica;
+     INSERT INTO tindakan (id, versi_id, urutan, nama, jumlah, gigi_fdi, memerlukan_consent, created_at) VALUES ${baris(v1, 46)};
+     UPDATE pemeriksaan_versi SET status = 'DISAHKAN', created_at = now() - interval '3 hours' WHERE id = '${v1}';
+     UPDATE pemeriksaan SET status = 'FINAL', versi_aktif_id = '${v1}' WHERE id = '${id}';
+     INSERT INTO pemeriksaan_versi (id, pemeriksaan_id, nomor_versi, jenis, status, koreksi_dari_versi_id, koreksi_alasan, created_at, updated_at)
+       VALUES ('${B01.v2}', '${id}', 2, 'KOREKSI', 'DRAF', '${v1}', 'Koreksi uji', now() - interval '1 hour', now());
+     INSERT INTO tindakan (id, versi_id, urutan, nama, jumlah, gigi_fdi, memerlukan_consent, created_at) VALUES ${baris(B01.v2, 47)};
+     INSERT INTO consent (id, pemeriksaan_id, tindakan_terkait, keputusan, dicatat_melalui, diputuskan_at, hash_isi, pemberi_hubungan, pemberi_nama, metode_bukti, dokter_penjelas, indikasi, manfaat, risiko, alternatif, dibuat_at, diubah_at)
+       VALUES ('${B01.c1}', '${id}', '[{"nama": "  tindakan  MIGRASI ", "tindakanId": null}, {"nama": "Tumpatan uji", "tindakanId": null}, {"nama": "Tidak ada di daftar", "tindakanId": null}]',
+               'SETUJU', 'WORKSPACE', now() - interval '2 hours', 'sidik-lama', 'PASIEN', 'Pasien Migrasi Uji', 'FORMULIR_KERTAS', '{"nama": "drg. Migrasi Uji"}', 'Indikasi', 'Manfaat', 'Risiko', 'Alternatif', now() - interval '2 hours', now() - interval '2 hours');
+     INSERT INTO consent (id, pemeriksaan_id, tindakan_terkait, dibuat_at, diubah_at)
+       VALUES ('${B01.c2}', '${id}', '[{"nama": "Ekstraksi uji", "tindakanId": null}]', now() - interval '30 minutes', now());
+     INSERT INTO consent (id, pemeriksaan_id, consent_sebelumnya_id, tindakan_terkait, keputusan, dicatat_melalui, diputuskan_at, hash_isi, pemberi_hubungan, pemberi_nama, metode_bukti, dokter_penjelas, indikasi, manfaat, risiko, alternatif, dibuat_at, diubah_at)
+       VALUES ('${B01.c3}', '${id}', '${B01.c1}', '[{"nama": "  tindakan  MIGRASI ", "tindakanId": null}, {"nama": "Tumpatan uji", "tindakanId": null}, {"nama": "Tidak ada di daftar", "tindakanId": null}]',
+               'DITARIK', 'WORKSPACE', now() - interval '20 minutes', 'sidik-tarik', 'PASIEN', 'Pasien Migrasi Uji', 'FORMULIR_KERTAS', '{"nama": "drg. Migrasi Uji"}', 'Indikasi', 'Manfaat', 'Risiko', 'Alternatif', now() - interval '25 minutes', now());`,
   );
   // Pembayaran format lama: satu nominal tanpa rincian, sudah pernah dikoreksi (revisi 2).
   await sql(
@@ -201,6 +244,81 @@ describe("pembaruan struktur data", () => {
       tagihan: null,
       status: "TERCATAT",
     });
+  });
+
+  it("B-01: tindakan lama mendapat kunci tetap dan consent lama ditautkan hanya bila tidak ambigu", async () => {
+    const t = await sql<{ versi: number; urutan: number; kunci: string; gigi_fdi: number }>(
+      DB,
+      `SELECT v.nomor_versi AS versi, t.urutan, t.kunci, t.gigi_fdi FROM tindakan t
+       JOIN pemeriksaan_versi v ON v.id = t.versi_id ORDER BY v.nomor_versi, t.urutan`,
+    );
+    expect(t).toHaveLength(8);
+    expect(t.every((x) => /^[0-9a-f-]{36}$/.test(x.kunci))).toBe(true);
+    const k = (versi: number, urutan: number) => t.find((x) => x.versi === versi && x.urutan === urutan)!.kunci;
+    // Baris yang sama persis di versi koreksi mewarisi kunci; gigi yang berubah (46 -> 47) mendapat kunci baru.
+    for (const u of [0, 1, 2]) expect(k(2, u)).toBe(k(1, u));
+    expect(k(2, 3)).not.toBe(k(1, 3));
+    expect(new Set(t.filter((x) => x.versi === 1).map((x) => x.kunci)).size).toBe(4);
+
+    const tautan = await sql<{
+      consent_id: string;
+      tindakan_kunci: string;
+      nama: string;
+      gigi_fdi: number;
+      jumlah: number;
+      sumber: string;
+    }>(
+      DB,
+      `SELECT consent_id, tindakan_kunci, nama, gigi_fdi, jumlah, sumber::text FROM consent_tindakan ORDER BY consent_id, urutan`,
+    );
+    // c1 (disetujui, versi 1): "tindakan migrasi" cocok satu baris -> ditautkan; "Tumpatan uji" dua baris -> ambigu,
+    // tidak ditautkan; nama yang tidak ada -> tidak ditautkan. c2 (draf): versi terkini, gigi 47. c3 mewarisi c1.
+    expect(tautan).toEqual([
+      {
+        consent_id: B01.c1,
+        tindakan_kunci: k(1, 0),
+        nama: "Tindakan migrasi",
+        gigi_fdi: 11,
+        jumlah: 2,
+        sumber: "MIGRASI",
+      },
+      {
+        consent_id: B01.c2,
+        tindakan_kunci: k(2, 3),
+        nama: "Ekstraksi uji",
+        gigi_fdi: 47,
+        jumlah: 1,
+        sumber: "MIGRASI",
+      },
+      {
+        consent_id: B01.c3,
+        tindakan_kunci: k(1, 0),
+        nama: "Tindakan migrasi",
+        gigi_fdi: 11,
+        jumlah: 2,
+        sumber: "MIGRASI",
+      },
+    ]);
+    // Isi consent, sidik isi, dan keputusan tidak disentuh.
+    const [c1] = await sql<{ t: unknown; hash_isi: string }>(
+      DB,
+      `SELECT tindakan_terkait AS t, hash_isi FROM consent WHERE id = $1`,
+      [B01.c1],
+    );
+    expect(c1.hash_isi).toBe("sidik-lama");
+    expect(c1.t).toEqual([
+      { nama: "  tindakan  MIGRASI ", tindakanId: null },
+      { nama: "Tumpatan uji", tindakanId: null },
+      { nama: "Tidak ada di daftar", tindakanId: null },
+    ]);
+    await expect(sql(DB, `DELETE FROM consent_tindakan WHERE consent_id = $1`, [B01.c1])).rejects.toThrow(
+      /tidak dapat diubah/,
+    );
+    // Tampilan: nama lama yang sudah tertaut tidak dihitung dua kali; yang ambigu tetap terlihat sebagai teks.
+    const { ambilConsent } = await import("@/server/consent/service");
+    const c = await ambilConsent(B01.c1);
+    expect(c?.isi.tautan.map((x) => x.nama)).toEqual(["Tindakan migrasi"]);
+    expect(c?.isi.tindakanLepas).toEqual(["Tumpatan uji", "Tidak ada di daftar"]);
   });
 
   it("migrasi yang gagal dibatalkan seluruhnya dan data dapat dipulihkan dari backup PRE_UPDATE (AC-23)", async () => {

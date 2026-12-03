@@ -52,13 +52,29 @@ async function periksa(patch: Partial<DrafInput> = {}) {
   return { id, revisi: r.revisi };
 }
 
-async function setujui(pemeriksaanId: string, tindakan: string, keputusan: "SETUJU" | "MENOLAK" = "SETUJU") {
+/** Kunci tindakan di versi yang sedang dikerjakan, dicari dari nama (bantuan uji). */
+async function kunciTindakan(pemeriksaanId: string, nama: string) {
+  const rows = await sql<{ kunci: string }>(
+    `SELECT t.kunci FROM tindakan t JOIN pemeriksaan_versi v ON v.id = t.versi_id
+     WHERE v.pemeriksaan_id = $1 AND v.status = 'DRAF' AND t.nama = $2 ORDER BY t.urutan`,
+    [pemeriksaanId, nama],
+  );
+  return rows.map((r) => r.kunci);
+}
+
+async function setujui(
+  pemeriksaanId: string,
+  tindakan: string,
+  keputusan: "SETUJU" | "MENOLAK" = "SETUJU",
+  opsi: { tautan?: string[]; lepas?: string[] } = {},
+) {
   const d = await consent.buatDrafConsent(pemeriksaanId);
   const s = await consent.simpanDrafConsent(
     d.id,
     d.revisi,
     drafConsentSchema.parse({
-      tindakan: [tindakan],
+      tindakan: opsi.lepas ?? [],
+      tautan: opsi.tautan ?? (await kunciTindakan(pemeriksaanId, tindakan)),
       indikasi: "Indikasi",
       manfaat: "Manfaat",
       risiko: "Risiko",
@@ -70,7 +86,7 @@ async function setujui(pemeriksaanId: string, tindakan: string, keputusan: "SETU
       buktiKeterangan: "",
     }),
   );
-  await consent.catatKeputusan(s.id, s.revisi, { keputusan, alasan: null }, "WORKSPACE", null);
+  return consent.catatKeputusan(s.id, s.revisi, { keputusan, alasan: null }, "WORKSPACE", null);
 }
 
 async function versi(pemeriksaanId: string) {
@@ -178,7 +194,10 @@ describe("tindakan", () => {
     const { id } = await periksa();
     const v = (await aktif(id)).v;
     await expect(
-      sql(`INSERT INTO tindakan (id, versi_id, urutan, nama, jumlah) VALUES (gen_random_uuid(), $1, 0, 'x', 0)`, [v]),
+      sql(
+        `INSERT INTO tindakan (id, versi_id, urutan, nama, jumlah, kunci) VALUES (gen_random_uuid(), $1, 0, 'x', 0, gen_random_uuid())`,
+        [v],
+      ),
     ).rejects.toThrow(/tindakan_jumlah_valid/);
   });
 });
@@ -220,7 +239,13 @@ describe("finalisasi", () => {
       detail: "Tindakan sintetis A (data uji)",
     });
     await expect(sah.finalisasiPemeriksaan(id, r.revisi)).rejects.toThrow(/persetujuan/);
-    await setujui(id, "  tindakan SINTETIS a (data uji) ");
+    // Nama ketik bebas yang sama persis tidak lagi dihitung; hanya tautan ke tindakan kunjungan (B-01).
+    await setujui(id, "Tindakan sintetis A (data uji)", "SETUJU", {
+      tautan: [],
+      lepas: ["Tindakan sintetis A (data uji)"],
+    });
+    expect((await sah.kelengkapanPemeriksaan(id))?.find((i) => i.kode === "consent")?.ok).toBe(false);
+    await setujui(id, "Tindakan sintetis A (data uji)");
     expect((await sah.kelengkapanPemeriksaan(id))?.every((i) => i.ok)).toBe(true);
     await sah.finalisasiPemeriksaan(id, r.revisi);
     expect((await aktif(id)).status).toBe("FINAL");
@@ -382,7 +407,10 @@ describe("koreksi (AC-14)", () => {
       [id],
     );
     await sah.buatKoreksi(id, "Percobaan consent dalam koreksi");
-    await setujui(id, "Tindakan sintetis A (data uji)");
+    await setujui(id, "Tindakan sintetis A (data uji)", "SETUJU", {
+      tautan: [],
+      lepas: ["Tindakan sintetis A (data uji)"],
+    });
     const drafKoreksi = await consent.buatDrafConsent(id);
     await sah.buangKoreksi(id);
 
@@ -664,5 +692,164 @@ describe("pembayaran", () => {
     const b = await periksa();
     await sah.batalkanPemeriksaan(b.id, "Batal uji");
     await expect(bayar.simpanPembayaran(b.id, 0, data("1"), null)).rejects.toThrow(/dibatalkan/);
+  });
+});
+
+describe("consent tertaut ke tindakan lewat kunci (B-01)", () => {
+  const A = "Tindakan sintetis A (data uji)";
+  const tA = (gigiFdi: string, kunci?: string, jumlah = "1") => ({
+    kunci,
+    masterTindakanId: master[A],
+    nama: A,
+    jumlah,
+    gigiFdi,
+    memerlukanConsent: null,
+  });
+  const consentItem = async (id: string) => (await sah.kelengkapanPemeriksaan(id))?.find((i) => i.kode === "consent");
+
+  it("kunci tindakan bertahan saat autosave; kunci kosong, tidak valid, atau ganda diganti", async () => {
+    const k = crypto.randomUUID();
+    const { id, revisi } = await periksa({ tindakan: [tA("11", k), tA("21")] });
+    const [k11, k21] = await kunciTindakan(id, A);
+    expect(k11).toBe(k);
+    expect(k21).toMatch(/^[0-9a-f-]{36}$/);
+    await pem.simpanDraf(id, revisi, draf({ tindakan: [tA("11", k), tA("21", k21), tA("31", k), tA("41", "bukan")] }));
+    const kini = await kunciTindakan(id, A);
+    expect(kini.slice(0, 2)).toEqual([k, k21]);
+    expect(new Set(kini).size).toBe(4);
+  });
+
+  it("satu consent mencakup beberapa gigi secara eksplisit; gigi yang tidak dipilih tetap kurang", async () => {
+    const { id, revisi } = await periksa({ tindakan: [tA("11"), tA("21")] });
+    const [k11, k21] = await kunciTindakan(id, A);
+    await setujui(id, A, "SETUJU", { tautan: [k11] });
+    expect(await consentItem(id)).toMatchObject({ ok: false, detail: `${A} (gigi 21)` });
+    await expect(sah.finalisasiPemeriksaan(id, revisi)).rejects.toThrow(/persetujuan/);
+
+    const dua = await periksa({ tindakan: [tA("11"), tA("21")] });
+    const c = await setujui(dua.id, A, "SETUJU", { tautan: await kunciTindakan(dua.id, A) });
+    expect(c.isi.tautan.map((t) => t.gigiFdi)).toEqual([11, 21]);
+    expect(c.isi.tindakan).toEqual([`${A} (gigi 11)`, `${A} (gigi 21)`]);
+    expect(await consent.verifikasiHashConsent(c.id)).toBe(true);
+    const [json] = await sql<{ t: { tindakanId: string; gigiFdi: number }[] }>(
+      `SELECT tindakan_terkait AS t FROM consent WHERE id = $1`,
+      [c.id],
+    );
+    expect(json.t.map((x) => x.gigiFdi)).toEqual([11, 21]);
+    expect(json.t.every((x) => x.tindakanId)).toBe(true);
+    await sah.finalisasiPemeriksaan(dua.id, dua.revisi);
+    expect((await aktif(dua.id)).status).toBe("FINAL");
+    expect(k21).not.toBe(k11);
+  });
+
+  it("tindakan yang diubah setelah persetujuan tidak dianggap disetujui", async () => {
+    const { id, revisi } = await periksa({ tindakan: [tA("46")] });
+    const [k] = await kunciTindakan(id, A);
+    await setujui(id, A);
+    expect((await consentItem(id))?.ok).toBe(true);
+    const r = await pem.simpanDraf(id, revisi, draf({ tindakan: [tA("47", k)] }));
+    expect(await consentItem(id)).toMatchObject({ ok: false, detail: `${A} (gigi 47) (berubah setelah persetujuan)` });
+    await expect(sah.finalisasiPemeriksaan(id, r.revisi)).rejects.toThrow(/persetujuan/);
+    // Dikembalikan seperti saat disetujui: berlaku lagi.
+    const r2 = await pem.simpanDraf(id, r.revisi, draf({ tindakan: [tA("46", k)] }));
+    expect((await consentItem(id))?.ok).toBe(true);
+    // Jumlah bertambah juga dianggap berubah.
+    await pem.simpanDraf(id, r2.revisi, draf({ tindakan: [tA("46", k, "2")] }));
+    expect((await consentItem(id))?.ok).toBe(false);
+  });
+
+  it("kunci ikut disalin ke versi koreksi sehingga persetujuan tetap berlaku", async () => {
+    const { id, revisi } = await periksa({ tindakan: [tA("36")] });
+    const [k] = await kunciTindakan(id, A);
+    await setujui(id, A);
+    await sah.finalisasiPemeriksaan(id, revisi);
+    const kor = await sah.buatKoreksi(id, "Koreksi catatan");
+    expect(await kunciTindakan(id, A)).toEqual([k]);
+    expect((await consentItem(id))?.ok).toBe(true);
+    const [{ revisi: rk }] = await sql<{ revisi: number }>(`SELECT revisi FROM pemeriksaan_versi WHERE id = $1`, [
+      kor.id,
+    ]);
+    await sah.sahkanKoreksi(id, rk);
+    expect((await aktif(id)).v).toBe(kor.id);
+  });
+
+  it("menolak tautan ke tindakan yang tidak ada di kunjungan dan keputusan bila tindakan berubah sejak disimpan", async () => {
+    const { id, revisi } = await periksa({ tindakan: [tA("16")] });
+    const [k] = await kunciTindakan(id, A);
+    const d = await consent.buatDrafConsent(id);
+    const isi = (tautan: string[]) =>
+      drafConsentSchema.parse({
+        tindakan: [],
+        tautan,
+        indikasi: "Indikasi",
+        manfaat: "Manfaat",
+        risiko: "Risiko",
+        alternatif: "Alternatif",
+        pemberiHubungan: "PASIEN",
+        pemberiNama: "Pasien Sah Uji",
+        waliKeterangan: "",
+        metodeBukti: "FORMULIR_KERTAS",
+        buktiKeterangan: "",
+      });
+    await expect(consent.simpanDrafConsent(d.id, d.revisi, isi([crypto.randomUUID()]))).rejects.toThrow(
+      /tidak ada di daftar tindakan/,
+    );
+    const s = await consent.simpanDrafConsent(d.id, d.revisi, isi([k]));
+    await pem.simpanDraf(id, revisi, draf({ tindakan: [tA("17", k)] }));
+    await expect(
+      consent.catatKeputusan(s.id, s.revisi, { keputusan: "SETUJU", alasan: null }, "WORKSPACE", null),
+    ).rejects.toThrow(/berubah sejak consent disimpan/);
+    // Disimpan ulang: salinan tindakan diperbarui, keputusan dapat dicatat.
+    const s2 = await consent.simpanDrafConsent(s.id, s.revisi, isi([k]));
+    expect(s2.isi.tautan[0].gigiFdi).toBe(17);
+    await consent.catatKeputusan(s2.id, s2.revisi, { keputusan: "SETUJU", alasan: null }, "WORKSPACE", null);
+    expect((await consentItem(id))?.ok).toBe(true);
+  });
+
+  it("tautan terkunci setelah diputuskan; penarikan mewarisi tautan dan mencabut persetujuan", async () => {
+    const { id } = await periksa({ tindakan: [tA("26")] });
+    const c = await setujui(id, A);
+    await expect(sql(`DELETE FROM consent_tindakan WHERE consent_id = $1`, [c.id])).rejects.toThrow(
+      /tidak dapat diubah/,
+    );
+    await expect(
+      sql(
+        `INSERT INTO consent_tindakan (consent_id, tindakan_kunci, urutan, nama, jumlah) VALUES ($1, gen_random_uuid(), 9, 'x', 1)`,
+        [c.id],
+      ),
+    ).rejects.toThrow(/tidak dapat diubah/);
+    await expect(sql(`UPDATE consent_tindakan SET gigi_fdi = 27 WHERE consent_id = $1`, [c.id])).rejects.toThrow(
+      /tidak dapat diubah/,
+    );
+
+    const tarik = await consent.buatPenarikan(c.id);
+    expect(tarik.isi.tautan).toEqual(c.isi.tautan);
+    await consent.catatKeputusan(tarik.id, tarik.revisi, { keputusan: "DITARIK", alasan: null }, "WORKSPACE", null);
+    expect(await consentItem(id)).toMatchObject({ ok: false, detail: `${A} (gigi 26)` });
+  });
+
+  it("draf consent yang dihapus ikut menghapus tautannya", async () => {
+    const { id } = await periksa({ tindakan: [tA("15")] });
+    const d = await consent.buatDrafConsent(id);
+    await consent.simpanDrafConsent(
+      d.id,
+      d.revisi,
+      drafConsentSchema.parse({
+        tindakan: [],
+        tautan: await kunciTindakan(id, A),
+        indikasi: "",
+        manfaat: "",
+        risiko: "",
+        alternatif: "",
+        pemberiHubungan: null,
+        pemberiNama: "",
+        waliKeterangan: "",
+        metodeBukti: null,
+        buktiKeterangan: "",
+      }),
+    );
+    expect(await sql(`SELECT 1 FROM consent_tindakan WHERE consent_id = $1`, [d.id])).toHaveLength(1);
+    await consent.hapusDrafConsent(d.id);
+    expect(await sql(`SELECT 1 FROM consent_tindakan WHERE consent_id = $1`, [d.id])).toHaveLength(0);
   });
 });

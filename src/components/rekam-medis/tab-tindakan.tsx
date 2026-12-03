@@ -24,8 +24,8 @@ import { isFdiValid } from "@/lib/odontogram";
 import type { MasterTindakanItem } from "@/server/master/tindakan";
 import type { IsiWorkspace } from "./tipe";
 
-let urutKunci = 0;
-const kunciBaru = () => `baru-${Date.now()}-${urutKunci++}`;
+// Kunci tetap tindakan (UUID) dikirim ke server agar tautan consent tidak putus saat autosave (B-01).
+const kunciBaru = () => crypto.randomUUID();
 
 type ModeDialog = { mode: "master" | "manual"; kunci: string | null };
 type FormTindakan = {

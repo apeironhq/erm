@@ -78,7 +78,7 @@ export default async function WorkspacePage({
         tanggalKontrol: v.tindakLanjut?.tanggalKontrol ?? "",
       },
       tindakan: v.tindakan.map((t) => ({
-        kunci: t.id,
+        kunci: t.kunci,
         masterTindakanId: t.masterTindakanId,
         nama: t.nama,
         jumlah: String(t.jumlah),

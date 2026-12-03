@@ -147,8 +147,8 @@ try {
   await langkah("build terpasang: consent, layar pasien kiosk, dan keputusan", async () => {
     await page.getByRole("tab", { name: "Informed Consent" }).click();
     await page.getByRole("button", { name: "Consent baru" }).click();
-    await page.getByLabel("Tindakan terkait", { exact: true }).fill("Tindakan paket");
-    await page.getByLabel("Tindakan terkait", { exact: true }).press("Enter");
+    await page.getByLabel(/^Tindakan lain/).fill("Tindakan paket");
+    await page.getByLabel(/^Tindakan lain/).press("Enter");
     for (const [label, nilai] of [
       ["Indikasi dan tujuan", "Indikasi paket"],
       ["Manfaat", "Manfaat paket"],
