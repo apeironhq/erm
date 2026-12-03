@@ -40,11 +40,13 @@ import { getOrCreateSecret } from "./services/secrets";
 import { applyWindowColors, initTheme, resolvedTheme, setThemePref, windowColors } from "./services/theme";
 import { initialBounds, minimumSize, trackWindowState } from "./services/window-state";
 
+// userData dipindah dulu agar kunci satu instance berlaku per folder data: instalasi yang sama tetap satu jendela,
+// sedangkan uji dengan BD_DATA_DIR terpisah tidak tertolak oleh aplikasi terpasang yang sedang berjalan.
+app.setPath("userData", paths.electronData);
+
 if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 }
-
-app.setPath("userData", paths.electronData);
 app.setAppUserModelId("id.brinadental.erm");
 
 let win: BrowserWindow | null = null;

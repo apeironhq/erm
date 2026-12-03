@@ -105,8 +105,22 @@ async function launch(dataDir) {
   await page.emulateMedia({ colorScheme: null });
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\//, { timeout: 120_000 });
   await page.waitForLoadState("domcontentloaded");
+  tungguHidrasiSetelahGoto(page);
   halamanAktif = page;
   return { app, page, origin: new URL(page.url()).origin, bootMs: Date.now() - t0 };
+}
+
+// Ketikan sebelum React terpasang tampil di kolom tetapi tidak masuk ke state formulir. Di runner yang lambat ini
+// membuat formulir gagal tersimpan tanpa pesan, jadi setiap goto ke halaman aplikasi menunggu tanda hidrasi.
+function tungguHidrasiSetelahGoto(page) {
+  if (page.__gotoAsli) return;
+  page.__gotoAsli = page.goto.bind(page);
+  page.goto = async (url, opsi) => {
+    const res = await page.__gotoAsli(url, opsi);
+    if (/^http:\/\/127\.0\.0\.1:\d+\//.test(page.url()))
+      await page.locator("html[data-terhidrasi]").waitFor({ state: "attached", timeout: 30_000 });
+    return res;
+  };
 }
 
 const pathnameOf = (page) => new URL(page.url()).pathname;
@@ -2409,6 +2423,9 @@ try {
     }, nilai);
   const folderBackup = path.join(dirA, "..", `bd-e2e-backup-${Date.now()}`);
 
+  // Dipakai skenario berikutnya; diisi di luar langkah backup agar kegagalan backup tidak ikut menjatuhkan mereka.
+  keduaIdGlobal = keduaPemeriksaanId;
+
   await step("backup: manual terenkripsi ke folder pilihan dengan peringatan drive sama", async () => {
     await page.goto(`${origin}/pengaturan?bagian=backup`);
     await page.locator("[data-status-backup]").waitFor();
@@ -2421,10 +2438,10 @@ try {
     await page.getByRole("button", { name: "Cadangkan sekarang" }).click();
     await page.getByText(/^Backup tersimpan: BrinaDental-manual-/).waitFor({ timeout: 60_000 });
     await page.locator('[data-riwayat-backup="BERHASIL"]').first().waitFor();
-    const berkas = (await readdir(folderBackup)).filter((f) => f.endsWith(".bdbak"));
+    // Backup harian otomatis boleh ikut tertulis ke folder yang sama bila jadwalnya kebetulan jatuh saat ini.
+    const berkas = (await readdir(folderBackup)).filter((f) => /^BrinaDental-manual-.*\.bdbak$/.test(f));
     assert(berkas.length === 1, `berkas backup ${berkas.join(", ")}`);
     berkasBackupA = path.join(folderBackup, berkas[0]);
-    keduaIdGlobal = keduaPemeriksaanId;
     const isi = await readFile(berkasBackupA);
     assert(!isi.includes(Buffer.from("Rina Sintetis Uji")), "nama pasien terbaca di berkas backup");
     [isiBackupA] = await sql(
@@ -2528,7 +2545,11 @@ try {
     });
 
   // T12/AC-25: semua halaman utama, termasuk halaman dengan data, pada setiap ukuran dan skala.
-  const [contoh] = await sql(app, "SELECT id, pasien_id FROM pemeriksaan WHERE id = $1", [keduaIdGlobal]);
+  // Jika skenario sebelumnya gagal, data contoh tidak ada. Rute tetap diuji (dan gagal tercatat) agar ringkasan hasil
+  // tetap tercetak, bukan skrip berhenti dengan TypeError.
+  const [contoh = { id: "tidak-tersedia", pasien_id: "tidak-tersedia" }] = keduaIdGlobal
+    ? await sql(app, "SELECT id, pasien_id FROM pemeriksaan WHERE id = $1", [keduaIdGlobal])
+    : [];
   const RUTE_TATA_LETAK = [
     "/dashboard",
     "/pasien",
@@ -2553,43 +2574,52 @@ try {
   for (const size of SIZES) {
     await step(`tata letak ${size.label} (${size.w}×${size.h} logis)`, async () => {
       // Jendela dicari dari URL halaman uji, bukan jendela terlihat pertama (bisa jendela lain).
-      await app.evaluate(
-        async ({ BrowserWindow }, { s, asal }) => {
-          // Windows menerapkan unmaximize dan setContentSize secara asinkron. Tanpa menunggu, ukuran bisa tertahan
-          // di area kerja (1536×816 pada skala 125%) dan tata letak diuji di ukuran yang salah.
-          const tunggu = (cek) =>
-            new Promise((resolve) => {
-              const mulai = Date.now();
-              const tick = () => (cek() || Date.now() - mulai > 3000 ? resolve() : setTimeout(tick, 50));
-              tick();
+      const aturUkuran = () =>
+        app.evaluate(
+          async ({ BrowserWindow }, { s, asal }) => {
+            // Windows menerapkan unmaximize dan setContentSize secara asinkron. Tanpa menunggu, ukuran bisa tertahan
+            // di area kerja (1536×816 pada skala 125%) dan tata letak diuji di ukuran yang salah.
+            const tunggu = (cek) =>
+              new Promise((resolve) => {
+                const mulai = Date.now();
+                const tick = () => (cek() || Date.now() - mulai > 3000 ? resolve() : setTimeout(tick, 50));
+                tick();
+              });
+            const w = BrowserWindow.getAllWindows().find(
+              (x) => !x.isDestroyed() && x.webContents.getURL().startsWith(asal),
+            );
+            if (w.isKiosk()) w.setKiosk(false);
+            if (w.isFullScreen()) w.setFullScreen(false);
+            if (w.isMaximized()) {
+              w.unmaximize();
+              await tunggu(() => !w.isMaximized());
+            }
+            w.setMinimumSize(400, 300);
+            w.setContentSize(s.w, s.h);
+            await tunggu(() => {
+              const [cw, ch] = w.getContentSize();
+              return Math.abs(cw - s.w) <= 2 && Math.abs(ch - s.h) <= 2;
             });
-          const w = BrowserWindow.getAllWindows().find(
-            (x) => !x.isDestroyed() && x.webContents.getURL().startsWith(asal),
-          );
-          if (w.isKiosk()) w.setKiosk(false);
-          if (w.isFullScreen()) w.setFullScreen(false);
-          if (w.isMaximized()) {
-            w.unmaximize();
-            await tunggu(() => !w.isMaximized());
-          }
-          w.setMinimumSize(400, 300);
-          w.setContentSize(s.w, s.h);
-          await tunggu(() => {
-            const [cw, ch] = w.getContentSize();
-            return Math.abs(cw - s.w) <= 2 && Math.abs(ch - s.h) <= 2;
-          });
-        },
-        { s: size, asal: origin },
-      );
+          },
+          { s: size, asal: origin },
+        );
+      await aturUkuran();
+      const ukuranPas = (timeout) =>
+        page.waitForFunction(
+          (s) => Math.abs(window.innerWidth - s.w) <= 2 && Math.abs(window.innerHeight - s.h) <= 2,
+          size,
+          { timeout },
+        );
       for (const route of RUTE_TATA_LETAK) {
         await page.goto(`${origin}${route}`);
         await page.locator("main h1").first().waitFor();
-        await page
-          .waitForFunction(
-            (s) => Math.abs(window.innerWidth - s.w) <= 2 && Math.abs(window.innerHeight - s.h) <= 2,
-            size,
-            { timeout: 5_000 },
-          )
+        // Jendela uji tampil di desktop dan bisa dimaksimalkan dari luar aplikasi (Windows, klik pengguna). Ukuran
+        // diterapkan ulang sekali sebelum dinyatakan gagal.
+        await ukuranPas(5_000)
+          .catch(async () => {
+            await aturUkuran();
+            await ukuranPas(5_000);
+          })
           .catch(async () => {
             const ukuran = await page.evaluate(() => `${window.innerWidth}×${window.innerHeight}`);
             throw new Error(`${route}: ukuran jendela ${ukuran}, diharapkan ${size.w}×${size.h}`);
@@ -2938,7 +2968,14 @@ await step("versi aplikasi lebih lama dari data menawarkan pembaruan tanpa mengu
       (await b.page.evaluate(() => document.activeElement?.tagName ?? "")) !== "BUTTON",
       "tombol pada layar versi lama langsung terfokus",
     );
-    await b.page.screenshot({ path: path.join(evidence, "t10-versi-lama.png") });
+    // Screenshot hanya bukti visual; kadang macet di layar data: pada mesin yang sibuk. Fungsi layar tetap diuji di bawah.
+    await b.page
+      .screenshot({ path: path.join(evidence, "t10-versi-lama.png"), timeout: 10_000 })
+      .catch((err) =>
+        console.log(
+          `  info  screenshot versi lama dilewati (${b.page.url().slice(0, 40)}): ${err.message.split("\n")[0]}`,
+        ),
+      );
     await tombol.click();
     // Build pengembangan tidak terhubung ke server pembaruan; build terpasang mengunduh dari GitHub Releases.
     await b.page.getByText("Pembaruan otomatis belum tersedia").waitFor({ timeout: 30_000 });

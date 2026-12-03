@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { GulirSementara } from "@/components/shell/gulir-sementara";
+import { PenandaTerhidrasi } from "@/components/shell/penanda-terhidrasi";
 import { Toaster } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -25,6 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster />
         <GulirSementara />
+        <PenandaTerhidrasi />
       </body>
     </html>
   );
