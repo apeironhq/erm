@@ -11,9 +11,11 @@ import {
   type MetodeBayar,
   type StatusBayar,
 } from "@/lib/tagihan";
+import { tanggalKey, ZONA_DEFAULT } from "@/lib/time";
 import { tulisAudit } from "../audit";
 import { db } from "../db";
 import { dariTanggal, keTanggal } from "../pasien/service";
+import { profilPraktik } from "../profil";
 
 type Tx = Prisma.TransactionClient;
 
@@ -185,7 +187,18 @@ async function nomorBaru(tx: Tx, tanggalIso: string) {
 }
 
 /** Menghitung ulang semua angka di server dan menyalin tarif Data Master yang berlaku saat ini. */
+/** Pembayaran dicatat setelah uang diterima, jadi tanggalnya tidak boleh melewati hari ini di zona praktik. */
+async function pastikanTanggalBayar(iso: string) {
+  const zona = (await profilPraktik())?.zonaWaktu ?? ZONA_DEFAULT;
+  if (iso > tanggalKey(new Date(), zona)) {
+    throw new DomainError("VALIDASI", "Tanggal bayar tidak boleh di masa depan.", {
+      tanggalBayar: "Tanggal bayar tidak boleh di masa depan",
+    });
+  }
+}
+
 async function susunTagihan(tx: Tx, d: PembayaranData) {
+  await pastikanTanggalBayar(d.tanggalBayar);
   const idMaster = [...new Set(d.item.map((i) => i.masterTindakanId).filter((v): v is number => v !== null))];
   const master = idMaster.length
     ? await tx.masterTindakan.findMany({ where: { id: { in: idMaster } }, select: { id: true, tarif: true } })

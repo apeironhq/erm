@@ -527,6 +527,22 @@ describe("pembayaran", () => {
     expect((await bayar.ambilPembayaran(id)).riwayat).toHaveLength(0);
   });
 
+  it("tanggal bayar di masa depan ditolak tanpa membuat entri (R-05)", async () => {
+    const { id } = await periksa();
+    const lusa = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    await expect(bayar.simpanPembayaran(id, 0, data("Rp100.000", lusa), null)).rejects.toThrow(
+      /Tanggal bayar tidak boleh di masa depan/,
+    );
+    await expect(bayar.simpanPembayaran(id, 0, data("Rp100.000", "2099-12-31"), null)).rejects.toThrow(/masa depan/);
+    expect(await sql(`SELECT 1 FROM pembayaran WHERE pemeriksaan_id = $1`, [id])).toHaveLength(0);
+    expect(await sql(`SELECT 1 FROM nomor_transaksi_harian WHERE tanggal >= $1::date`, [lusa])).toHaveLength(0);
+    const kemarin = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const r = await bayar.simpanPembayaran(id, 0, data("Rp100.000", kemarin), null);
+    expect(r).toMatchObject({ nominal: 100000, tanggalBayar: kemarin });
+    await expect(bayar.simpanPembayaran(id, 1, data("Rp100.000", "2099-12-31"), null)).rejects.toThrow(/masa depan/);
+    expect((await bayar.ambilPembayaran(id)).pembayaran).toMatchObject({ tanggalBayar: kemarin, revisi: 1 });
+  });
+
   it("nominal, potongan, dan metode divalidasi", () => {
     expect(() => data("-1")).toThrow();
     expect(() => data("1.500,50")).toThrow();

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import os from "node:os";
@@ -12,7 +12,25 @@ const exe = path.join(root, "release", "win-unpacked", "BrinaDental ERM.exe");
 const rilis = path.join(root, "release-uji");
 const evidence = path.join(root, "tests", "evidence");
 if (!existsSync(exe) || !existsSync(path.join(rilis, "latest.yml"))) {
-  console.error("Jalankan `npm run dist` lalu `node scripts/buat-rilis-uji.mjs 0.0.2` terlebih dahulu.");
+  console.error("Jalankan `npm run dist` lalu `node scripts/buat-rilis-uji.mjs` terlebih dahulu.");
+  process.exit(1);
+}
+
+// Versi tidak ditulis tetap agar uji tetap berlaku setiap kali package.json naik versi (RELEASE_READINESS_AUDIT R-04):
+// build terpasang memakai versi package.json, rilis uji memakai versi di release-uji/latest.yml.
+const urutVersi = (v) => v.split(".").map(Number);
+const lebihBaru = (a, b) => {
+  const [x, y] = [urutVersi(a), urutVersi(b)];
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+};
+const versiTerpasang = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
+const versiBaru = readFileSync(path.join(rilis, "latest.yml"), "utf8").match(/^version:\s*(\S+)/m)?.[1];
+if (!versiBaru || !lebihBaru(versiBaru, versiTerpasang)) {
+  console.error(
+    `Rilis uji (${versiBaru ?? "tanpa versi"}) harus lebih baru dari versi terpasang ${versiTerpasang}. ` +
+      "Jalankan ulang `node scripts/buat-rilis-uji.mjs`.",
+  );
   process.exit(1);
 }
 
@@ -95,7 +113,7 @@ const baik = await feed();
 let sesi = await buka(baik.url);
 try {
   const { page, origin } = sesi;
-  await langkah("pembaruan: setup instalasi versi 0.0.1", async () => {
+  await langkah(`pembaruan: setup instalasi versi ${versiTerpasang}`, async () => {
     const lanjut = () => page.getByRole("button", { name: "Lanjut" }).click();
     await page.getByLabel(/Nama lengkap dan gelar/).fill("drg. Dokter Pembaruan");
     await page.getByLabel(/Nama tempat praktik/).fill("Praktik Pembaruan");
@@ -113,7 +131,7 @@ try {
     await page.getByRole("button", { name: "Selesaikan setup" }).click();
     await page.waitForURL(/\/dashboard$/, { timeout: 30_000 });
     const info = await page.evaluate(() => window.brinadental.info());
-    assert(info.version === "0.0.1", `versi ${info.version}`);
+    assert(info.version === versiTerpasang, `versi ${info.version}`);
   });
 
   await langkah("pembaruan: rilis baru terdeteksi, catatan tampil, dapat ditunda (AC-20)", async () => {
@@ -122,12 +140,12 @@ try {
     await page.getByRole("button", { name: "Periksa pembaruan" }).click();
     const d = dialog(page, "tersedia");
     await d.waitFor({ timeout: 60_000 });
-    await d.getByText("BrinaDental ERM versi 0.0.2", { exact: false }).waitFor();
+    await d.getByText(`BrinaDental ERM versi ${versiBaru}`, { exact: false }).waitFor();
     await d.locator("[data-catatan-pembaruan]").getByText("Perbaikan sintetis A", { exact: false }).waitFor();
     await page.screenshot({ path: path.join(evidence, "t10-tersedia.png") });
     await d.getByRole("button", { name: "Nanti saja" }).click();
     await d.waitFor({ state: "detached" });
-    await page.getByText("Pembaruan tersedia: versi 0.0.2.").waitFor();
+    await page.getByText(`Pembaruan tersedia: versi ${versiBaru}.`).waitFor();
   });
 
   await langkah("pembaruan: permintaan ke server rilis tidak memuat data pasien", async () => {
@@ -144,7 +162,7 @@ try {
     const siap = dialog(page, "siap");
     await siap.waitFor({ timeout: 300_000 });
     await siap.getByRole("button", { name: "Nanti saja" }).click();
-    const unduhan = baik.permintaan.filter((p) => p.url.startsWith("/BrinaDental-Setup-0.0.2.exe"));
+    const unduhan = baik.permintaan.filter((p) => p.url.startsWith(`/BrinaDental-Setup-${versiBaru}.exe`));
     assert(unduhan.length >= 1, "installer tidak diunduh dari feed");
   });
 

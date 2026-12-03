@@ -6,7 +6,10 @@ import { build, Platform } from "electron-builder";
 import yaml from "js-yaml";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const versi = process.argv[2] ?? "0.0.2";
+// Bawaan: satu patch di atas versi package.json, agar build terpasang selalu melihatnya sebagai pembaruan.
+const versiPaket = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
+const [ma, mi, pa] = versiPaket.split(".").map(Number);
+const versi = process.argv[2] ?? `${ma}.${mi}.${pa + 1}`;
 const keluar = path.join(root, "release-uji");
 const unpacked = path.join(root, "release", "win-unpacked");
 
