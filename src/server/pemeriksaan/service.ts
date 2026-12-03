@@ -2,11 +2,10 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
 import { DomainError } from "@/lib/errors";
 import type { DrafData, Periode, StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
-import { awalHari, tanggalKey, ZONA_DEFAULT } from "@/lib/time";
 import { tulisAudit } from "../audit";
 import { db } from "../db";
 import { dariTanggal, keTanggal } from "../pasien/service";
-import { profilPraktik } from "../profil";
+import { waktuPeriode } from "../riwayat";
 import { versiKerja } from "./versi";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -251,23 +250,18 @@ export type FilterPemeriksaan = {
   q: string;
   status: StatusPemeriksaan | "semua";
   periode: Periode;
+  dari?: string | null;
+  sampai?: string | null;
   cursor: string | null;
 };
 
 export const UKURAN_HALAMAN = 25;
 
-async function batasPeriode(periode: Periode) {
-  if (periode === "semua") return null;
-  const zona = (await profilPraktik())?.zonaWaktu ?? ZONA_DEFAULT;
-  const mundur = { hari: 0, minggu: 6, bulan: 29 }[periode];
-  return new Date(awalHari(tanggalKey(new Date(), zona), zona).getTime() - mundur * 86_400_000);
-}
-
 export async function cariPemeriksaan(f: FilterPemeriksaan) {
   const where: Prisma.PemeriksaanWhereInput = {};
   if (f.status !== "semua") where.status = f.status;
-  const sejak = await batasPeriode(f.periode);
-  if (sejak) where.waktuKunjungan = { gte: sejak };
+  const waktu = await waktuPeriode(f);
+  if (waktu) where.waktuKunjungan = waktu;
   const q = f.q.trim();
   if (q) {
     where.pasien = {

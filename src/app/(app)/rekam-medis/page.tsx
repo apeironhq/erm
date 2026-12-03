@@ -9,23 +9,31 @@ import { KepalaTabel, SelPasien, SelTanggal } from "@/components/ui/identitas";
 import { BarisRingkasan } from "@/components/ui/ringkasan";
 import { ringkasanPemeriksaan, seriPemeriksaan } from "@/server/statistik";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PERIODE, STATUS_PEMERIKSAAN, type Periode, type StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
+import { bacaPeriode, parameterPeriode, PERIODE } from "@/lib/periode";
+import { STATUS_PEMERIKSAAN, type StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
 import { formatJam, formatTanggal, ZONA_DEFAULT } from "@/lib/time";
 import { cariPemeriksaan } from "@/server/pemeriksaan/service";
 import { profilPraktik } from "@/server/profil";
 
 export const dynamic = "force-dynamic";
 
-type Params = Promise<{ q?: string; status?: string; periode?: string; setelah?: string }>;
+type Params = Promise<{
+  q?: string;
+  status?: string;
+  periode?: string;
+  dari?: string;
+  sampai?: string;
+  setelah?: string;
+}>;
 
 export default async function RekamMedisPage({ searchParams }: { searchParams: Params }) {
   const sp = await searchParams;
   const q = (sp.q ?? "").slice(0, 100);
   const status = (sp.status && sp.status in STATUS_PEMERIKSAAN ? sp.status : "semua") as StatusPemeriksaan | "semua";
-  const periode = (sp.periode && sp.periode in PERIODE ? sp.periode : "semua") as Periode;
+  const fp = bacaPeriode(sp);
   const cursor = sp.setelah && /^[0-9a-f-]{36}$/i.test(sp.setelah) ? sp.setelah : null;
   const [hasil, profil, ringkasan, seriSemua, seriFinal] = await Promise.all([
-    cariPemeriksaan({ q, status, periode, cursor }),
+    cariPemeriksaan({ q, status, ...fp, cursor }),
     profilPraktik(),
     ringkasanPemeriksaan(),
     seriPemeriksaan(),
@@ -37,7 +45,7 @@ export default async function RekamMedisPage({ searchParams }: { searchParams: P
     const p = new URLSearchParams();
     if (q) p.set("q", q);
     if (status !== "semua") p.set("status", status);
-    if (periode !== "semua") p.set("periode", periode);
+    for (const [k, v] of Object.entries(parameterPeriode(fp))) p.set(k, v);
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
     return p.size ? `?${p}` : "";
   };
@@ -112,10 +120,11 @@ export default async function RekamMedisPage({ searchParams }: { searchParams: P
           {
             param: "periode",
             label: "Periode",
-            nilai: periode,
+            nilai: fp.periode,
             bawaan: "semua",
             opsi: Object.entries(PERIODE).map(([value, label]) => ({ value, label })),
             lebar: "w-48",
+            rentang: fp,
           },
         ]}
       />

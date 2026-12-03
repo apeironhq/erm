@@ -2,10 +2,10 @@ import { app, BrowserWindow, dialog, shell } from "electron";
 import { randomUUID } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { isJenisDokumen, POLA_JALUR_DOKUMEN, ukuranDariJalur } from "../../src/lib/dokumen";
+import { isJenisDokumen, lanskapDariJalur, POLA_JALUR_DOKUMEN, ukuranDariJalur } from "../../src/lib/dokumen";
 import { UKURAN_KERTAS, type PengaturanPrinter, type UkuranKertas } from "../../src/lib/kuitansi";
 
-type Kertas = { lebarMm: number; tinggiMm: number; thermal: boolean; ukuran: UkuranKertas | null };
+type Kertas = { lebarMm: number; tinggiMm: number; thermal: boolean; ukuran: UkuranKertas | null; lanskap?: boolean };
 type Entri = { jendela: BrowserWindow; pdf: Buffer; nama: string; kertas: Kertas };
 export type OpsiCetak = { perangkat?: string | null; salinan?: number; senyap?: boolean };
 
@@ -44,12 +44,13 @@ const SKRIP_SIAP = `(async () => {
   return { tinggiMm: tinggi };
 })()`;
 
-export function opsiHalaman(k: Kertas): Pick<Electron.WebContentsPrintOptions, "pageSize" | "margins"> {
+export function opsiHalaman(k: Kertas): Pick<Electron.WebContentsPrintOptions, "pageSize" | "margins" | "landscape"> {
   if (k.thermal)
     return {
       pageSize: { width: Math.round(k.lebarMm * 1000), height: Math.round(k.tinggiMm * 1000) },
       margins: { marginType: "none" },
     };
+  if (k.lanskap) return { pageSize: "A4", landscape: true };
   return { pageSize: k.lebarMm === 148 ? "A5" : "A4" };
 }
 
@@ -116,11 +117,13 @@ export function layananDokumen(opsi: { origin: () => string | null; induk: () =>
       if (!siap) throw new DokumenError("Dokumen tidak ditemukan atau datanya tidak tersedia.");
       const ukuran = ukuranDariJalur(jalur);
       const dasar = UKURAN_KERTAS[ukuran ?? "a4"];
+      const lanskap = lanskapDariJalur(jalur);
       const kertas: Kertas = {
-        lebarMm: dasar.lebarMm,
-        tinggiMm: dasar.thermal ? (siap.tinggiMm ?? 200) : dasar.tinggiMm!,
+        lebarMm: lanskap ? dasar.tinggiMm! : dasar.lebarMm,
+        tinggiMm: lanskap ? dasar.lebarMm : dasar.thermal ? (siap.tinggiMm ?? 200) : dasar.tinggiMm!,
         thermal: dasar.thermal,
         ukuran,
+        lanskap,
       };
       const pdf = await jendela.webContents.printToPDF({
         preferCSSPageSize: true,

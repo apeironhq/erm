@@ -3,8 +3,16 @@ import { notFound } from "next/navigation";
 import { DokumenConsent, DokumenPasien, DokumenPemeriksaan } from "@/components/dokumen/dokumen";
 import { isIdDokumen, isJenisDokumen, JENIS_DOKUMEN } from "@/lib/dokumen";
 import { DokumenKuitansi } from "@/components/dokumen/kuitansi";
+import { DokumenLaporan } from "@/components/dokumen/laporan";
 import { isUkuranKertas } from "@/lib/kuitansi";
-import { muatDokumenConsent, muatDokumenKuitansi, muatDokumenPasien, muatDokumenPemeriksaan } from "@/server/dokumen";
+import {
+  kop,
+  muatDokumenConsent,
+  muatDokumenKuitansi,
+  muatDokumenPasien,
+  muatDokumenPemeriksaan,
+} from "@/server/dokumen";
+import { muatLaporan } from "@/server/ekspor/laporan";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +32,11 @@ export default async function HalamanDokumen({
   const dicetak = new Date();
   const cakupan = JENIS_DOKUMEN[jenis].cakupan;
 
+  if (cakupan === "laporan") {
+    const [data, k] = await Promise.all([muatLaporan(id), kop()]);
+    if (!data || !k) notFound();
+    return <DokumenLaporan data={data} kop={k} dicetak={dicetak} />;
+  }
   if (cakupan === "pasien") {
     const data = await muatDokumenPasien(id);
     if (!data) notFound();

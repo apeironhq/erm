@@ -3,6 +3,7 @@ import { susunRantai } from "@/lib/consent";
 import { JENIS_DOKUMEN, namaBerkasDokumen, type JenisDokumen } from "@/lib/dokumen";
 import { daftarDokumenPemeriksaan } from "@/lib/menu-dokumen";
 import { tulisAudit } from "./audit";
+import { catatLaporan, infoLaporan } from "./ekspor/laporan";
 import { tandaTanganConsent } from "./consent/service";
 import { db } from "./db";
 import { dariTanggal } from "./pasien/service";
@@ -23,7 +24,7 @@ export type KopDokumen = {
   zona: string;
 };
 
-async function kop(): Promise<KopDokumen | null> {
+export async function kop(): Promise<KopDokumen | null> {
   const [p, l] = await Promise.all([profilPraktik(), logoPraktik()]);
   if (!p) return null;
   return {
@@ -159,6 +160,10 @@ export type AksiDokumen = "pratinjau" | "cetak" | "pdf";
 
 export async function catatDokumen(jenis: JenisDokumen, id: string, aksi: AksiDokumen, versi: number | null) {
   const cakupan = JENIS_DOKUMEN[jenis].cakupan;
+  if (cakupan === "laporan") {
+    await catatLaporan(id, aksi);
+    return;
+  }
   await db.$transaction((tx) =>
     tulisAudit(tx, {
       aksi: `dokumen.${aksi}`,
@@ -186,6 +191,7 @@ export async function infoPratinjau(
   const judul = JENIS_DOKUMEN[jenis].judul;
   const cakupan = JENIS_DOKUMEN[jenis].cakupan;
   const hariIni = new Date().toISOString().slice(0, 10);
+  if (cakupan === "laporan") return infoLaporan(id);
   if (cakupan === "pasien") {
     const p = await db.pasien.findUnique({ where: { id }, select: { nama: true, nomorRm: true } });
     if (!p) return null;

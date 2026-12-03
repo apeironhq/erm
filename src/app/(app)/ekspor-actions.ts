@@ -6,6 +6,7 @@ import { perluSandi, permintaanEksporSchema } from "@/lib/ekspor";
 import { sesiAksi } from "@/server/auth/guard";
 import { resetGagal, verifikasiPasswordDokter } from "@/server/auth/service";
 import { db } from "@/server/db";
+import { siapkanLaporan } from "@/server/ekspor/laporan";
 import { hitungEkspor, siapkanEkspor } from "@/server/ekspor/service";
 
 function urai(input: unknown) {
@@ -27,7 +28,7 @@ export async function aksiHitungEkspor(input: unknown): Promise<ActionState & { 
 export async function aksiSiapkanEkspor(
   input: unknown,
   password: string,
-): Promise<ActionState & { token?: string; nama?: string }> {
+): Promise<ActionState & { token?: string; nama?: string; laporan?: boolean }> {
   try {
     await sesiAksi();
     const p = urai(input);
@@ -36,6 +37,8 @@ export async function aksiSiapkanEkspor(
       await verifikasiPasswordDokter(password, "ekspor.autentikasi_gagal");
       await db.$transaction((tx) => resetGagal(tx));
     }
+    // Laporan PDF dibuka di pratinjau dokumen; berkas disimpan dari sana lewat dialog Windows.
+    if (p.format === "pdf") return { ok: true, ...siapkanLaporan(p), laporan: true };
     return { ok: true, ...(await siapkanEkspor(p)) };
   } catch (err) {
     return gagal(err);

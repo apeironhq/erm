@@ -10,26 +10,36 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { KepalaTabel, SelPasien, SelTanggal } from "@/components/ui/identitas";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PERIODE, type Periode } from "@/lib/schemas/pemeriksaan";
-import { formatJam, formatTanggal, isZonaPraktik, ZONA_DEFAULT } from "@/lib/time";
+import { bacaPeriode, labelPeriode, parameterPeriode, PERIODE } from "@/lib/periode";
+import { formatJam, formatTanggal, isZonaPraktik, tanggalKey, ZONA_DEFAULT } from "@/lib/time";
 import { db } from "@/server/db";
 import { profilPraktik } from "@/server/profil";
 import { daftarRiwayat, type StatusRiwayat } from "@/server/riwayat";
 
 export const dynamic = "force-dynamic";
 
+/** Huruf pertama kecil tanpa mengubah nama bulan, mis. "bulan lalu (1 Nov 2026 – 30 Nov 2026)". */
+const awalKecil = (s: string) => (/^\d/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+
 const STATUS: Record<string, string> = { histori: "Final dan batal", FINAL: "Final", BATAL: "Batal" };
 
-type Params = Promise<{ q?: string; status?: string; periode?: string; setelah?: string }>;
+type Params = Promise<{
+  q?: string;
+  status?: string;
+  periode?: string;
+  dari?: string;
+  sampai?: string;
+  setelah?: string;
+}>;
 
 export default async function RiwayatPage({ searchParams }: { searchParams: Params }) {
   const sp = await searchParams;
   const q = (sp.q ?? "").slice(0, 100);
   const status = (sp.status && sp.status in STATUS ? sp.status : "histori") as StatusRiwayat;
-  const periode = (sp.periode && sp.periode in PERIODE ? sp.periode : "semua") as Periode;
+  const fp = bacaPeriode(sp);
   const cursor = sp.setelah && /^[0-9a-f-]{36}$/i.test(sp.setelah) ? sp.setelah : null;
   const [hasil, total, profil] = await Promise.all([
-    daftarRiwayat({ q, status, periode, cursor }),
+    daftarRiwayat({ q, status, ...fp, cursor }),
     db.pemeriksaan.count({ where: { status: { in: ["FINAL", "BATAL"] } } }),
     profilPraktik(),
   ]);
@@ -38,7 +48,7 @@ export default async function RiwayatPage({ searchParams }: { searchParams: Para
     const p = new URLSearchParams();
     if (q) p.set("q", q);
     if (status !== "histori") p.set("status", status);
-    if (periode !== "semua") p.set("periode", periode);
+    for (const [k, v] of Object.entries(parameterPeriode(fp))) p.set(k, v);
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
     return p.size ? `?${p}` : "";
   };
@@ -51,8 +61,8 @@ export default async function RiwayatPage({ searchParams }: { searchParams: Para
         actions={
           <TombolEkspor
             pilihanData={DATA_RIWAYAT}
-            filter={{ q, status, periode }}
-            keterangan={`Mengikuti filter daftar: ${STATUS[status].toLowerCase()}, ${PERIODE[periode].toLowerCase()}${q ? `, pencarian “${q}”` : ""}. Draf tidak ikut diekspor.`}
+            filter={{ q, status, ...fp }}
+            keterangan={`Mengikuti filter daftar: ${STATUS[status].toLowerCase()}, ${awalKecil(labelPeriode(fp, tanggalKey(new Date(), zona)))}${q ? `, pencarian “${q}”` : ""}. Draf tidak ikut diekspor.`}
           />
         }
       />
@@ -72,10 +82,11 @@ export default async function RiwayatPage({ searchParams }: { searchParams: Para
           {
             param: "periode",
             label: "Periode",
-            nilai: periode,
+            nilai: fp.periode,
             bawaan: "semua",
             opsi: Object.entries(PERIODE).map(([value, label]) => ({ value, label })),
             lebar: "w-48",
+            rentang: fp,
           },
         ]}
       />

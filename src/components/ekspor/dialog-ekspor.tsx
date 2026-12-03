@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, FileSpreadsheet } from "lucide-react";
+import { Download, FileSpreadsheet, FileText } from "lucide-react";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { aksiHitungEkspor, aksiSiapkanEkspor } from "@/app/(app)/ekspor-actions";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { RadioCards } from "@/components/ui/radio-group";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
+import { jalurPratinjau } from "@/lib/dokumen";
 import {
   DATA_EKSPOR,
   KOLOM_EKSPOR,
@@ -29,9 +31,16 @@ import {
   type FormatEkspor,
   type PermintaanEksporInput,
 } from "@/lib/ekspor";
-import type { Periode } from "@/lib/schemas/pemeriksaan";
+import type { Periode } from "@/lib/periode";
 
-export type FilterEkspor = { q?: string; status?: string; periode?: Periode; pasienId?: string | null };
+export type FilterEkspor = {
+  q?: string;
+  status?: string;
+  periode?: Periode;
+  dari?: string | null;
+  sampai?: string | null;
+  pasienId?: string | null;
+};
 
 type Props = {
   open: boolean;
@@ -91,6 +100,7 @@ function KotakKolom({
 }
 
 export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterangan }: Props) {
+  const router = useRouter();
   const [data, setData] = React.useState<DataEkspor>(pilihanData[0]);
   const [kolom, setKolom] = React.useState<string[]>(() => kolomBawaan(pilihanData[0]));
   const [nikLengkap, setNikLengkap] = React.useState(false);
@@ -110,8 +120,12 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
     q: filter.q ?? "",
     status: filter.status ?? "",
     periode: filter.periode ?? "semua",
+    dari: filter.dari ?? null,
+    sampai: filter.sampai ?? null,
     pasienId: filter.pasienId ?? null,
   };
+  const bisaLaporan = !pilihanData.includes("pasien");
+  const laporan = format === "pdf";
   const butuhSandi = perluSandi({ data, kolom, pasienId: filter.pasienId ?? null });
 
   const kunciFilter = JSON.stringify(filter);
@@ -152,7 +166,28 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
     setKolom((k) => urut.filter((x) => (x === kode ? v : k.includes(x))));
   };
 
+  const bukaLaporan = async () => {
+    setSibuk(true);
+    setGalat({});
+    try {
+      const r = await aksiSiapkanEkspor(permintaan, butuhSandi ? password : "");
+      if (!r.ok || !r.token || !r.laporan) {
+        setGalat({ umum: r.fieldErrors?.password ? undefined : r.error, password: r.fieldErrors?.password });
+        return;
+      }
+      setPassword("");
+      onOpenChange(false);
+      reset();
+      router.push(jalurPratinjau("laporan", r.token));
+    } catch (err) {
+      setGalat({ umum: pesanGalat(err) });
+    } finally {
+      setSibuk(false);
+    }
+  };
+
   const simpan = async () => {
+    if (laporan) return bukaLaporan();
     const jembatan = typeof window !== "undefined" ? window.brinadental?.ekspor : undefined;
     if (!jembatan) {
       setGalat({ umum: "Ekspor hanya tersedia di aplikasi desktop BrinaDental." });
@@ -283,7 +318,7 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
               label="Format berkas"
               value={format}
               onValueChange={(v) => setFormat(v as FormatEkspor)}
-              className="sm:grid-cols-2"
+              className={bisaLaporan ? "sm:grid-cols-3" : "sm:grid-cols-2"}
               options={[
                 {
                   value: "xlsx",
@@ -291,6 +326,15 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
                   description: "Siap cetak, dengan kop praktik dan tanda tangan dokter",
                 },
                 { value: "csv", label: "CSV", description: "Data mentah untuk diolah aplikasi lain" },
+                ...(bisaLaporan
+                  ? [
+                      {
+                        value: "pdf",
+                        label: "PDF laporan",
+                        description: "Ringkasan periode dan tabel rinci, dengan pratinjau",
+                      },
+                    ]
+                  : []),
               ]}
             />
             {format === "csv" && (
@@ -348,7 +392,15 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
             disabled={kolom.length === 0 || jumlah === null || kosong || (butuhSandi && !password)}
             onClick={() => void simpan()}
           >
-            <Download /> Simpan sebagai…
+            {laporan ? (
+              <>
+                <FileText /> Buka pratinjau
+              </>
+            ) : (
+              <>
+                <Download /> Simpan sebagai…
+              </>
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

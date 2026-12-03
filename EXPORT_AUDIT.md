@@ -5,7 +5,7 @@
 | Tanggal | 3 Desember 2026 |
 | Cakupan | Data Pasien, Detail Pasien, Rekam Medis, Riwayat Pemeriksaan, Tindakan, Pembayaran |
 | Acuan | `PRD.md` (§ audit, § cetak/ekspor, ruang lingkup), `DESIGN_SYSTEM.md` §14, `TECHNICAL_DESIGN.md`, kode di `main` (`8c1c6be`) |
-| Status | Keenam keputusan di §10 disetujui. **P1 (E1–E3) sudah diimplementasikan**, lihat §11. P2 dan P3 belum dikerjakan |
+| Status | Keenam keputusan di §10 disetujui. **P1 (E1–E3) dan P2 (E4–E5) sudah diimplementasikan**, lihat §11 dan §12. P3 belum dikerjakan |
 
 ## 1. Ringkasan
 
@@ -243,3 +243,20 @@ Aturan data: daftar pasien menghitung kunjungan tanpa yang batal; dataset kunjun
 Berkas: `src/lib/csv.ts`, `src/lib/ekspor.ts`, `src/server/ekspor/service.ts`, `src/app/(app)/ekspor-actions.ts`, `src/app/api/internal/ekspor/route.ts`, `electron/services/ekspor.ts`, `src/components/ekspor/dialog-ekspor.tsx`.
 
 Uji: `tests/unit/ekspor.test.ts` (format CSV, injeksi rumus, NIK, validasi), `tests/integration/ekspor.test.ts` (isi per dataset, draf dan batal, jumlah pratinjau sama dengan berkas, audit tanpa data pasien, token sekali pakai), langkah E2E "ekspor" (tiga titik masuk, kata sandi salah/benar, berkas tertulis, audit).
+
+## 12. Status implementasi P2
+
+| Butir | Implementasi |
+|---|---|
+| E5 Rentang tanggal | Periode bersama di `src/lib/periode.ts`: Hari ini, 7 hari terakhir, 30 hari terakhir, **Bulan ini, Bulan lalu, Tahun ini**, Semua waktu, dan **Pilih tanggal** (rentang bebas, parameter `dari` dan `sampai`). Dipakai daftar Riwayat dan Rekam Medis, sehingga yang terlihat sama dengan yang diekspor. Memilih "Pilih tanggal" memunculkan dua kolom tanggal; daftar baru berubah setelah salah satu tanggal diisi. Tanggal dihitung per hari kalender di zona praktik (batas akhir inklusif); tanggal terbalik ditukar. Halaman Audit memakai preset yang sama tanpa rentang bebas |
+| E4 Laporan PDF | Format ketiga **PDF laporan** di dialog Ekspor Riwayat dan Detail Pasien (tidak untuk Data Pasien). "Buka pratinjau" membuka halaman pratinjau dokumen yang sudah ada (`/cetak?jenis=laporan`), sehingga Simpan PDF, Cetak, dan pilihan printer sama dengan dokumen lain. A4 lanskap dengan kop praktik; ringkasan (kunjungan final, pasien, tindakan, total dibayar, tindakan terbanyak, diagnosis terbanyak, pembayaran per metode), lalu tabel rinci sesuai data dan kolom yang dipilih dengan kepala tabel berulang, baris jumlah dan total rupiah, serta blok tanda tangan dokter penanggung jawab |
+
+Aturan laporan: ringkasan hanya dari kunjungan final dan versi berlaku. Kunjungan batal disebut jumlahnya ("n kunjungan batal tidak dihitung"), tampil dengan label Batal di tabel kunjungan, dan tidak masuk total. Draf tidak pernah ikut. Ringkasan dan tabel dibaca dalam satu transaksi REPEATABLE READ. Kata sandi untuk kolom sensitif lintas pasien berlaku sama seperti Excel dan CSV.
+
+Penyimpanan dan audit: permintaan yang disetujui disimpan dengan token acak (berlaku 60 menit, hanya di memori server). Audit `ekspor.pratinjau`, `ekspor.pdf`, dan `ekspor.cetak` berisi data, format, kolom, filter, rentang tanggal, dan jumlah baris, tanpa data pasien. Nama berkas memakai rentang periode, mis. `Laporan-Kunjungan_2026-11-01_2026-11-30.pdf`; Excel dan CSV kini juga begitu bila periodenya dibatasi.
+
+Penyimpangan dari §6: kaki halaman memuat nama praktik, judul, dan periode di kiri serta "Halaman x dari y" di kanan, sama seperti dokumen lain. Filter dan keterangan "rekap praktik, bukan laporan akuntansi" ditulis di bawah kop agar kaki halaman tetap satu baris. Hash SHA-256 belum dicatat untuk PDF, karena berkas ditulis lewat jalur `dokumen:simpan` yang sama dengan dokumen lain.
+
+Berkas: `src/lib/periode.ts`, `src/server/ekspor/laporan.ts`, `src/components/dokumen/laporan.tsx`, `src/components/shell/filter-bar.tsx` (pemilih rentang), serta perubahan kecil di `src/lib/dokumen.ts`, `electron/services/dokumen.ts` (kertas lanskap), dan dialog Ekspor.
+
+Uji: `tests/unit/periode.test.ts` (preset, pergantian tahun, kabisat, URL, label, nama berkas, validasi), `tests/integration/ekspor.test.ts` (ringkasan final/batal, audit laporan, batas rentang di zona praktik untuk daftar, berkas, dan laporan), langkah E2E "laporan periode" (pemilih rentang, PDF lanskap tersimpan, nama berkas, audit).

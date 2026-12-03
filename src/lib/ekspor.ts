@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PEMISAH_CSV } from "./csv";
-import { PERIODE } from "./schemas/pemeriksaan";
+import { bagianNamaPeriode, DAFTAR_PERIODE } from "./periode";
+import { isTanggalValid } from "./time";
 
 /** Definisi ekspor Excel/CSV yang dipakai bersama oleh dialog dan server (EXPORT_AUDIT.md E1–E3). */
 
@@ -160,6 +161,7 @@ export function jenisKolom(kode: string): JenisKolom {
 export const FORMAT_EKSPOR = {
   xlsx: { label: "Excel (.xlsx)", ekstensi: "xlsx" },
   csv: { label: "CSV", ekstensi: "csv" },
+  pdf: { label: "PDF laporan", ekstensi: "pdf" },
 } as const;
 export type FormatEkspor = keyof typeof FORMAT_EKSPOR;
 
@@ -173,18 +175,24 @@ export function adaSensitif(data: DataEkspor, kolom: string[]) {
 
 const STATUS_PASIEN = ["aktif", "nonaktif", "semua"] as const;
 const STATUS_RIWAYAT = ["histori", "FINAL", "BATAL"] as const;
-const PERIODE_KODE = Object.keys(PERIODE) as [keyof typeof PERIODE, ...(keyof typeof PERIODE)[]];
+const tanggalIso = z
+  .string()
+  .refine((v) => isTanggalValid(v), "Tanggal tidak valid")
+  .nullable()
+  .default(null);
 
 export const permintaanEksporSchema = z
   .object({
     data: z.enum(Object.keys(DATA_EKSPOR) as [DataEkspor, ...DataEkspor[]]),
-    format: z.enum(["xlsx", "csv"]).default("xlsx"),
+    format: z.enum(["xlsx", "csv", "pdf"]).default("xlsx"),
     kolom: z.array(z.string().max(40)).min(1, "Pilih minimal satu kolom").max(40),
     pemisah: z.enum(Object.keys(PEMISAH_CSV) as ["titikkoma", "koma"]).default("titikkoma"),
     nikLengkap: z.boolean().default(false),
     q: z.string().trim().max(100).default(""),
     status: z.string().default(""),
-    periode: z.enum(PERIODE_KODE).default("semua"),
+    periode: z.enum(DAFTAR_PERIODE).default("semua"),
+    dari: tanggalIso,
+    sampai: tanggalIso,
     pasienId: z
       .string()
       .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
@@ -198,6 +206,12 @@ export const permintaanEksporSchema = z
     const daftar: readonly string[] = p.data === "pasien" ? STATUS_PASIEN : STATUS_RIWAYAT;
     if (p.status && !daftar.includes(p.status))
       ctx.addIssue({ code: "custom", path: ["status"], message: "Status tidak dikenal" });
+    if (p.periode === "rentang" && !p.dari && !p.sampai)
+      ctx.addIssue({ code: "custom", path: ["dari"], message: "Pilih tanggal awal atau akhir" });
+    if (p.dari && p.sampai && p.dari > p.sampai)
+      ctx.addIssue({ code: "custom", path: ["sampai"], message: "Tanggal akhir sebelum tanggal awal" });
+    if (p.format === "pdf" && p.data === "pasien")
+      ctx.addIssue({ code: "custom", path: ["format"], message: "Laporan PDF hanya untuk riwayat pemeriksaan" });
   });
 
 export type PermintaanEkspor = z.output<typeof permintaanEksporSchema>;
@@ -210,12 +224,24 @@ export function perluSandi(p: Pick<PermintaanEkspor, "data" | "kolom" | "pasienI
 
 export const BATAS_BARIS_EKSPOR = 200_000;
 
+/**
+ * Nama berkas tanpa nama pasien. Ekspor satu pasien memakai Nomor RM; periode yang dibatasi memakai
+ * tanggal awal dan akhirnya, selain itu tanggal ekspor.
+ */
 export function namaBerkasEkspor(
-  p: Pick<PermintaanEkspor, "data"> & { format?: FormatEkspor },
+  p: Pick<PermintaanEkspor, "data"> &
+    Partial<Pick<PermintaanEkspor, "periode" | "dari" | "sampai">> & { format?: FormatEkspor },
   tanggalIso: string,
   nomorRm?: string | null,
 ) {
   const aman = (s: string) => s.replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
-  const ekstensi = FORMAT_EKSPOR[p.format ?? "xlsx"].ekstensi;
-  return `${DATA_EKSPOR[p.data].berkas}${nomorRm ? `_${aman(nomorRm)}` : ""}_${tanggalIso}.${ekstensi}`;
+  const format = p.format ?? "xlsx";
+  const ekstensi = FORMAT_EKSPOR[format].ekstensi;
+  const awalan =
+    format === "pdf" ? DATA_EKSPOR[p.data].berkas.replace(/^Riwayat-/, "Laporan-") : DATA_EKSPOR[p.data].berkas;
+  const periode =
+    p.data === "pasien" || !p.periode
+      ? null
+      : bagianNamaPeriode({ periode: p.periode, dari: p.dari ?? null, sampai: p.sampai ?? null }, tanggalIso);
+  return `${awalan}${nomorRm ? `_${aman(nomorRm)}` : ""}_${periode ?? tanggalIso}.${ekstensi}`;
 }

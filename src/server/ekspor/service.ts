@@ -14,7 +14,8 @@ import {
 } from "@/lib/ekspor";
 import { DomainError } from "@/lib/errors";
 import { JENIS_KELAMIN, LABEL_STATUS_INFO, samarkanNik } from "@/lib/schemas/pasien";
-import { PERIODE, STATUS_PEMERIKSAAN } from "@/lib/schemas/pemeriksaan";
+import { labelPeriode } from "@/lib/periode";
+import { STATUS_PEMERIKSAAN } from "@/lib/schemas/pemeriksaan";
 import { LABEL_METODE, LABEL_STATUS_BAYAR, statusPembayaran, type MetodeBayar } from "@/lib/tagihan";
 import {
   formatTanggal,
@@ -33,9 +34,9 @@ import { whereRiwayat, type StatusRiwayat } from "../riwayat";
 import { tulisXlsx, type NilaiSel } from "./xlsx";
 
 type Tx = Prisma.TransactionClient;
-type Baris = Record<string, NilaiCsv>;
+export type Baris = Record<string, NilaiCsv>;
 
-async function zonaPraktik(): Promise<ZonaPraktik> {
+export async function zonaPraktik(): Promise<ZonaPraktik> {
   const z = (await profilPraktik())?.zonaWaktu;
   return isZonaPraktik(z) ? z : ZONA_DEFAULT;
 }
@@ -45,13 +46,15 @@ function statusPasien(p: PermintaanEkspor) {
 }
 
 /** Diagnosis, tindakan, dan pembayaran hanya dari kunjungan final; kunjungan batal tidak punya isi yang sah. */
-async function wherePemeriksaan(p: PermintaanEkspor) {
+export async function wherePemeriksaan(p: PermintaanEkspor) {
   const status = (p.status || "histori") as StatusRiwayat;
   const hanyaFinal = p.data !== "kunjungan";
   const where = await whereRiwayat({
     q: p.q,
     status: hanyaFinal ? (status === "BATAL" ? "BATAL" : "FINAL") : status,
     periode: p.periode,
+    dari: p.dari,
+    sampai: p.sampai,
     pasienId: p.pasienId ?? undefined,
   });
   if (hanyaFinal && status === "BATAL") return { ...where, id: { in: [] } } satisfies Prisma.PemeriksaanWhereInput;
@@ -295,34 +298,40 @@ async function barisPembayaran(tx: Tx, p: PermintaanEkspor, zona: ZonaPraktik): 
   });
 }
 
-/** Semua baris dibaca dalam satu transaksi REPEATABLE READ: satu titik waktu walau autosave berjalan. */
-async function ambilBaris(p: PermintaanEkspor) {
-  const zona = await zonaPraktik();
-  const baris = await db.$transaction(
-    (tx) => {
-      switch (p.data) {
-        case "pasien":
-          return barisPasien(tx, p, zona);
-        case "kunjungan":
-          return barisKunjungan(tx, p, zona);
-        case "diagnosis":
-        case "tindakan":
-          return barisDiagnosisAtauTindakan(tx, p, zona, p.data);
-        case "pembayaran":
-          return barisPembayaran(tx, p, zona);
-      }
-    },
-    { isolationLevel: "RepeatableRead", timeout: 120_000, maxWait: 10_000 },
-  );
-  if (baris.length > BATAS_BARIS_EKSPOR)
+/** Baris berkas untuk permintaan, dibaca dalam transaksi pemanggil. */
+export function bacaBaris(tx: Tx, p: PermintaanEkspor, zona: ZonaPraktik): Promise<Baris[]> {
+  switch (p.data) {
+    case "pasien":
+      return barisPasien(tx, p, zona);
+    case "kunjungan":
+      return barisKunjungan(tx, p, zona);
+    case "diagnosis":
+    case "tindakan":
+      return barisDiagnosisAtauTindakan(tx, p, zona, p.data);
+    case "pembayaran":
+      return barisPembayaran(tx, p, zona);
+  }
+}
+
+export const OPSI_BACA = { isolationLevel: "RepeatableRead", timeout: 120_000, maxWait: 10_000 } as const;
+
+export function cekBatasBaris(jumlah: number) {
+  if (jumlah > BATAS_BARIS_EKSPOR)
     throw new DomainError(
       "VALIDASI",
       `Lebih dari ${BATAS_BARIS_EKSPOR.toLocaleString("id-ID")} baris. Persempit periode atau filter.`,
     );
+}
+
+/** Semua baris dibaca dalam satu transaksi REPEATABLE READ: satu titik waktu walau autosave berjalan. */
+async function ambilBaris(p: PermintaanEkspor) {
+  const zona = await zonaPraktik();
+  const baris = await db.$transaction((tx) => bacaBaris(tx, p, zona), OPSI_BACA);
+  cekBatasBaris(baris.length);
   return { baris, zona };
 }
 
-function kolomDipilih(p: PermintaanEkspor) {
+export function kolomDipilih(p: PermintaanEkspor) {
   return KOLOM_EKSPOR[p.data].filter((x) => p.kolom.includes(x.kode));
 }
 
@@ -354,7 +363,7 @@ const LABEL_STATUS_PASIEN: Record<string, string> = {
   semua: "Semua pasien",
 };
 
-async function keteranganFilter(p: PermintaanEkspor) {
+export async function keteranganFilter(p: PermintaanEkspor) {
   const bagian: string[] = [];
   if (p.pasienId) {
     const ps = await db.pasien.findUnique({ where: { id: p.pasienId }, select: { nama: true, nomorRm: true } });
@@ -362,7 +371,7 @@ async function keteranganFilter(p: PermintaanEkspor) {
   } else if (p.data === "pasien") bagian.push(`Status: ${LABEL_STATUS_PASIEN[statusPasien(p)]}`);
   if (p.data !== "pasien") {
     bagian.push(`Status: ${LABEL_STATUS_RIWAYAT[p.status || "histori"] ?? "Final dan batal"}`);
-    bagian.push(`Periode: ${PERIODE[p.periode]}`);
+    bagian.push(`Periode: ${labelPeriode(p, tanggalKey(new Date(), await zonaPraktik()))}`);
   }
   if (p.q) bagian.push(`Pencarian: \u201c${p.q}\u201d`);
   return bagian.join(" \u00b7 ");
@@ -409,6 +418,7 @@ export async function buatXlsx(p: PermintaanEkspor) {
 }
 
 export async function buatBerkas(p: PermintaanEkspor) {
+  if (p.format === "pdf") throw new DomainError("VALIDASI", "Laporan PDF dibuat lewat pratinjau dokumen.");
   if (p.format === "xlsx") return buatXlsx(p);
   const { isi, jumlah } = await buatCsv(p);
   return { isi: Buffer.from(isi, "utf8"), jumlah };
@@ -483,6 +493,7 @@ export function ringkasanAuditEkspor(p: PermintaanEkspor) {
     filter: {
       status: p.status || (p.data === "pasien" ? "aktif" : "histori"),
       periode: p.periode,
+      ...(p.periode === "rentang" ? { dari: p.dari, sampai: p.sampai } : {}),
       pencarian: p.q ? true : false,
       satuPasien: !!p.pasienId,
     },

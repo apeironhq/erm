@@ -40,6 +40,7 @@ const IKON: Record<JenisDokumen, LucideIcon | typeof IkonGigi> = {
   tindakan: Stethoscope,
   pembayaran: ReceiptText,
   consent: FileSignature,
+  laporan: FileSpreadsheet,
 };
 
 export type ItemDokumen = {

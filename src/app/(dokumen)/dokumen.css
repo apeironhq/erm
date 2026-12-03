@@ -709,3 +709,136 @@ body:has(.dk-dokumen, .dk-struk) [data-sonner-toaster] {
   gap: 2mm;
   font-variant-numeric: tabular-nums;
 }
+
+/* Laporan periode: A4 lanskap, ringkasan di atas, tabel rinci di bawah. */
+.dk-dokumen[data-kertas="a4-lanskap"] {
+  max-width: 269mm;
+  font-size: 8.5pt;
+}
+
+@media screen {
+  .dk-dokumen[data-kertas="a4-lanskap"] {
+    max-width: 297mm;
+  }
+}
+
+.dk-laporan-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5mm;
+  font-size: 9pt;
+}
+
+.dk-statistik {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3mm;
+  margin: 0;
+}
+
+.dk-statistik > div {
+  padding: 2.5mm 3.5mm;
+  border: 0.3mm solid var(--dk-garis);
+  border-radius: 2mm;
+}
+
+.dk-statistik dt {
+  color: var(--muted-foreground);
+  font-size: 8pt;
+}
+
+.dk-statistik dd {
+  margin: 0.5mm 0 0;
+  font-size: 14pt;
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-statistik p {
+  margin: 0.5mm 0 0;
+  color: var(--muted-foreground);
+  font-size: 7.5pt;
+}
+
+.dk-rekap {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6mm;
+  align-items: start;
+}
+
+.dk-rekap-daftar > * + * {
+  margin-top: 1.5mm;
+}
+
+.dk-rekap-daftar .dk-tabel {
+  font-size: 8.5pt;
+}
+
+.dk-tabel-laporan {
+  font-size: 8pt;
+}
+
+.dk-tabel-laporan th,
+.dk-tabel-laporan td {
+  padding: 1.2mm 1.8mm;
+}
+
+.dk-tabel-laporan .dk-kode {
+  font-size: 7.5pt;
+}
+
+.dk-tanggal {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-tabel-laporan tr[data-batal] td {
+  color: var(--muted-foreground);
+}
+
+.dk-tabel tfoot td {
+  padding-top: 2mm;
+  border-top: 0.4mm solid var(--foreground);
+  border-bottom: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dk-ttd-laporan {
+  width: 70mm;
+  margin-left: auto;
+  text-align: center;
+  break-inside: avoid;
+}
+
+.dk-ttd-laporan p {
+  margin: 0;
+}
+
+.dk-ttd-laporan-ruang {
+  height: 20mm;
+}
+
+.dk-ttd-laporan-nama {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.8mm;
+}
+
+/* Kolom yang tidak boleh terpotong: nama tetap terbaca, jam satu baris. */
+.dk-tabel-laporan th[data-kolom="nama"] {
+  min-width: 30mm;
+}
+
+.dk-tabel-laporan [data-kolom="jam"],
+.dk-tabel-laporan [data-kolom="nomorRm"],
+.dk-tabel-laporan [data-kolom="nomorTransaksi"] {
+  white-space: nowrap;
+}
+
+/* Di tabel lebar, kata utuh dipindah ke baris baru, bukan dipotong per huruf ("sebagia/n"). */
+.dk-tabel-laporan td {
+  overflow-wrap: break-word;
+}

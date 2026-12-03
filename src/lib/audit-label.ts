@@ -62,6 +62,9 @@ const LABEL: Record<string, string> = {
   "dokumen.pdf": "Dokumen disimpan sebagai PDF",
   "ekspor.csv": "Data diekspor ke CSV",
   "ekspor.xlsx": "Data diekspor ke Excel",
+  "ekspor.pratinjau": "Laporan periode dipratinjau",
+  "ekspor.pdf": "Laporan periode disimpan sebagai PDF",
+  "ekspor.cetak": "Laporan periode dicetak",
   "ekspor.autentikasi_gagal": "Kata sandi salah saat ekspor",
 };
 

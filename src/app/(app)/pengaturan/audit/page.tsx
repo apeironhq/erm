@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { labelAudit, ringkasAudit } from "@/lib/audit-label";
-import { PERIODE, type Periode } from "@/lib/schemas/pemeriksaan";
+import { PERIODE, PERIODE_PRESET, type Periode } from "@/lib/periode";
 import { formatJam, formatTanggal, isZonaPraktik, ZONA_DEFAULT } from "@/lib/time";
 import { daftarAudit, KATEGORI_AUDIT, type KategoriAudit } from "@/server/audit-daftar";
 import { profilPraktik } from "@/server/profil";
@@ -19,7 +19,7 @@ type Params = Promise<{ kategori?: string; periode?: string; sebelum?: string }>
 export default async function AuditPage({ searchParams }: { searchParams: Params }) {
   const sp = await searchParams;
   const kategori = (sp.kategori && sp.kategori in KATEGORI_AUDIT ? sp.kategori : "semua") as KategoriAudit;
-  const periode = (sp.periode && sp.periode in PERIODE ? sp.periode : "minggu") as Periode;
+  const periode = (PERIODE_PRESET as string[]).includes(sp.periode ?? "") ? (sp.periode as Periode) : "minggu";
   const sebelum = sp.sebelum && /^[0-9]{1,18}$/.test(sp.sebelum) ? BigInt(sp.sebelum) : null;
   const [hasil, profil] = await Promise.all([daftarAudit({ kategori, periode, sebelum }), profilPraktik()]);
   const zona = isZonaPraktik(profil?.zonaWaktu) ? profil.zonaWaktu : ZONA_DEFAULT;
@@ -65,7 +65,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Params
             label: "Periode",
             nilai: periode,
             bawaan: "minggu",
-            opsi: Object.entries(PERIODE).map(([value, label]) => ({ value, label })),
+            opsi: PERIODE_PRESET.map((value) => ({ value, label: PERIODE[value] })),
             lebar: "w-48",
           },
         ]}

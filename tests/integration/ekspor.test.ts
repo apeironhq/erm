@@ -8,7 +8,7 @@ import { kolomBawaan, permintaanEksporSchema, type PermintaanEksporInput } from 
 import { pasienSchema } from "@/lib/schemas/pasien";
 import { pembayaranSchema } from "@/lib/schemas/pembayaran";
 import { drafSchema, type DrafInput } from "@/lib/schemas/pemeriksaan";
-import { tanggalKey } from "@/lib/time";
+import { addHari, tanggalKey } from "@/lib/time";
 
 let url: string;
 let pem: typeof import("@/server/pemeriksaan/service");
@@ -281,6 +281,82 @@ describe("ekspor CSV (E1–E3)", () => {
     expect(sheet).toContain('state="frozen"');
     expect(sheet).toContain("<autoFilter");
     expect(f["xl/workbook.xml"]).toContain("_xlnm.Print_Titles");
+  });
+});
+
+describe("laporan periode dan rentang tanggal (E4–E5)", () => {
+  it("laporan PDF: ringkasan hanya dari kunjungan final, batal dihitung terpisah, audit tanpa data pasien", async () => {
+    const lap = await import("@/server/ekspor/laporan");
+    expect(() => lap.siapkanLaporan(minta({ data: "kunjungan", kolom: ["nama"] }))).toThrow(/tidak valid/);
+    const p = minta({ data: "kunjungan", format: "pdf", kolom: kolomBawaan("kunjungan") });
+    const { token } = lap.siapkanLaporan(p);
+    const d = (await lap.muatLaporan(token))!;
+    expect(d.judul).toBe("Laporan Kunjungan");
+    expect(d.baris).toHaveLength(3);
+    expect(d.ringkasan).toMatchObject({ kunjungan: 2, pasien: 2, batal: 1, tindakan: 2, dibayar: 150000 });
+    expect(d.ringkasan.tindakanTop).toEqual([{ nama: "Tambal komposit", jumlah: 2 }]);
+    expect(d.ringkasan.diagnosisTop).toHaveLength(3);
+    expect(d.ringkasan.metode).toEqual([{ label: "Tunai", jumlah: 1, total: 150000 }]);
+    // Hanya final: filter Batal tidak punya ringkasan, filter Final tidak menghitung batal.
+    const batal = lap.siapkanLaporan(minta({ ...p, status: "BATAL" }));
+    expect((await lap.muatLaporan(batal.token))!.ringkasan).toMatchObject({ kunjungan: 0, batal: 1, dibayar: 0 });
+    const final = lap.siapkanLaporan(minta({ ...p, status: "FINAL" }));
+    expect((await lap.muatLaporan(final.token))!.ringkasan).toMatchObject({ kunjungan: 2, batal: 0 });
+
+    const info = (await lap.infoLaporan(token))!;
+    expect(info.namaBerkas).toBe(`Laporan-Kunjungan_${hariIni}.pdf`);
+    expect(info.kembali).toBe("/riwayat");
+    expect(await lap.muatLaporan("00000000-0000-4000-8000-000000000000")).toBeNull();
+
+    expect(await lap.catatLaporan(token, "pdf")).toBe(true);
+    const [log] = await sql<{ ringkasan: Record<string, unknown> }>(
+      `SELECT ringkasan FROM audit_log WHERE aksi = 'ekspor.pdf' ORDER BY seq DESC LIMIT 1`,
+    );
+    expect(log.ringkasan).toMatchObject({ data: "kunjungan", format: "pdf", baris: 3, filter: { periode: "semua" } });
+    expect(JSON.stringify(log.ringkasan)).not.toContain("Pasien Ekspor");
+  });
+
+  it("rentang tanggal membatasi daftar, berkas, dan laporan di zona praktik", async () => {
+    const lalu = new Date(Date.now() - 40 * 86_400_000);
+    const tanggalLalu = tanggalKey(lalu, "Asia/Jakarta");
+    const k = await kunjungan(b, { waktuKunjungan: lalu.toISOString() });
+    await sah.finalisasiPemeriksaan(k.id, k.revisi);
+
+    const semua = await ekspor.hitungEkspor(minta({ data: "kunjungan", kolom: ["nama"] }));
+    expect(semua.baris).toBe(4);
+    const tigaPuluh = await ekspor.hitungEkspor(minta({ data: "kunjungan", kolom: ["nama"], periode: "bulan" }));
+    expect(tigaPuluh.baris).toBe(3);
+    const satuHari = minta({
+      data: "kunjungan",
+      kolom: ["tanggal", "nama"],
+      periode: "rentang",
+      dari: tanggalLalu,
+      sampai: tanggalLalu,
+    });
+    expect((await ekspor.hitungEkspor(satuHari)).baris).toBe(1);
+    const { isi } = await ekspor.buatCsv({ ...satuHari, format: "csv" });
+    expect(isi).toContain(`${tanggalLalu};Pasien Ekspor B`);
+    // Sampai sehari sebelumnya: kunjungan pada tanggal itu tidak ikut (batas akhir inklusif per tanggal).
+    const sebelum = minta({ ...satuHari, dari: null, sampai: addHari(tanggalLalu, -1) });
+    expect((await ekspor.hitungEkspor(sebelum)).baris).toBe(0);
+    const sejak = minta({ ...satuHari, dari: addHari(tanggalLalu, 1), sampai: null });
+    expect((await ekspor.hitungEkspor(sejak)).baris).toBe(3);
+
+    const riwayat = await import("@/server/riwayat");
+    const daftar = await riwayat.daftarRiwayat({
+      status: "histori",
+      periode: "rentang",
+      dari: tanggalLalu,
+      sampai: tanggalLalu,
+    });
+    expect(daftar.data.map((x) => x.id)).toEqual([k.id]);
+
+    const lap = await import("@/server/ekspor/laporan");
+    const { token } = lap.siapkanLaporan(minta({ ...satuHari, format: "pdf" }));
+    const d = (await lap.muatLaporan(token))!;
+    expect(d.ringkasan).toMatchObject({ kunjungan: 1, pasien: 1, batal: 0 });
+    expect(d.rentang).toEqual({ dari: tanggalLalu, sampai: tanggalLalu });
+    expect((await lap.infoLaporan(token))!.namaBerkas).toBe(`Laporan-Kunjungan_${tanggalLalu}.pdf`);
   });
 });
 

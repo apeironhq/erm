@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { batasPeriode } from "./riwayat";
+import { waktuPeriode } from "./riwayat";
 import { db } from "./db";
 import type { Periode } from "@/lib/schemas/pemeriksaan";
 
@@ -26,8 +26,8 @@ export async function daftarAudit(f: { kategori: KategoriAudit; periode: Periode
   const where: Prisma.AuditLogWhereInput = {};
   const awalan = KATEGORI_AUDIT[f.kategori].awalan;
   if (awalan.length) where.OR = awalan.map((a) => ({ aksi: { startsWith: a } }));
-  const sejak = await batasPeriode(f.periode);
-  if (sejak) where.waktu = { gte: sejak };
+  const waktu = await waktuPeriode({ periode: f.periode });
+  if (waktu) where.waktu = waktu;
   if (f.sebelum !== null) where.seq = { lt: f.sebelum };
   const rows = await db.auditLog.findMany({
     where,

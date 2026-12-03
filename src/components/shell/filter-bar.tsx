@@ -3,6 +3,7 @@
 import { Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as React from "react";
+import { DateInput } from "@/components/ui/date-input";
 import { fieldBase } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/cn";
@@ -16,6 +17,8 @@ type Pilihan = {
   opsi: { value: string; label: string }[];
   label: string;
   lebar?: string;
+  /** Pilihan "rentang" memunculkan dua kolom tanggal (parameter dari dan sampai). */
+  rentang?: { dari: string | null; sampai: string | null };
 };
 
 type Props = {
@@ -113,19 +116,95 @@ export function FilterBar({
           </button>
         )}
       </div>
-      {pilihan.map((p) => (
-        <Select
-          key={p.param}
-          aria-label={p.label}
-          value={p.nilai}
-          onValueChange={(v) => navigasi({ [p.param]: v === p.bawaan ? "" : v })}
-          options={p.opsi}
-          className={p.lebar ?? "w-44"}
-        />
-      ))}
+      {pilihan.map((p) =>
+        p.rentang ? (
+          <PilihPeriode key={p.param} p={p} rentang={p.rentang} navigasi={navigasi} />
+        ) : (
+          <Select
+            key={p.param}
+            aria-label={p.label}
+            value={p.nilai}
+            onValueChange={(v) => navigasi({ [p.param]: v === p.bawaan ? "" : v })}
+            options={p.opsi}
+            className={p.lebar ?? "w-44"}
+          />
+        ),
+      )}
       <span aria-live="polite" className="sr-only">
         {pending ? "Memuat…" : ""}
       </span>
+    </div>
+  );
+}
+
+/**
+ * Pilihan periode dengan rentang bebas. Memilih "rentang" belum mengubah daftar; daftar baru berubah
+ * setelah salah satu tanggal diisi, sehingga tidak ada keadaan rentang tanpa tanggal di URL.
+ */
+function PilihPeriode({
+  p,
+  rentang,
+  navigasi,
+}: {
+  p: Pilihan;
+  rentang: { dari: string | null; sampai: string | null };
+  navigasi: (patch: Record<string, string>) => void;
+}) {
+  const [terbuka, setTerbuka] = React.useState(p.nilai === "rentang");
+  const [nilaiLalu, setNilaiLalu] = React.useState(p.nilai);
+  if (p.nilai !== nilaiLalu) {
+    setNilaiLalu(p.nilai);
+    setTerbuka(p.nilai === "rentang");
+  }
+  const id = React.useId();
+  const ubah = (dari: string | null, sampai: string | null) =>
+    navigasi({ [p.param]: dari || sampai ? "rentang" : "", dari: dari ?? "", sampai: sampai ?? "" });
+
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-pilih-periode="">
+      <Select
+        aria-label={p.label}
+        value={terbuka ? "rentang" : p.nilai}
+        onValueChange={(v) => {
+          if (v === "rentang") {
+            setTerbuka(true);
+            return;
+          }
+          setTerbuka(false);
+          navigasi({ [p.param]: v === p.bawaan ? "" : v, dari: "", sampai: "" });
+        }}
+        options={p.opsi}
+        className={p.lebar ?? "w-44"}
+      />
+      {terbuka && (
+        <div role="group" aria-label="Rentang tanggal" className="flex items-center gap-2" data-rentang-tanggal="">
+          <label htmlFor={`${id}-dari`} className="sr-only">
+            Dari tanggal
+          </label>
+          <DateInput
+            id={`${id}-dari`}
+            value={rentang.dari}
+            onValueChange={(v) => ubah(v, rentang.sampai)}
+            fromYear={2000}
+            toYear={new Date().getFullYear() + 1}
+            className="w-40"
+          />
+          <span aria-hidden className="text-muted-foreground">
+            &ndash;
+          </span>
+          <label htmlFor={`${id}-sampai`} className="sr-only">
+            Sampai tanggal
+          </label>
+          <DateInput
+            id={`${id}-sampai`}
+            value={rentang.sampai}
+            onValueChange={(v) => ubah(rentang.dari, v)}
+            fromYear={2000}
+            toYear={new Date().getFullYear() + 1}
+            className="w-40"
+          />
+        </div>
+      )}
     </div>
   );
 }

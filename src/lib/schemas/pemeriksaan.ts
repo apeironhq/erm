@@ -72,10 +72,4 @@ export type DrafData = z.output<typeof drafSchema>;
 export const STATUS_PEMERIKSAAN = { DRAF: "Draf", FINAL: "Final", BATAL: "Batal" } as const;
 export type StatusPemeriksaan = keyof typeof STATUS_PEMERIKSAAN;
 
-export const PERIODE = {
-  hari: "Hari ini",
-  minggu: "7 hari terakhir",
-  bulan: "30 hari terakhir",
-  semua: "Semua waktu",
-} as const;
-export type Periode = keyof typeof PERIODE;
+export { PERIODE, type Periode } from "../periode";

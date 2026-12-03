@@ -2057,6 +2057,93 @@ try {
     await page.goto(`${origin}/dashboard`);
   });
 
+  await step("laporan periode: rentang tanggal di filter dan PDF laporan lanskap (E4–E5)", async () => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), "bd-e2e-laporan-"));
+    const kunci = (d) => d.toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+    const hari = kunci(new Date());
+    const awal = kunci(new Date(Date.now() - 400 * 86_400_000));
+    const tampil = (iso) => iso.split("-").reverse().join("/");
+
+    // Rentang bebas: memilih "Pilih tanggal" baru memunculkan kolom tanggal, daftar berubah setelah tanggal diisi.
+    await page.goto(`${origin}/riwayat`);
+    await page.getByRole("combobox", { name: "Periode" }).click();
+    await page.getByRole("option", { name: "Pilih tanggal" }).click();
+    const rentang = page.locator("[data-rentang-tanggal]");
+    await rentang.waitFor();
+    assert(!/periode=/.test(page.url()), "periode rentang tanpa tanggal masuk ke URL");
+    await page.getByLabel("Dari tanggal").fill(tampil(awal));
+    await page.getByLabel("Dari tanggal").press("Enter");
+    await page.waitForURL(new RegExp(`periode=rentang&dari=${awal}`));
+    await page.getByLabel("Sampai tanggal").fill(tampil(hari));
+    await page.getByLabel("Sampai tanggal").press("Enter");
+    await page.waitForURL(new RegExp(`sampai=${hari}`));
+    await page.locator("[data-riwayat]").first().waitFor();
+    await page.screenshot({ path: path.join(evidence, "riwayat-rentang.png") });
+    // Rentang di masa depan mengosongkan daftar; keterangan ekspor menyebut rentangnya.
+    await page.goto(`${origin}/riwayat?periode=rentang&dari=2099-01-01&sampai=2099-01-31`);
+    await page.getByText("Tidak ada riwayat yang cocok").waitFor();
+    await page.goto(`${origin}/rekam-medis?periode=bulanIni`);
+    await page.getByRole("combobox", { name: "Periode" }).getByText("Bulan ini").waitFor();
+
+    // Laporan PDF dari dialog Ekspor, mengikuti rentang daftar.
+    await page.goto(`${origin}/riwayat?periode=rentang&dari=${awal}&sampai=${hari}`);
+    await page.getByRole("button", { name: "Ekspor", exact: true }).click();
+    const dialog = page.locator("[data-dialog-ekspor]");
+    await dialog.waitFor();
+    await dialog.getByText(new RegExp(`Mengikuti filter daftar: .*${Number(hari.slice(8))}`)).waitFor();
+    await page.waitForFunction(() => {
+      const el = document.querySelector("[data-jumlah-ekspor]");
+      return el && !/Menghitung/.test(el.textContent ?? "");
+    });
+    await dialog.getByRole("radio", { name: /^PDF laporan/ }).click();
+    await page.screenshot({ path: path.join(evidence, "ekspor-dialog-pdf.png") });
+    await dialog.getByRole("button", { name: "Buka pratinjau" }).click();
+    await page.waitForURL(/\/cetak\?jenis=laporan&id=/);
+    await page.locator('[data-pratinjau-dokumen="siap"]').waitFor({ timeout: 60_000 });
+    await page.locator('canvas[data-halaman="1"][data-siap="1"]').waitFor({ timeout: 30_000 });
+    await page.getByRole("heading", { name: "Laporan Kunjungan" }).waitFor();
+    const tangkap = await app.evaluate(async ({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.isVisible());
+      return (await w.webContents.capturePage()).toPNG().toString("base64");
+    });
+    await writeFile(path.join(evidence, "laporan-pratinjau.png"), Buffer.from(tangkap, "base64"));
+
+    const fPdf = path.join(folder, "laporan.pdf");
+    await app.evaluate(({ dialog }, f) => {
+      globalThis.__bdNamaAwal = null;
+      dialog.showSaveDialog = async (...a) => {
+        globalThis.__bdNamaAwal = (a.at(-1) ?? {}).defaultPath ?? null;
+        return { canceled: false, filePath: f };
+      };
+    }, fPdf);
+    await page.getByRole("button", { name: "Simpan PDF" }).click();
+    await page.getByText("PDF tersimpan").first().waitFor();
+    const pdf = await readFile(fPdf);
+    assert(pdf.subarray(0, 5).toString() === "%PDF-", "laporan bukan PDF");
+    const kotak = /\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(pdf.toString("latin1"));
+    assert(kotak && Number(kotak[1]) > Number(kotak[2]), `laporan bukan lanskap: ${kotak?.[0]}`);
+    const namaAwal = await app.evaluate(() => globalThis.__bdNamaAwal);
+    assert((namaAwal ?? "").endsWith(`Laporan-Kunjungan_${awal}_${hari}.pdf`), `nama berkas laporan: ${namaAwal}`);
+
+    const log = await sql(
+      app,
+      "SELECT aksi, ringkasan FROM audit_log WHERE aksi IN ('ekspor.pratinjau', 'ekspor.pdf') ORDER BY seq",
+    );
+    assert(
+      log.map((r) => r.aksi).join(",") === "ekspor.pratinjau,ekspor.pdf",
+      `audit laporan ${log.map((r) => r.aksi)}`,
+    );
+    const r = log.at(-1).ringkasan;
+    assert(
+      r.format === "pdf" && r.rentang?.dari === awal && r.rentang?.sampai === hari && r.baris > 0,
+      JSON.stringify(r),
+    );
+    const namaPasien = (await sql(app, "SELECT nama FROM pasien")).map((x) => x.nama);
+    assert(!namaPasien.some((x) => JSON.stringify(r).includes(x)), "audit laporan memuat nama pasien");
+    await rm(folder, { recursive: true, force: true });
+    await page.goto(`${origin}/dashboard`);
+  });
+
   await step("master: tindakan, kondisi gigi, dan impor ICD-10 tanpa mengubah histori", async () => {
     await page.goto(`${origin}/master?tab=tindakan`);
     await page.getByRole("button", { name: "Tambah tindakan" }).click();

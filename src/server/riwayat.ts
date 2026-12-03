@@ -1,7 +1,7 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import type { Periode } from "@/lib/schemas/pemeriksaan";
-import { awalHari, isZonaPraktik, tanggalKey, ZONA_DEFAULT, type ZonaPraktik } from "@/lib/time";
+import { rentangTanggal, type FilterPeriode, type Periode } from "@/lib/periode";
+import { addHari, awalHari, isZonaPraktik, tanggalKey, ZONA_DEFAULT, type ZonaPraktik } from "@/lib/time";
 import { daftarConsent } from "./consent/service";
 import { db } from "./db";
 import { dariTanggal } from "./pasien/service";
@@ -15,6 +15,8 @@ export type FilterRiwayat = {
   q?: string;
   status: StatusRiwayat;
   periode: Periode;
+  dari?: string | null;
+  sampai?: string | null;
   pasienId?: string;
   cursor?: string | null;
   ukuran?: number;
@@ -27,21 +29,32 @@ async function zonaPraktik(): Promise<ZonaPraktik> {
   return isZonaPraktik(z) ? z : ZONA_DEFAULT;
 }
 
-export async function batasPeriode(periode: Periode) {
-  if (periode === "semua") return null;
+/** Batas waktu [gte, lt) untuk periode di zona praktik; null bila tidak dibatasi. */
+export async function waktuPeriode(
+  f: Pick<FilterPeriode, "periode"> & Partial<FilterPeriode>,
+): Promise<{ gte?: Date; lt?: Date } | null> {
+  if (f.periode === "semua") return null;
   const zona = await zonaPraktik();
-  const mundur = { hari: 0, minggu: 6, bulan: 29 }[periode];
-  return new Date(awalHari(tanggalKey(new Date(), zona), zona).getTime() - mundur * 86_400_000);
+  const r = rentangTanggal(
+    { periode: f.periode, dari: f.dari ?? null, sampai: f.sampai ?? null },
+    tanggalKey(new Date(), zona),
+  );
+  const batas: { gte?: Date; lt?: Date } = {};
+  if (r.dari) batas.gte = awalHari(r.dari, zona);
+  if (r.sampai) batas.lt = awalHari(addHari(r.sampai, 1), zona);
+  return batas.gte || batas.lt ? batas : null;
 }
 
 /** Filter daftar Riwayat; dipakai juga oleh ekspor agar isi berkas sama dengan yang terlihat. */
-export async function whereRiwayat(f: Pick<FilterRiwayat, "q" | "status" | "periode" | "pasienId">) {
+export async function whereRiwayat(
+  f: Pick<FilterRiwayat, "q" | "status" | "periode" | "dari" | "sampai" | "pasienId">,
+) {
   const where: Prisma.PemeriksaanWhereInput = {};
   if (f.status === "histori") where.status = { in: ["FINAL", "BATAL"] };
   else if (f.status !== "semua") where.status = f.status;
   if (f.pasienId) where.pasienId = f.pasienId;
-  const sejak = await batasPeriode(f.periode);
-  if (sejak) where.waktuKunjungan = { gte: sejak };
+  const waktu = await waktuPeriode(f);
+  if (waktu) where.waktuKunjungan = waktu;
   const q = f.q?.trim();
   if (q) {
     where.pasien = {

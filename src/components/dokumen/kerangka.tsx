@@ -23,10 +23,12 @@ const TANDA_AIR: Partial<Record<StatusDokumen, string>> = {
 };
 
 type Props = {
-  kertas?: "a4" | "a5";
+  kertas?: "a4" | "a5" | "a4-lanskap";
   kop: KopDokumen;
   judul: string;
   nomor: string;
+  /** Nomor dokumen ditulis huruf mono; matikan untuk teks biasa seperti periode laporan. */
+  nomorMono?: boolean;
   status: StatusDokumen;
   keteranganStatus?: React.ReactNode;
   dicetak: Date;
@@ -38,6 +40,7 @@ export function KerangkaDokumen({
   kop,
   judul,
   nomor,
+  nomorMono = true,
   status,
   keteranganStatus,
   dicetak,
@@ -46,7 +49,12 @@ export function KerangkaDokumen({
   const zona = zonaDari(kop);
   const tandaAir = TANDA_AIR[status];
   const kakiKiri = `${kop.namaPraktik} \u00B7 ${judul} \u00B7 ${nomor}${tandaAir ? ` \u00B7 ${tandaAir}` : ""}`;
-  const halaman = kertas === "a5" ? "@page { size: A5; margin: 11mm 11mm 14mm; } " : "";
+  const halaman =
+    kertas === "a5"
+      ? "@page { size: A5; margin: 11mm 11mm 14mm; } "
+      : kertas === "a4-lanskap"
+        ? "@page { size: A4 landscape; margin: 13mm 14mm 15mm; } "
+        : "";
   const css = `${halaman}@page { @bottom-left { content: ${stringCss(kakiKiri)}; font-family: "Plus Jakarta Sans", sans-serif; font-size: 7.5pt; color: #526266; vertical-align: top; padding-top: 3mm; } @bottom-right { content: "Halaman " counter(page) " dari " counter(pages); font-family: "Plus Jakarta Sans", sans-serif; font-size: 7.5pt; color: #526266; vertical-align: top; padding-top: 3mm; } }`;
   return (
     <article className="dk-dokumen" data-dokumen-status={status} data-kertas={kertas}>
@@ -74,7 +82,7 @@ export function KerangkaDokumen({
           </div>
           <div className="dk-judul-dok">
             <h1>{judul}</h1>
-            <div className="dk-meta dk-mono">{nomor}</div>
+            <div className={nomorMono ? "dk-meta dk-mono" : "dk-meta"}>{nomor}</div>
             <div className="dk-meta">Dicetak {waktuLengkap(dicetak, zona)}</div>
           </div>
         </header>

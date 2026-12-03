@@ -1,6 +1,6 @@
 import type { UkuranKertas } from "./kuitansi";
 
-export type CakupanDokumen = "pasien" | "pemeriksaan" | "consent";
+export type CakupanDokumen = "pasien" | "pemeriksaan" | "consent" | "laporan";
 
 export const JENIS_DOKUMEN = {
   identitas: { judul: "Identitas pasien", cakupan: "pasien" },
@@ -13,6 +13,7 @@ export const JENIS_DOKUMEN = {
   tindakan: { judul: "Rincian tindakan", cakupan: "pemeriksaan" },
   pembayaran: { judul: "Bukti pembayaran", cakupan: "pemeriksaan" },
   consent: { judul: "Informed consent", cakupan: "consent" },
+  laporan: { judul: "Laporan periode", cakupan: "laporan" },
 } as const satisfies Record<string, { judul: string; cakupan: CakupanDokumen }>;
 
 export type JenisDokumen = keyof typeof JENIS_DOKUMEN;
@@ -48,6 +49,11 @@ export function jalurPratinjau(jenis: JenisDokumen, id: string, versi?: number |
 
 export const POLA_JALUR_DOKUMEN =
   /^\/dokumen\/([a-z-]+)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\?(versi=[0-9]{1,3}|ukuran=(58|80|a5|a4)))?$/;
+
+/** Laporan periode dicetak A4 lanskap agar tabel rinci muat. */
+export function lanskapDariJalur(jalur: string) {
+  return POLA_JALUR_DOKUMEN.exec(jalur)?.[1] === "laporan";
+}
 
 export function ukuranDariJalur(jalur: string): UkuranKertas | null {
   const m = POLA_JALUR_DOKUMEN.exec(jalur);
