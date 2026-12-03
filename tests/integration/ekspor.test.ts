@@ -1,3 +1,5 @@
+import { writeFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 import { Client } from "pg";
 import { beforeAll, describe, expect, it } from "vitest";
 import { entriSintetis, importIcd10 } from "../../scripts/icd10.mjs";
@@ -212,17 +214,20 @@ describe("ekspor CSV (E1–E3)", () => {
   it("audit mencatat ringkasan dan hash tanpa data pasien; token sekali pakai", async () => {
     const p = minta({ data: "kunjungan", kolom: ["nama", "nik"], pasienId: a, q: "Ekspor A" });
     const { token, nama } = await ekspor.siapkanEkspor(p);
-    expect(nama).toMatch(/^Riwayat-Kunjungan_P-0001_\d{4}-\d{2}-\d{2}\.csv$/);
-    const isi = await ekspor.isiEkspor(token);
-    await ekspor.selesaikanEkspor(token, { nama, ukuran: Buffer.byteLength(isi), sha256: ekspor.sha256(isi) });
+    expect(nama).toMatch(/^Riwayat-Kunjungan_P-0001_\d{4}-\d{2}-\d{2}\.xlsx$/);
+    const { isi, format } = await ekspor.isiEkspor(token);
+    expect(format).toBe("xlsx");
+    expect(isi.subarray(0, 2).toString()).toBe("PK");
+    await ekspor.selesaikanEkspor(token, { nama, ukuran: isi.length, sha256: ekspor.sha256(isi) });
     await expect(ekspor.isiEkspor(token)).rejects.toThrow(/kedaluwarsa/);
 
     const [log] = await sql<{ aksi: string; entitas_id: string; ringkasan: Record<string, unknown> }>(
-      `SELECT aksi, entitas_id, ringkasan FROM audit_log WHERE aksi = 'ekspor.csv' ORDER BY seq DESC LIMIT 1`,
+      `SELECT aksi, entitas_id, ringkasan FROM audit_log WHERE aksi = 'ekspor.xlsx' ORDER BY seq DESC LIMIT 1`,
     );
     expect(log.entitas_id).toBe(a);
     expect(log.ringkasan).toMatchObject({
       data: "kunjungan",
+      format: "xlsx",
       sensitif: true,
       nikLengkap: false,
       baris: 2,
@@ -238,4 +243,64 @@ describe("ekspor CSV (E1–E3)", () => {
     ekspor.batalkanEkspor(t2.token);
     await expect(ekspor.isiEkspor(t2.token)).rejects.toThrow(/kedaluwarsa/);
   });
+
+  it("Excel: kop praktik, format sel, baris jumlah, dan tanda tangan dokter", async () => {
+    const kolom = [...kolomBawaan("kunjungan"), "nik", "subjektif"];
+    const { isi, jumlah } = await ekspor.buatXlsx(minta({ data: "kunjungan", kolom, nikLengkap: true }));
+    expect(jumlah).toBe(3);
+    if (process.env.BD_XLSX_CONTOH) writeFileSync(process.env.BD_XLSX_CONTOH, isi);
+    const f = bukaZip(isi);
+    expect(Object.keys(f).sort()).toEqual(
+      [
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "docProps/app.xml",
+        "docProps/core.xml",
+        "xl/_rels/workbook.xml.rels",
+        "xl/styles.xml",
+        "xl/workbook.xml",
+        "xl/worksheets/sheet1.xml",
+      ].sort(),
+    );
+    const sheet = f["xl/worksheets/sheet1.xml"];
+    // Kop dan pengesahan dari profil praktik.
+    expect(sheet).toContain(">Praktik Uji<");
+    expect(sheet).toContain(">drg. Ekspor Uji<");
+    expect(sheet.match(/drg\. Ekspor Uji/g)?.length).toBe(2);
+    expect(sheet).toContain(">Riwayat Kunjungan<");
+    expect(sheet).toContain(">Jumlah: 3 kunjungan<");
+    // Isian pasien tidak pernah menjadi rumus; NIK utuh sebagai teks.
+    expect(sheet).not.toContain("<f>");
+    expect(sheet).toContain(">=Pasien Ekspor A<");
+    expect(sheet).toContain(`>${NIK}<`);
+    // Total tagihan sebagai angka, dan jumlahnya di baris akhir.
+    expect(sheet).toMatch(/<c r="L\d+" s="9"><v>150000<\/v><\/c>/);
+    expect(sheet).toMatch(/<c r="L\d+" s="12"><v>150000<\/v><\/c>/);
+    // Tanggal sebagai nomor seri Excel berformat tanggal.
+    expect(sheet).toMatch(/<c r="A\d+" s="10"><v>\d{5}<\/v><\/c>/);
+    expect(sheet).toContain('state="frozen"');
+    expect(sheet).toContain("<autoFilter");
+    expect(f["xl/workbook.xml"]).toContain("_xlnm.Print_Titles");
+  });
 });
+
+function bukaZip(buf: Buffer) {
+  const hasil: Record<string, string> = {};
+  const akhir = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const jumlah = buf.readUInt16LE(akhir + 10);
+  let p = buf.readUInt32LE(akhir + 16);
+  for (let i = 0; i < jumlah; i++) {
+    const metode = buf.readUInt16LE(p + 10);
+    const ukuranPadat = buf.readUInt32LE(p + 20);
+    const panjangNama = buf.readUInt16LE(p + 28);
+    const ekstra = buf.readUInt16LE(p + 30);
+    const komentar = buf.readUInt16LE(p + 32);
+    const lokal = buf.readUInt32LE(p + 42);
+    const nama = buf.subarray(p + 46, p + 46 + panjangNama).toString("utf8");
+    const awal = lokal + 30 + buf.readUInt16LE(lokal + 26) + buf.readUInt16LE(lokal + 28);
+    const data = buf.subarray(awal, awal + ukuranPadat);
+    hasil[nama] = (metode === 8 ? inflateRawSync(data) : data).toString("utf8");
+    p += 46 + panjangNama + ekstra + komentar;
+  }
+  return hasil;
+}

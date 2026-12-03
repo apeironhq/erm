@@ -72,9 +72,10 @@ describe("permintaan ekspor", () => {
   });
 
   it("nama berkas tanpa nama pasien", () => {
-    expect(namaBerkasEkspor({ data: "pasien" }, "2026-12-03")).toBe("Data-Pasien_2026-12-03.csv");
-    expect(namaBerkasEkspor({ data: "tindakan" }, "2026-12-03", "RM/00 12")).toBe(
-      "Riwayat-Tindakan_RM-00-12_2026-12-03.csv",
+    expect(namaBerkasEkspor({ data: "pasien" }, "2026-12-03")).toBe("Data-Pasien_2026-12-03.xlsx");
+    expect(namaBerkasEkspor({ data: "pasien", format: "csv" }, "2026-12-03")).toBe("Data-Pasien_2026-12-03.csv");
+    expect(namaBerkasEkspor({ data: "tindakan", format: "xlsx" }, "2026-12-03", "RM/00 12")).toBe(
+      "Riwayat-Tindakan_RM-00-12_2026-12-03.xlsx",
     );
   });
 });

@@ -62,7 +62,7 @@ export function MenuDokumen({
   catatan?: string;
   variant?: "outline" | "primary" | "secondary";
   label?: string;
-  /** Menambahkan "Ekspor riwayat (CSV)" untuk satu pasien. */
+  /** Menambahkan "Ekspor riwayat" untuk satu pasien. */
   eksporPasien?: { id: string; nonaktif?: string };
 }) {
   const [buka, setBuka] = React.useState(false);
@@ -129,7 +129,7 @@ export function MenuDokumen({
                 >
                   <FileSpreadsheet aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="truncate text-body font-medium">Ekspor riwayat (CSV)</span>
+                    <span className="truncate text-body font-medium">Ekspor riwayat</span>
                     <span className="text-caption text-muted-foreground">
                       {eksporPasien.nonaktif ?? "Kunjungan, diagnosis, tindakan, atau pembayaran"}
                     </span>

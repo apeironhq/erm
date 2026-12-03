@@ -1982,25 +1982,22 @@ try {
     await dialog.getByRole("radio", { name: /^Tindakan/ }).click();
     await jumlahSiap();
     assert(!(await dialog.getByLabel("Kata sandi login dokter").count()), "kata sandi diminta tanpa kolom sensitif");
-    const fTindakan = path.join(folder, "tindakan.csv");
+    assert(await dialog.getByRole("radio", { name: /^Excel/ }).isChecked(), "format bawaan bukan Excel");
+    const fTindakan = path.join(folder, "tindakan.xlsx");
     await pasang(fTindakan);
     await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
-    await page.getByText("CSV tersimpan").first().waitFor();
-    const tindakan = await baca(fTindakan);
-    assert(
-      tindakan[0] ===
-        "Tanggal kunjungan;Nomor RM;Nama pasien;Kunjungan ke;Versi;Tindakan;Kode ICD-9-CM;Gigi (FDI);Jumlah",
-      `kepala CSV tindakan: ${tindakan[0]}`,
-    );
-    assert(tindakan.length > 1, "CSV tindakan kosong");
+    await page.getByText("Excel tersimpan").first().waitFor();
+    const xlsx = await readFile(fTindakan);
+    assert(xlsx.subarray(0, 2).toString() === "PK" && xlsx.length > 2000, "berkas Excel tidak valid");
     const namaAwal = await app.evaluate(() => globalThis.__bdNamaAwal);
-    assert(/Riwayat-Tindakan_\d{4}-\d{2}-\d{2}\.csv$/.test(namaAwal ?? ""), `nama berkas bawaan: ${namaAwal}`);
+    assert(/Riwayat-Tindakan_\d{4}-\d{2}-\d{2}\.xlsx$/.test(namaAwal ?? ""), `nama berkas bawaan: ${namaAwal}`);
 
     // Data pasien dengan kolom sensitif lintas pasien wajib kata sandi.
     await page.goto(`${origin}/pasien`);
     await page.getByRole("button", { name: "Ekspor", exact: true }).click();
     await dialog.waitFor();
     await jumlahSiap();
+    await dialog.getByRole("radio", { name: /^CSV/ }).click();
     await dialog.getByRole("checkbox", { name: /^Kontak/ }).check();
     const sandi = dialog.getByLabel("Kata sandi login dokter");
     await sandi.waitFor();
@@ -2025,6 +2022,7 @@ try {
     await page.getByRole("menuitem", { name: /^Ekspor riwayat/ }).click();
     await dialog.waitFor();
     await jumlahSiap();
+    await dialog.getByRole("radio", { name: /^CSV/ }).click();
     await dialog.getByRole("checkbox", { name: /^Subjektif/ }).check();
     assert(!(await dialog.getByLabel("Kata sandi login dokter").count()), "kata sandi diminta untuk satu pasien");
     const fSatu = path.join(folder, "satu.csv");
@@ -2041,8 +2039,12 @@ try {
     const namaSatu = await app.evaluate(() => globalThis.__bdNamaAwal);
     assert(/Riwayat-Kunjungan_[A-Za-z0-9-]+_\d{4}-\d{2}-\d{2}\.csv$/.test(namaSatu ?? ""), `nama berkas: ${namaSatu}`);
 
-    const log = await sql(app, "SELECT ringkasan FROM audit_log WHERE aksi = 'ekspor.csv' ORDER BY seq");
-    assert(log.length === 3, `audit ekspor.csv ${log.length}`);
+    const log = await sql(
+      app,
+      "SELECT aksi, ringkasan FROM audit_log WHERE aksi IN ('ekspor.csv', 'ekspor.xlsx') ORDER BY seq",
+    );
+    const urutan = log.map((r) => r.aksi).join(",");
+    assert(urutan === "ekspor.xlsx,ekspor.csv,ekspor.csv", `audit ekspor ${urutan}`);
     const namaPasien = (await sql(app, "SELECT nama FROM pasien")).map((r) => r.nama);
     for (const r of log) {
       assert(/^[0-9a-f]{64}$/.test(r.ringkasan.sha256 ?? ""), "audit tanpa SHA-256");

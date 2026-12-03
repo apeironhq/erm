@@ -26,10 +26,18 @@ export async function POST(req: Request) {
   if (!data.success) return new Response(null, { status: 400 });
   const d = data.data;
   try {
-    if (d.aksi === "isi")
-      return new Response(await isiEkspor(d.token), {
-        headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "no-store" },
+    if (d.aksi === "isi") {
+      const { isi, format } = await isiEkspor(d.token);
+      return new Response(new Uint8Array(isi), {
+        headers: {
+          "content-type":
+            format === "xlsx"
+              ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              : "text/csv; charset=utf-8",
+          "cache-control": "no-store",
+        },
       });
+    }
     if (d.aksi === "batal") batalkanEkspor(d.token);
     else await selesaikanEkspor(d.token, d.berkas);
     return Response.json({ ok: true });

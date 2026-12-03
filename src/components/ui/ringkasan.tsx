@@ -61,7 +61,8 @@ function GrafikMini({ data, jenis, nada, id }: { data: number[]; jenis: "garis" 
       </svg>
     );
   }
-  const pts = data.map((v, i) => [(i / (data.length - 1)) * W, H - 4 - (v / maks) * (H - 10)] as const);
+  // Sisakan ruang di kanan dan atas agar titik akhir utuh, tidak terpotong tepi kartu.
+  const pts = data.map((v, i) => [(i / (data.length - 1)) * (W - 5), H - 4 - (v / maks) * (H - 12)] as const);
   let d = `M${pts[0][0]},${pts[0][1]}`;
   for (let i = 0; i < pts.length - 1; i++) {
     const cx = (pts[i][0] + pts[i + 1][0]) / 2;
@@ -69,17 +70,32 @@ function GrafikMini({ data, jenis, nada, id }: { data: number[]; jenis: "garis" 
   }
   const akhir = pts[pts.length - 1];
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-11 w-full overflow-visible" preserveAspectRatio="none" aria-hidden>
-      <defs>
-        <linearGradient id={`grad-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={warna} stopOpacity="0.3" />
-          <stop offset="1" stopColor={warna} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${d} L${W},${H} L0,${H} Z`} fill={`url(#grad-${id})`} />
-      <path d={d} fill="none" stroke={warna} strokeWidth={2} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={akhir[0]} cy={akhir[1]} r={3} fill={warna} />
-    </svg>
+    <div className="relative h-11 w-full">
+      <svg viewBox={`0 0 ${W} ${H}`} className="size-full" preserveAspectRatio="none" aria-hidden>
+        <defs>
+          <linearGradient id={`grad-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor={warna} stopOpacity="0.3" />
+            <stop offset="1" stopColor={warna} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={`${d} L${akhir[0]},${H} L0,${H} Z`} fill={`url(#grad-${id})`} />
+        <path
+          d={d}
+          fill="none"
+          stroke={warna}
+          strokeWidth={2}
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      {/* Titik di luar SVG: SVG direntang (preserveAspectRatio none) sehingga lingkaran di dalamnya menjadi lonjong. */}
+      <span
+        aria-hidden
+        data-titik-akhir=""
+        className="absolute size-2 -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{ left: `${(akhir[0] / W) * 100}%`, top: `${(akhir[1] / H) * 100}%`, background: warna }}
+      />
+    </div>
   );
 }
 

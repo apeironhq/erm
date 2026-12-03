@@ -10,15 +10,21 @@ type Panggil = (jalur: string, body?: unknown) => Promise<Response | null>;
 const JALUR = "/api/internal/ekspor";
 const POLA_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function namaCsvAman(nama: string) {
+export function namaBerkasAman(nama: string) {
+  const ekstensi = /\.csv$/i.test(nama) ? "csv" : "xlsx";
   const dasar = path
     .basename(nama)
     .replace(/[^A-Za-z0-9._-]+/g, "-")
     .replace(/^[.-]+/, "")
     .slice(0, 120)
-    .replace(/\.csv$/i, "");
-  return `${dasar || "Ekspor"}.csv`;
+    .replace(/\.(csv|xlsx)$/i, "");
+  return `${dasar || "Ekspor"}.${ekstensi}`;
 }
+
+const FILTER = {
+  xlsx: { judul: "Simpan ekspor Excel", nama: "Buku kerja Excel", ekstensi: "xlsx" },
+  csv: { judul: "Simpan ekspor CSV", nama: "CSV (dapat dibuka di Excel)", ekstensi: "csv" },
+} as const;
 
 async function pesanDari(r: Response) {
   const j = (await r.json().catch(() => null)) as { pesan?: unknown } | null;
@@ -26,7 +32,7 @@ async function pesanDari(r: Response) {
 }
 
 /**
- * Menulis berkas ekspor CSV ke lokasi pilihan pengguna. Isi dibuat oleh server setelah lokasi dipilih,
+ * Menulis berkas ekspor (Excel atau CSV) ke lokasi pilihan pengguna. Isi dibuat oleh server setelah lokasi dipilih,
  * lalu hash SHA-256 berkas yang benar-benar tertulis dicatat di audit.
  */
 export function layananEkspor(opsi: { panggil: Panggil; induk: () => BrowserWindow | null }) {
@@ -35,17 +41,19 @@ export function layananEkspor(opsi: { panggil: Panggil; induk: () => BrowserWind
   async function simpan(token: string, nama: string) {
     if (!POLA_TOKEN.test(token)) throw new EksporError("Permintaan ekspor tidak valid.");
     const induk = opsi.induk();
+    const aman = namaBerkasAman(nama);
+    const f = FILTER[aman.endsWith(".csv") ? "csv" : "xlsx"];
     const pilihan = {
-      title: "Simpan ekspor CSV",
-      defaultPath: path.join(app.getPath("documents"), namaCsvAman(nama)),
-      filters: [{ name: "CSV (dapat dibuka di Excel)", extensions: ["csv"] }],
+      title: f.judul,
+      defaultPath: path.join(app.getPath("documents"), aman),
+      filters: [{ name: f.nama, extensions: [f.ekstensi] }],
     };
     const r = induk ? await dialog.showSaveDialog(induk, pilihan) : await dialog.showSaveDialog(pilihan);
     if (r.canceled || !r.filePath) {
       await opsi.panggil(JALUR, { aksi: "batal", token }).catch(() => null);
       return null;
     }
-    const tujuan = /\.csv$/i.test(r.filePath) ? r.filePath : `${r.filePath}.csv`;
+    const tujuan = r.filePath.toLowerCase().endsWith(`.${f.ekstensi}`) ? r.filePath : `${r.filePath}.${f.ekstensi}`;
 
     const isi = await opsi.panggil(JALUR, { aksi: "isi", token });
     if (!isi) throw new EksporError("Server aplikasi belum siap.");

@@ -5,6 +5,8 @@ import { angkaSebagaiTeks, tulisCsv, type NilaiCsv } from "@/lib/csv";
 import {
   adaSensitif,
   BATAS_BARIS_EKSPOR,
+  DATA_EKSPOR,
+  jenisKolom,
   KOLOM_EKSPOR,
   namaBerkasEkspor,
   type DataEkspor,
@@ -12,14 +14,23 @@ import {
 } from "@/lib/ekspor";
 import { DomainError } from "@/lib/errors";
 import { JENIS_KELAMIN, LABEL_STATUS_INFO, samarkanNik } from "@/lib/schemas/pasien";
-import { STATUS_PEMERIKSAAN } from "@/lib/schemas/pemeriksaan";
+import { PERIODE, STATUS_PEMERIKSAAN } from "@/lib/schemas/pemeriksaan";
 import { LABEL_METODE, LABEL_STATUS_BAYAR, statusPembayaran, type MetodeBayar } from "@/lib/tagihan";
-import { hitungUmur, isZonaPraktik, pecahZona, tanggalKey, ZONA_DEFAULT, type ZonaPraktik } from "@/lib/time";
+import {
+  formatTanggal,
+  hitungUmur,
+  isZonaPraktik,
+  pecahZona,
+  tanggalKey,
+  ZONA_DEFAULT,
+  type ZonaPraktik,
+} from "@/lib/time";
 import { catatAudit } from "../audit";
 import { db } from "../db";
 import { dariTanggal, wherePasien } from "../pasien/service";
 import { profilPraktik } from "../profil";
 import { whereRiwayat, type StatusRiwayat } from "../riwayat";
+import { tulisXlsx, type NilaiSel } from "./xlsx";
 
 type Tx = Prisma.TransactionClient;
 type Baris = Record<string, NilaiCsv>;
@@ -47,9 +58,9 @@ async function wherePemeriksaan(p: PermintaanEkspor) {
   return where;
 }
 
-function nik(n: string | null, lengkap: boolean): NilaiCsv {
+function nik(n: string | null, lengkap: boolean): string | null {
   if (!n) return null;
-  return lengkap ? angkaSebagaiTeks(n) : samarkanNik(n);
+  return lengkap ? n : samarkanNik(n);
 }
 
 function info(status: keyof typeof LABEL_STATUS_INFO, isi: string | null) {
@@ -311,15 +322,96 @@ async function ambilBaris(p: PermintaanEkspor) {
   return { baris, zona };
 }
 
+function kolomDipilih(p: PermintaanEkspor) {
+  return KOLOM_EKSPOR[p.data].filter((x) => p.kolom.includes(x.kode));
+}
+
 export async function buatCsv(p: PermintaanEkspor) {
   const { baris, zona } = await ambilBaris(p);
-  const kolom = KOLOM_EKSPOR[p.data].filter((x) => p.kolom.includes(x.kode));
+  const kolom = kolomDipilih(p);
   const isi = tulisCsv(
     kolom.map((x) => x.label),
-    baris.map((b) => kolom.map((x) => b[x.kode])),
+    baris.map((b) =>
+      kolom.map((x) => {
+        const v = b[x.kode];
+        // Nomor berdigit (NIK, telepon) ditulis sebagai teks agar nol di depan dan digit akhir tidak hilang.
+        return jenisKolom(x.kode) === "kode" && typeof v === "string" && /^\d+$/.test(v) ? angkaSebagaiTeks(v) : v;
+      }),
+    ),
     p.pemisah,
   );
   return { isi, jumlah: baris.length, zona };
+}
+
+const LABEL_STATUS_RIWAYAT: Record<string, string> = {
+  histori: "Final dan batal",
+  FINAL: "Final",
+  BATAL: "Batal",
+};
+const LABEL_STATUS_PASIEN: Record<string, string> = {
+  aktif: "Pasien aktif",
+  nonaktif: "Pasien nonaktif",
+  semua: "Semua pasien",
+};
+
+async function keteranganFilter(p: PermintaanEkspor) {
+  const bagian: string[] = [];
+  if (p.pasienId) {
+    const ps = await db.pasien.findUnique({ where: { id: p.pasienId }, select: { nama: true, nomorRm: true } });
+    if (ps) bagian.push(`Pasien: ${ps.nama} (${ps.nomorRm})`);
+  } else if (p.data === "pasien") bagian.push(`Status: ${LABEL_STATUS_PASIEN[statusPasien(p)]}`);
+  if (p.data !== "pasien") {
+    bagian.push(`Status: ${LABEL_STATUS_RIWAYAT[p.status || "histori"] ?? "Final dan batal"}`);
+    bagian.push(`Periode: ${PERIODE[p.periode]}`);
+  }
+  if (p.q) bagian.push(`Pencarian: \u201c${p.q}\u201d`);
+  return bagian.join(" \u00b7 ");
+}
+
+/** Excel dengan kop praktik, tabel berformat, baris jumlah, dan blok tanda tangan dokter. */
+export async function buatXlsx(p: PermintaanEkspor) {
+  const { baris, zona } = await ambilBaris(p);
+  const kolom = kolomDipilih(p);
+  const profil = await profilPraktik();
+  const sekarang = new Date();
+  const tanggal = formatTanggal(sekarang, zona, "panjang");
+  const info = DATA_EKSPOR[p.data];
+  const dokter = profil?.namaDokter ?? "Dokter";
+  const nomor = [profil?.sip ? `SIP ${profil.sip}` : null, profil?.str ? `STR ${profil.str}` : null].filter(
+    Boolean,
+  ) as string[];
+  const isi = tulisXlsx({
+    nama: p.data === "pasien" ? "Data Pasien" : `Riwayat ${info.label}`,
+    kop: {
+      judul: profil?.namaPraktik ?? "Praktik",
+      baris: [
+        [dokter, ...nomor].join(" \u00b7 "),
+        [profil?.alamatPraktik, profil?.teleponPraktik ? `Telp. ${profil.teleponPraktik}` : null]
+          .filter(Boolean)
+          .join(" \u00b7 "),
+      ].filter(Boolean),
+    },
+    judul: p.data === "pasien" ? "Data Pasien" : `Riwayat ${info.label}`,
+    keterangan: [
+      await keteranganFilter(p),
+      `Diekspor ${tanggal} pukul ${pecahZona(sekarang, zona).jam.replace(":", ".")}${p.data === "pasien" ? "" : " \u00b7 Draf tidak termasuk"}`,
+    ].filter(Boolean),
+    kolom: kolom.map((x) => ({ label: x.label, jenis: jenisKolom(x.kode) })),
+    baris: baris.map((b) => kolom.map((x) => b[x.kode] as NilaiSel)),
+    jumlah: {
+      label: `Jumlah: ${baris.length.toLocaleString("id-ID")} ${info.satuan}`,
+      uang: p.data === "kunjungan" || p.data === "pembayaran",
+    },
+    pengesahan: { tempatTanggal: tanggal, peran: "Dokter penanggung jawab", nama: dokter, nomor: nomor[0] ?? null },
+    catatanKaki: `Rahasia medis \u00b7 ${profil?.namaPraktik ?? "BrinaDental ERM"}`,
+  });
+  return { isi, jumlah: baris.length };
+}
+
+export async function buatBerkas(p: PermintaanEkspor) {
+  if (p.format === "xlsx") return buatXlsx(p);
+  const { isi, jumlah } = await buatCsv(p);
+  return { isi: Buffer.from(isi, "utf8"), jumlah };
 }
 
 /** Jumlah baris dan pasien untuk pratinjau di dialog, dengan filter yang sama seperti berkas. */
@@ -372,9 +464,9 @@ export async function siapkanEkspor(p: PermintaanEkspor) {
 export async function isiEkspor(token: string) {
   const a = antrean().get(token);
   if (!a) throw new DomainError("TIDAK_DITEMUKAN", "Permintaan ekspor kedaluwarsa. Ulangi ekspor.");
-  const { isi, jumlah } = await buatCsv(a.p);
+  const { isi, jumlah } = await buatBerkas(a.p);
   a.jumlah = jumlah;
-  return isi;
+  return { isi, format: a.p.format };
 }
 
 export function batalkanEkspor(token: string) {
@@ -384,7 +476,7 @@ export function batalkanEkspor(token: string) {
 export function ringkasanAuditEkspor(p: PermintaanEkspor) {
   return {
     data: p.data,
-    format: "csv",
+    format: p.format,
     kolom: p.kolom,
     sensitif: adaSensitif(p.data, p.kolom),
     nikLengkap: p.kolom.includes("nik") && p.nikLengkap,
@@ -403,7 +495,7 @@ export async function selesaikanEkspor(token: string, berkas: { nama: string; uk
   if (!a) throw new DomainError("TIDAK_DITEMUKAN", "Permintaan ekspor kedaluwarsa.");
   antrean().delete(token);
   await catatAudit({
-    aksi: "ekspor.csv",
+    aksi: `ekspor.${a.p.format}`,
     entitas: a.p.pasienId ? "pasien" : "ekspor",
     entitasId: a.p.pasienId ?? undefined,
     ringkasan: {

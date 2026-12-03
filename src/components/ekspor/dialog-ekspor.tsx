@@ -26,6 +26,7 @@ import {
   kolomBawaan,
   perluSandi,
   type DataEkspor,
+  type FormatEkspor,
   type PermintaanEksporInput,
 } from "@/lib/ekspor";
 import type { Periode } from "@/lib/schemas/pemeriksaan";
@@ -93,6 +94,7 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
   const [data, setData] = React.useState<DataEkspor>(pilihanData[0]);
   const [kolom, setKolom] = React.useState<string[]>(() => kolomBawaan(pilihanData[0]));
   const [nikLengkap, setNikLengkap] = React.useState(false);
+  const [format, setFormat] = React.useState<FormatEkspor>("xlsx");
   const [pemisah, setPemisah] = React.useState<"titikkoma" | "koma">("titikkoma");
   const [password, setPassword] = React.useState("");
   const [hitungan, setHitungan] = React.useState<{ kunci: string; baris: number; pasien: number } | null>(null);
@@ -102,6 +104,7 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
   const permintaan: PermintaanEksporInput = {
     data,
     kolom,
+    format,
     pemisah,
     nikLengkap: kolom.includes("nik") && nikLengkap,
     q: filter.q ?? "",
@@ -168,7 +171,7 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
       if (!hasil) return;
       onOpenChange(false);
       reset();
-      toast.success("CSV tersimpan", {
+      toast.success(format === "xlsx" ? "Excel tersimpan" : "CSV tersimpan", {
         description: hasil.berkas,
         action: { label: "Tampilkan", onClick: () => void jembatan.bukaFolder(hasil.berkas) },
       });
@@ -196,7 +199,7 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
     >
       <DialogContent size="md" data-dialog-ekspor="">
         <DialogHeader>
-          <DialogTitle>Ekspor CSV</DialogTitle>
+          <DialogTitle>Ekspor data</DialogTitle>
           <DialogDescription>{keterangan}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-6">
@@ -275,22 +278,38 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
           </section>
 
           <section className="flex flex-col gap-2">
-            <h3 className="text-body font-medium text-foreground">Pemisah kolom</h3>
+            <h3 className="text-body font-medium text-foreground">Format</h3>
             <RadioCards
-              label="Pemisah kolom"
-              value={pemisah}
-              onValueChange={(v) => setPemisah(v as "titikkoma" | "koma")}
+              label="Format berkas"
+              value={format}
+              onValueChange={(v) => setFormat(v as FormatEkspor)}
               className="sm:grid-cols-2"
               options={[
-                { value: "titikkoma", label: "Titik koma ( ; )", description: "Excel dengan pengaturan Indonesia" },
-                { value: "koma", label: "Koma ( , )", description: "Excel bahasa Inggris dan aplikasi lain" },
+                {
+                  value: "xlsx",
+                  label: "Excel (.xlsx)",
+                  description: "Siap cetak, dengan kop praktik dan tanda tangan dokter",
+                },
+                { value: "csv", label: "CSV", description: "Data mentah untuk diolah aplikasi lain" },
               ]}
             />
+            {format === "csv" && (
+              <RadioCards
+                label="Pemisah kolom"
+                value={pemisah}
+                onValueChange={(v) => setPemisah(v as "titikkoma" | "koma")}
+                className="mt-1 sm:grid-cols-2"
+                options={[
+                  { value: "titikkoma", label: "Titik koma ( ; )", description: "Excel dengan pengaturan Indonesia" },
+                  { value: "koma", label: "Koma ( , )", description: "Excel bahasa Inggris dan aplikasi lain" },
+                ]}
+              />
+            )}
           </section>
 
           <Alert tone="info" title="Ekspor bukan backup">
-            Berkas CSV tidak dienkripsi dan tidak dapat dipulihkan ke aplikasi. Simpan di lokasi yang aman. Untuk
-            cadangan data gunakan Backup.
+            Berkas tidak dienkripsi dan tidak dapat dipulihkan ke aplikasi. Simpan di lokasi yang aman. Untuk cadangan
+            data gunakan Backup.
           </Alert>
 
           {butuhSandi && (

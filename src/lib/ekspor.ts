@@ -2,7 +2,7 @@ import { z } from "zod";
 import { PEMISAH_CSV } from "./csv";
 import { PERIODE } from "./schemas/pemeriksaan";
 
-/** Definisi ekspor CSV yang dipakai bersama oleh dialog dan server (EXPORT_AUDIT.md E1–E3). */
+/** Definisi ekspor Excel/CSV yang dipakai bersama oleh dialog dan server (EXPORT_AUDIT.md E1–E3). */
 
 export const DATA_EKSPOR = {
   pasien: { label: "Data pasien", satuan: "pasien", berkas: "Data-Pasien" },
@@ -106,6 +106,63 @@ export const KOLOM_EKSPOR: Record<DataEkspor, KolomEkspor[]> = {
   ],
 };
 
+/**
+ * Jenis isi kolom, dipakai untuk format sel Excel dan agar CSV tidak kehilangan nol di depan.
+ * kode: teks berdigit (nomor RM, NIK, telepon); panjang: teks bebas yang dibungkus.
+ */
+export type JenisKolom = "teks" | "kode" | "tanggal" | "uang" | "angka" | "panjang";
+
+const JENIS_KOLOM: Record<string, JenisKolom> = {
+  nomorRm: "kode",
+  nik: "kode",
+  kontak: "kode",
+  nomorTransaksi: "kode",
+  kode: "kode",
+  diagnosisKode: "kode",
+  kodeIcd9cm: "kode",
+  tanggal: "tanggal",
+  tanggalLahir: "tanggal",
+  terdaftar: "tanggal",
+  kunjunganTerakhir: "tanggal",
+  tanggalBayar: "tanggal",
+  tanggalKunjungan: "tanggal",
+  totalTagihan: "uang",
+  subtotal: "uang",
+  potongan: "uang",
+  total: "uang",
+  dibayar: "uang",
+  diterima: "uang",
+  umur: "angka",
+  jumlahKunjungan: "angka",
+  kunjunganKe: "angka",
+  versi: "angka",
+  jumlah: "angka",
+  jumlahTindakan: "angka",
+  gigi: "angka",
+  alamat: "panjang",
+  alergi: "panjang",
+  riwayatPenyakit: "panjang",
+  subjektif: "panjang",
+  objektif: "panjang",
+  rencana: "panjang",
+  alasanBatal: "panjang",
+  alasanPotongan: "panjang",
+  catatan: "panjang",
+  namaDiagnosis: "panjang",
+  diagnosisNama: "panjang",
+  tindakan: "panjang",
+};
+
+export function jenisKolom(kode: string): JenisKolom {
+  return JENIS_KOLOM[kode] ?? "teks";
+}
+
+export const FORMAT_EKSPOR = {
+  xlsx: { label: "Excel (.xlsx)", ekstensi: "xlsx" },
+  csv: { label: "CSV", ekstensi: "csv" },
+} as const;
+export type FormatEkspor = keyof typeof FORMAT_EKSPOR;
+
 export function kolomBawaan(data: DataEkspor) {
   return KOLOM_EKSPOR[data].filter((x) => x.bawaan).map((x) => x.kode);
 }
@@ -121,6 +178,7 @@ const PERIODE_KODE = Object.keys(PERIODE) as [keyof typeof PERIODE, ...(keyof ty
 export const permintaanEksporSchema = z
   .object({
     data: z.enum(Object.keys(DATA_EKSPOR) as [DataEkspor, ...DataEkspor[]]),
+    format: z.enum(["xlsx", "csv"]).default("xlsx"),
     kolom: z.array(z.string().max(40)).min(1, "Pilih minimal satu kolom").max(40),
     pemisah: z.enum(Object.keys(PEMISAH_CSV) as ["titikkoma", "koma"]).default("titikkoma"),
     nikLengkap: z.boolean().default(false),
@@ -152,7 +210,12 @@ export function perluSandi(p: Pick<PermintaanEkspor, "data" | "kolom" | "pasienI
 
 export const BATAS_BARIS_EKSPOR = 200_000;
 
-export function namaBerkasEkspor(p: Pick<PermintaanEkspor, "data">, tanggalIso: string, nomorRm?: string | null) {
+export function namaBerkasEkspor(
+  p: Pick<PermintaanEkspor, "data"> & { format?: FormatEkspor },
+  tanggalIso: string,
+  nomorRm?: string | null,
+) {
   const aman = (s: string) => s.replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
-  return `${DATA_EKSPOR[p.data].berkas}${nomorRm ? `_${aman(nomorRm)}` : ""}_${tanggalIso}.csv`;
+  const ekstensi = FORMAT_EKSPOR[p.format ?? "xlsx"].ekstensi;
+  return `${DATA_EKSPOR[p.data].berkas}${nomorRm ? `_${aman(nomorRm)}` : ""}_${tanggalIso}.${ekstensi}`;
 }
