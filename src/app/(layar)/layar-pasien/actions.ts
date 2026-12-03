@@ -4,9 +4,7 @@ import { z } from "zod";
 import { gagal, type ActionState } from "@/lib/action-state";
 import { keputusanSchema, tandaTanganSchema } from "@/lib/schemas/consent";
 import { sesiLayarPasien } from "@/server/auth/guard";
-import { resetGagal, verifikasiPasswordDokter } from "@/server/auth/service";
 import { catatKeputusan, selesaiLayarPasien } from "@/server/consent/service";
-import { db } from "@/server/db";
 import { aturLayarPasien } from "@/server/main-bridge";
 
 const id = z.string().uuid();
@@ -40,17 +38,13 @@ export async function aksiKeputusanPasien(
   }
 }
 
-export async function aksiKembaliKeDokter(
-  consentId: string,
-  password: string,
-): Promise<ActionState & { pemeriksaanId?: string }> {
+/**
+ * Mengakhiri layar pasien dan kembali ke rekam medis. Otorisasinya sesi login dokter yang masih aktif (sesi ini
+ * sedang dalam mode layar pasien untuk consent tersebut); tidak ada kata sandi ulang. Tercatat di audit.
+ */
+export async function aksiKembaliKeDokter(consentId: string): Promise<ActionState & { pemeriksaanId?: string }> {
   try {
     const s = await sesiLayarPasien(id.parse(consentId));
-    await verifikasiPasswordDokter(
-      z.string().min(1, "Masukkan kata sandi dokter").parse(password),
-      "consent.layar_pasien_gagal",
-    );
-    await db.$transaction((tx) => resetGagal(tx));
     const pemeriksaanId = await selesaiLayarPasien(s.id);
     await aturLayarPasien(false).catch(() => false);
     return { ok: true, pemeriksaanId: pemeriksaanId ?? undefined };

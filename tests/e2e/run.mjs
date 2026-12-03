@@ -1036,13 +1036,14 @@ try {
   };
 
   const keluarLayarPasien = async () => {
+    // Setelah keputusan dicatat, satu tombol mengembalikan perangkat ke dokter tanpa kata sandi ulang
+    // (otorisasi dari sesi login dokter yang masih aktif).
+    assert(
+      (await page.getByRole("button", { name: "Kembalikan ke dokter" }).count()) === 1,
+      "tombol kembali ke dokter ganda",
+    );
+    assert(!(await page.getByLabel(/Kata sandi/).count()), "layar pasien masih meminta kata sandi");
     await page.getByRole("button", { name: "Kembalikan ke dokter" }).click();
-    await page.getByLabel("Kata sandi dokter").fill("salah-sekali");
-    await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
-    await page.getByText("Kata sandi tidak sesuai").first().waitFor();
-    assert((await tungguKiosk(true)) === true, "layar pasien tertutup dengan kata sandi salah");
-    await page.getByLabel("Kata sandi dokter").fill(rahasia.loginBaru);
-    await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
     await page.waitForURL(new RegExp(`/rekam-medis/${pemeriksaanId}\\?tab=consent$`), { timeout: 20_000 });
     await page.waitForFunction(() => !document.querySelector("[data-layar-pasien]"));
     assert((await tungguKiosk(false)) === true, "jendela masih dalam mode layar pasien");
@@ -1130,6 +1131,14 @@ try {
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
     await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     await page.getByRole("heading", { name: "Penarikan persetujuan tindakan" }).waitFor();
+    // Sebelum keputusan: kembali ke dokter hanya meminta konfirmasi; "Lanjutkan" tetap di layar pasien.
+    await page.getByRole("button", { name: "Kembalikan ke dokter" }).click();
+    const tanya = page.getByRole("dialog");
+    await tanya.getByText("Keputusan belum dicatat", { exact: false }).waitFor();
+    assert(!(await tanya.getByLabel(/Kata sandi/).count()), "dialog kembali masih meminta kata sandi");
+    await tanya.getByRole("button", { name: "Lanjutkan di layar pasien" }).click();
+    await tanya.waitFor({ state: "hidden" });
+    assert((await tungguKiosk(true)) === true, "layar pasien tertutup saat memilih lanjutkan");
     await page.getByRole("radio", { name: "Saya menarik persetujuan yang pernah saya berikan" }).click();
     await tandaTangan();
     await page.getByRole("button", { name: "Konfirmasi keputusan" }).click();
@@ -1946,7 +1955,7 @@ try {
     await page.goto(`${origin}/dashboard`);
   });
 
-  await step("ekspor: CSV riwayat, data pasien dengan kata sandi, dan satu pasien tanpa draf (E1–E3)", async () => {
+  await step("ekspor: CSV riwayat, data pasien dengan konfirmasi, dan satu pasien tanpa draf (E1–E3)", async () => {
     const folder = await mkdtemp(path.join(os.tmpdir(), "bd-e2e-ekspor-"));
     const pasang = (f) =>
       app.evaluate(({ dialog }, f) => {
@@ -1981,7 +1990,7 @@ try {
     await page.emulateMedia({ colorScheme: null });
     await dialog.getByRole("radio", { name: /^Tindakan/ }).click();
     await jumlahSiap();
-    assert(!(await dialog.getByLabel("Kata sandi login dokter").count()), "kata sandi diminta tanpa kolom sensitif");
+    assert(!(await dialog.locator("[data-konfirmasi-sensitif]").count()), "konfirmasi diminta tanpa kolom sensitif");
     assert(await dialog.getByRole("radio", { name: /^Excel/ }).isChecked(), "format bawaan bukan Excel");
     const fTindakan = path.join(folder, "tindakan.xlsx");
     await pasang(fTindakan);
@@ -1992,28 +2001,28 @@ try {
     const namaAwal = await app.evaluate(() => globalThis.__bdNamaAwal);
     assert(/Riwayat-Tindakan_\d{4}-\d{2}-\d{2}\.xlsx$/.test(namaAwal ?? ""), `nama berkas bawaan: ${namaAwal}`);
 
-    // Data pasien dengan kolom sensitif lintas pasien wajib kata sandi.
+    // Data pasien dengan kolom sensitif lintas pasien wajib dikonfirmasi; tidak ada kata sandi ulang.
     await page.goto(`${origin}/pasien`);
     await page.getByRole("button", { name: "Ekspor", exact: true }).click();
     await dialog.waitFor();
     await jumlahSiap();
     await dialog.getByRole("radio", { name: /^CSV/ }).click();
     await dialog.getByRole("checkbox", { name: /^Kontak/ }).check();
-    const sandi = dialog.getByLabel("Kata sandi login dokter");
-    await sandi.waitFor();
+    const konfirmasi = dialog.locator("[data-konfirmasi-sensitif] input[type=checkbox]");
+    await konfirmasi.waitFor();
+    assert(!(await dialog.getByLabel(/Kata sandi/).count()), "ekspor masih meminta kata sandi");
+    const simpan = dialog.getByRole("button", { name: /Simpan sebagai/ });
+    assert(await simpan.isDisabled(), "ekspor sensitif dapat disimpan tanpa konfirmasi");
     const fPasien = path.join(folder, "pasien.csv");
     await pasang(fPasien);
-    await sandi.fill("sandi-yang-salah-sekali");
-    await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
-    await dialog.getByText("Kata sandi tidak sesuai").first().waitFor();
-    await sandi.fill(rahasia.loginBaru);
-    await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
+    await konfirmasi.check();
+    await simpan.click();
     await page.getByText("CSV tersimpan").first().waitFor();
     const pasien = await baca(fPasien);
     assert(pasien[0].split(";").includes("Kontak"), `kolom Kontak tidak ada: ${pasien[0]}`);
     assert(!pasien[0].split(";").includes("NIK"), "NIK ikut tanpa dipilih");
 
-    // Satu pasien dari Detail Pasien: kolom klinis tanpa kata sandi, draf tidak ikut.
+    // Satu pasien dari Detail Pasien: kolom klinis tanpa konfirmasi tambahan, draf tidak ikut.
     const [{ pasien_id: idPasien }] = await sql(app, "SELECT pasien_id FROM pemeriksaan WHERE id = $1", [
       keduaPemeriksaanId,
     ]);
@@ -2024,7 +2033,7 @@ try {
     await jumlahSiap();
     await dialog.getByRole("radio", { name: /^CSV/ }).click();
     await dialog.getByRole("checkbox", { name: /^Subjektif/ }).check();
-    assert(!(await dialog.getByLabel("Kata sandi login dokter").count()), "kata sandi diminta untuk satu pasien");
+    assert(!(await dialog.locator("[data-konfirmasi-sensitif]").count()), "konfirmasi diminta untuk satu pasien");
     const fSatu = path.join(folder, "satu.csv");
     await pasang(fSatu);
     await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
@@ -2052,7 +2061,7 @@ try {
       assert(!namaPasien.some((x) => t.includes(x)), "audit ekspor memuat nama pasien");
     }
     const gagal = await sql(app, "SELECT count(*)::int AS n FROM audit_log WHERE aksi = 'ekspor.autentikasi_gagal'");
-    assert(gagal[0].n === 1, "kata sandi salah saat ekspor tidak tercatat");
+    assert(gagal[0].n === 0, "ekspor masih memverifikasi kata sandi");
     await rm(folder, { recursive: true, force: true });
     await page.goto(`${origin}/dashboard`);
   });

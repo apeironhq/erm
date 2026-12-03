@@ -16,8 +16,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { RadioCards } from "@/components/ui/radio-group";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/cn";
@@ -26,7 +24,7 @@ import {
   DATA_EKSPOR,
   KOLOM_EKSPOR,
   kolomBawaan,
-  perluSandi,
+  perluKonfirmasi,
   type DataEkspor,
   type FormatEkspor,
   type PermintaanEksporInput,
@@ -107,9 +105,9 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
   const [nikLengkap, setNikLengkap] = React.useState(false);
   const [format, setFormat] = React.useState<FormatEkspor>("xlsx");
   const [pemisah, setPemisah] = React.useState<"titikkoma" | "koma">("titikkoma");
-  const [password, setPassword] = React.useState("");
+  const [setuju, setSetuju] = React.useState(false);
   const [hitungan, setHitungan] = React.useState<{ kunci: string; baris: number; pasien: number } | null>(null);
-  const [galat, setGalat] = React.useState<{ umum?: string; password?: string }>({});
+  const [galat, setGalat] = React.useState<{ umum?: string; konfirmasi?: string }>({});
   const [sibuk, setSibuk] = React.useState(false);
 
   const permintaan: PermintaanEksporInput = {
@@ -128,7 +126,7 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
   };
   const bisaLaporan = !pilihanData.includes("pasien");
   const laporan = format === "pdf";
-  const butuhSandi = perluSandi({ data, kolom, pasienId: filter.pasienId ?? null });
+  const butuhKonfirmasi = perluKonfirmasi({ data, kolom, pasienId: filter.pasienId ?? null });
 
   const kunciFilter = JSON.stringify({ ...filter, ids: filter.ids?.length ? filter.ids : null });
   const kunciHitung = `${data}|${kunciFilter}`;
@@ -151,7 +149,7 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
     setData(pilihanData[0]);
     setKolom(kolomBawaan(pilihanData[0]));
     setNikLengkap(false);
-    setPassword("");
+    setSetuju(false);
     setGalat({});
   };
 
@@ -172,12 +170,11 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
     setSibuk(true);
     setGalat({});
     try {
-      const r = await aksiSiapkanEkspor(permintaan, butuhSandi ? password : "");
+      const r = await aksiSiapkanEkspor(permintaan, butuhKonfirmasi && setuju);
       if (!r.ok || !r.token || !r.laporan) {
-        setGalat({ umum: r.fieldErrors?.password ? undefined : r.error, password: r.fieldErrors?.password });
+        setGalat({ umum: r.fieldErrors?.konfirmasi ? undefined : r.error, konfirmasi: r.fieldErrors?.konfirmasi });
         return;
       }
-      setPassword("");
       onOpenChange(false);
       reset();
       router.push(jalurPratinjau("laporan", r.token));
@@ -198,12 +195,11 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
     setSibuk(true);
     setGalat({});
     try {
-      const r = await aksiSiapkanEkspor(permintaan, butuhSandi ? password : "");
+      const r = await aksiSiapkanEkspor(permintaan, butuhKonfirmasi && setuju);
       if (!r.ok || !r.token || !r.nama) {
-        setGalat({ umum: r.fieldErrors?.password ? undefined : r.error, password: r.fieldErrors?.password });
+        setGalat({ umum: r.fieldErrors?.konfirmasi ? undefined : r.error, konfirmasi: r.fieldErrors?.konfirmasi });
         return;
       }
-      setPassword("");
       const hasil = await jembatan.simpan(r.token, r.nama);
       if (!hasil) return;
       onOpenChange(false);
@@ -358,23 +354,26 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
             data gunakan Backup.
           </Alert>
 
-          {butuhSandi && (
-            <Field
-              id="password-ekspor"
-              label="Kata sandi login dokter"
-              hint="Diminta karena kolom sensitif diekspor untuk lebih dari satu pasien"
-              error={galat.password}
-            >
-              {(a) => (
-                <Input
-                  {...a}
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+          {butuhKonfirmasi && (
+            <div className="flex flex-col gap-1.5" data-konfirmasi-sensitif="">
+              <label className="flex items-start gap-2.5 rounded-field border border-border bg-surface-subtle px-3.5 py-3 text-body">
+                <input
+                  type="checkbox"
+                  checked={setuju}
+                  onChange={(e) => setSetuju(e.target.checked)}
+                  aria-describedby={galat.konfirmasi ? "galat-konfirmasi-ekspor" : undefined}
+                  className="mt-0.5 size-4 shrink-0 accent-[var(--primary-fill)]"
                 />
+                <span>
+                  Saya mengekspor data sensitif lebih dari satu pasien dan akan menyimpan berkasnya di lokasi yang aman
+                </span>
+              </label>
+              {galat.konfirmasi && (
+                <p id="galat-konfirmasi-ekspor" className="text-caption font-medium text-danger">
+                  {galat.konfirmasi}
+                </p>
               )}
-            </Field>
+            </div>
           )}
 
           {galat.umum && (
@@ -391,7 +390,7 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
             type="button"
             variant="primary"
             loading={sibuk}
-            disabled={kolom.length === 0 || jumlah === null || kosong || (butuhSandi && !password)}
+            disabled={kolom.length === 0 || jumlah === null || kosong || (butuhKonfirmasi && !setuju)}
             onClick={() => void simpan()}
           >
             {laporan ? (

@@ -182,7 +182,6 @@ try {
     };
     if ((await tungguKiosk(true)) !== true) throw new Error("layar pasien tidak memakai mode kiosk");
     await page.getByRole("button", { name: "Kembalikan ke dokter" }).click();
-    await page.getByLabel("Kata sandi dokter").fill(sandi);
     await page.getByRole("button", { name: "Keluar dari layar pasien" }).click();
     await page.waitForURL(/tab=consent$/, { timeout: 30_000 });
     await page.waitForFunction(() => !document.querySelector("[data-layar-pasien]"));

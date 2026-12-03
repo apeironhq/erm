@@ -458,7 +458,7 @@ export async function hitungEkspor(p: PermintaanEkspor) {
   return { baris, pasien };
 }
 
-/* Permintaan yang sudah disetujui (sesi, validasi, kata sandi) menunggu proses utama menulis berkas. */
+/* Permintaan yang sudah disetujui (sesi, validasi, konfirmasi) menunggu proses utama menulis berkas. */
 
 type Antrean = { p: PermintaanEkspor; nama: string; dibuat: number; jumlah?: number };
 const UMUR_ANTREAN_MS = 10 * 60_000;

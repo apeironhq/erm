@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { amankanTeks, angkaSebagaiTeks, selCsv, tulisCsv } from "@/lib/csv";
-import { kolomBawaan, KOLOM_EKSPOR, namaBerkasEkspor, perluSandi, permintaanEksporSchema } from "@/lib/ekspor";
+import { kolomBawaan, KOLOM_EKSPOR, namaBerkasEkspor, perluKonfirmasi, permintaanEksporSchema } from "@/lib/ekspor";
 
 describe("penulis CSV", () => {
   it("BOM UTF-8, titik koma, CRLF, dan baris akhir", () => {
@@ -64,11 +64,11 @@ describe("permintaan ekspor", () => {
     expect(ok).toMatchObject({ pemisah: "titikkoma", nikLengkap: false, periode: "semua", pasienId: null });
   });
 
-  it("kata sandi hanya untuk kolom sensitif lintas pasien", () => {
+  it("konfirmasi hanya untuk kolom sensitif lintas pasien", () => {
     const id = "6f1c2a8e-4b4d-4f7e-9a51-0c2f3b4d5e6f";
-    expect(perluSandi({ data: "pasien", kolom: kolomBawaan("pasien"), pasienId: null })).toBe(false);
-    expect(perluSandi({ data: "pasien", kolom: ["nama", "kontak"], pasienId: null })).toBe(true);
-    expect(perluSandi({ data: "kunjungan", kolom: ["nama", "subjektif"], pasienId: id })).toBe(false);
+    expect(perluKonfirmasi({ data: "pasien", kolom: kolomBawaan("pasien"), pasienId: null })).toBe(false);
+    expect(perluKonfirmasi({ data: "pasien", kolom: ["nama", "kontak"], pasienId: null })).toBe(true);
+    expect(perluKonfirmasi({ data: "kunjungan", kolom: ["nama", "subjektif"], pasienId: id })).toBe(false);
   });
 
   it("nama berkas tanpa nama pasien", () => {

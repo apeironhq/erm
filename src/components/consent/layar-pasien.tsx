@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, KeyRound } from "lucide-react";
+import { ArrowLeft, Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { aksiKeputusanPasien, aksiKembaliKeDokter } from "@/app/(layar)/layar-pasien/actions";
@@ -15,8 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { RadioCards } from "@/components/ui/radio-group";
 import { keputusanDiizinkan, LABEL_KEPUTUSAN, LABEL_PEMBERI, type KeputusanConsent } from "@/lib/consent";
 import { formatJam, formatTanggal, type ZonaPraktik } from "@/lib/time";
@@ -50,11 +48,17 @@ export function LayarPasien({ consent, namaPasien, namaDokter, namaPraktik, zona
   const [hasil, setHasil] = React.useState<KeputusanConsent | null>(consent.keputusan);
   const [galat, setGalat] = React.useState<string | null>(null);
   const [kembali, setKembali] = React.useState(false);
-  const [sandi, setSandi] = React.useState("");
-  const [galatSandi, setGalatSandi] = React.useState<string | null>(null);
+  const [galatKembali, setGalatKembali] = React.useState<string | null>(null);
   const [sibuk, mulai] = React.useTransition();
   const opsi = keputusanDiizinkan(penarikan, "LAYAR_PASIEN");
   const siap = !!pilihan && (!perluTtd || !!ttd);
+
+  const keDokter = () =>
+    mulai(async () => {
+      const r = await aksiKembaliKeDokter(consent.id);
+      if (r.ok) router.replace(`/rekam-medis/${r.pemeriksaanId ?? consent.pemeriksaanId}?tab=consent`);
+      else setGalatKembali(r.error ?? "Layar pasien belum dapat ditutup. Coba lagi.");
+    });
 
   return (
     <div className="h-dvh overflow-y-auto bg-background" data-layar-pasien>
@@ -96,6 +100,16 @@ export function LayarPasien({ consent, namaPasien, namaDokter, namaPraktik, zona
                 {formatTanggal(new Date(selesai), zona, "panjang")} pukul {formatJam(new Date(selesai), zona)}
               </p>
               <p className="mt-2 text-body text-muted-foreground">Kembalikan perangkat ini kepada dokter</p>
+              <div className="mt-4">
+                <Button type="button" variant="primary" size="lg" loading={sibuk} onClick={keDokter}>
+                  <ArrowLeft /> Kembalikan ke dokter
+                </Button>
+              </div>
+              {galatKembali && (
+                <p role="alert" className="mt-2 text-body text-danger">
+                  {galatKembali}
+                </p>
+              )}
             </div>
           </div>
         ) : (
@@ -148,9 +162,11 @@ export function LayarPasien({ consent, namaPasien, namaDokter, namaPraktik, zona
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <p className="text-caption text-muted-foreground">Format persetujuan masih menunggu validasi SOP praktik</p>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setKembali(true)}>
-            <KeyRound /> Kembalikan ke dokter
-          </Button>
+          {!selesai && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => setKembali(true)}>
+              <ArrowLeft /> Kembalikan ke dokter
+            </Button>
+          )}
         </footer>
       </main>
 
@@ -202,56 +218,33 @@ export function LayarPasien({ consent, namaPasien, namaDokter, namaPraktik, zona
         open={kembali}
         onOpenChange={(o) => {
           setKembali(o);
-          if (!o) {
-            setSandi("");
-            setGalatSandi(null);
-          }
+          if (!o) setGalatKembali(null);
         }}
       >
         <DialogContent size="sm">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              mulai(async () => {
-                const r = await aksiKembaliKeDokter(consent.id, sandi);
-                if (r.ok) {
-                  router.replace(`/rekam-medis/${r.pemeriksaanId ?? consent.pemeriksaanId}?tab=consent`);
-                } else {
-                  setSandi("");
-                  setGalatSandi(r.fieldErrors?.password ?? r.error ?? "Kata sandi tidak sesuai");
-                }
-              });
-            }}
-          >
-            <DialogHeader>
-              <DialogTitle>Kembalikan ke dokter</DialogTitle>
-              <DialogDescription>Masukkan kata sandi dokter untuk keluar dari layar pasien.</DialogDescription>
-            </DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Kembalikan ke dokter?</DialogTitle>
+            <DialogDescription>
+              Keputusan belum dicatat. Layar kembali ke rekam medis dan consent tetap menunggu keputusan.
+            </DialogDescription>
+          </DialogHeader>
+          {galatKembali && (
             <DialogBody>
-              <Field id="sandi-dokter" label="Kata sandi dokter" error={galatSandi ?? undefined}>
-                {(a) => (
-                  <Input
-                    {...a}
-                    type="password"
-                    autoComplete="off"
-                    autoFocus
-                    value={sandi}
-                    onChange={(e) => setSandi(e.target.value)}
-                  />
-                )}
-              </Field>
+              <p role="alert" className="text-body text-danger">
+                {galatKembali}
+              </p>
             </DialogBody>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button type="button" variant="outline">
-                  Batal
-                </Button>
-              </DialogClose>
-              <Button type="submit" variant="primary" loading={sibuk} disabled={!sandi}>
-                Keluar dari layar pasien
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" autoFocus>
+                Lanjutkan di layar pasien
               </Button>
-            </DialogFooter>
-          </form>
+            </DialogClose>
+            <Button type="button" variant="primary" loading={sibuk} onClick={keDokter}>
+              Keluar dari layar pasien
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

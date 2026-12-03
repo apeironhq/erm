@@ -143,7 +143,7 @@ Teks di dialog ekspor wajib menyatakan: "Ekspor bukan backup. Untuk menyimpan se
 **Privasi**
 
 - Kolom sensitif (NIK, alamat, kontak, alergi, riwayat penyakit, catatan klinis S/O) tidak tercentang secara bawaan dan diberi label "Sensitif".
-- Bila ekspor memuat kolom sensitif untuk lebih dari satu pasien, dialog meminta **kata sandi login** sebelum menyimpan. Ini sejalan dengan kunci idle dan konfirmasi restore yang sudah ada.
+- Bila ekspor memuat kolom sensitif untuk lebih dari satu pasien, dialog meminta **konfirmasi tindakan** (kotak centang) sebelum menyimpan, dan server menolak permintaan tanpa konfirmasi itu. Otorisasinya sesi login dokter yang aktif; tidak ada kata sandi ulang (diubah Desember 2026 agar dokter cukup login sekali).
 - Peringatan tetap di dialog: "Berkas ekspor tidak dienkripsi. Simpan di drive yang terlindungi BitLocker dan hapus bila tidak diperlukan."
 - Tidak ada berkas sementara di luar folder yang dipilih pengguna. Data tidak pernah dikirim ke jaringan. Nama dan NIK pasien tidak muncul di judul jendela, notifikasi, atau log.
 
@@ -199,7 +199,7 @@ Teks di dialog ekspor wajib menyatakan: "Ekspor bukan backup. Untuk menyimpan se
 
 - Filter halaman terbawa ke dialog dan dapat diubah di sana. Jumlah baris dihitung ulang saat pilihan berubah.
 - Pilihan "Ekspor bukan backup" berupa teks keterangan, tidak perlu dicentang.
-- Bila kolom sensitif dipilih untuk lebih dari satu pasien, tombol berubah menjadi "Lanjut", lalu kolom kata sandi muncul sebelum Simpan sebagai.
+- Bila kolom sensitif dipilih untuk lebih dari satu pasien, kotak konfirmasi muncul dan Simpan sebagai baru aktif setelah dicentang.
 - Format PDF membuka pratinjau dokumen yang sudah ada (halaman `/cetak`), dengan tombol Simpan PDF dan Cetak yang sama.
 - Kosong: "Tidak ada data pada periode dan filter ini", dan tombol Simpan nonaktif.
 - Mengikuti design system: dialog `md`, tema terang dan gelap, garis fokus, dan bisa dipakai sepenuhnya dengan keyboard.
@@ -223,7 +223,7 @@ Perkiraan urutan kerja: E3 dan penulis CSV → E2 → E1 → E5 → E4. E6 dan E
 
 1. Penempatan: Ekspor hanya di Data Pasien, Riwayat, dan menu Dokumen Detail Pasien, tanpa ekspor di daftar Rekam Medis dan tanpa menu baru.
 2. Pemisah CSV bawaan titik koma (`;`) untuk Excel regional Indonesia.
-3. Kolom sensitif tidak tercentang secara bawaan, NIK disamarkan, dan kata sandi login diminta untuk ekspor sensitif lebih dari satu pasien.
+3. Kolom sensitif tidak tercentang secara bawaan, NIK disamarkan, dan ekspor sensitif lebih dari satu pasien wajib dikonfirmasi (tanpa kata sandi ulang; sesi login dokter menjadi dasar otorisasi).
 4. Ekspor hanya data final dan batal dari versi berlaku, tanpa draf.
 5. Prioritas: P1 (E1–E3) dulu, P2 (E4–E5) berikutnya. P3 (E6 data terpilih, E7 salinan rekam medis lengkap) menunggu kebutuhan dan SOP.
 6. Laporan PDF adalah rekap praktik, bukan laporan akuntansi.
@@ -234,7 +234,7 @@ Perkiraan urutan kerja: E3 dan penulis CSV → E2 → E1 → E5 → E4. E6 dan E
 |---|---|
 | E1 Data pasien CSV | Tombol **Ekspor** di header Data Pasien, mengikuti filter status dan pencarian daftar |
 | E2 Riwayat CSV | Tombol **Ekspor** di header Riwayat (filter status, periode, pencarian) dan **Ekspor riwayat (CSV)** di menu Dokumen Detail Pasien (satu pasien). Pilihan data: kunjungan, diagnosis, tindakan, pembayaran |
-| E3 Privasi, integritas, audit | Kolom sensitif bertanda dan tidak dipilih bawaan; NIK disamarkan kecuali "Tampilkan NIK lengkap"; kata sandi login untuk kolom sensitif lintas pasien (gagal tercatat `ekspor.autentikasi_gagal`); berkas dibuat setelah lokasi dipilih di dialog Windows, dibaca dalam satu transaksi REPEATABLE READ; audit `ekspor.csv` berisi dataset, kolom, filter (pencarian hanya ya/tidak), jumlah baris, nama berkas, ukuran, dan SHA-256, tanpa data pasien |
+| E3 Privasi, integritas, audit | Kolom sensitif bertanda dan tidak dipilih bawaan; NIK disamarkan kecuali "Tampilkan NIK lengkap"; konfirmasi tindakan untuk kolom sensitif lintas pasien, diperiksa juga di server (label audit lama `ekspor.autentikasi_gagal` tetap untuk log sebelumnya); berkas dibuat setelah lokasi dipilih di dialog Windows, dibaca dalam satu transaksi REPEATABLE READ; audit `ekspor.csv` berisi dataset, kolom, filter (pencarian hanya ya/tidak), jumlah baris, nama berkas, ukuran, dan SHA-256, tanpa data pasien |
 
 Format: **Excel (.xlsx) bawaan**, ditulis tanpa pustaka luar (`src/server/ekspor/xlsx.ts`): kop praktik (nama praktik, dokter, SIP/STR, alamat, telepon) dari profil, judul dan filter, kepala tabel beku dengan filter, tanggal sebagai tanggal Excel, rupiah berformat ribuan, lebar kolom menyesuaikan isi, baris jumlah (total rupiah untuk kunjungan dan pembayaran), blok tanda tangan dokter, siap cetak A4 lanskap dengan kepala tabel berulang dan nomor halaman. Semua isian ditulis sebagai teks, bukan rumus. **CSV** tetap tersedia untuk diolah aplikasi lain; nomor berdigit (NIK, telepon) ditulis sebagai teks agar nol di depan tidak hilang. Audit memakai `ekspor.xlsx` atau `ekspor.csv`.
 

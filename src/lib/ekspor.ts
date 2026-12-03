@@ -229,8 +229,11 @@ export const permintaanEksporSchema = z
 export type PermintaanEkspor = z.output<typeof permintaanEksporSchema>;
 export type PermintaanEksporInput = z.input<typeof permintaanEksporSchema>;
 
-/** Kata sandi diminta bila kolom sensitif diekspor untuk lebih dari satu pasien. */
-export function perluSandi(p: Pick<PermintaanEkspor, "data" | "kolom" | "pasienId">) {
+/**
+ * Ekspor kolom sensitif untuk lebih dari satu pasien wajib dikonfirmasi dokter di dialog. Otorisasinya sesi
+ * login dokter yang aktif; tidak ada kata sandi ulang.
+ */
+export function perluKonfirmasi(p: Pick<PermintaanEkspor, "data" | "kolom" | "pasienId">) {
   return !p.pasienId && adaSensitif(p.data, p.kolom);
 }
 
