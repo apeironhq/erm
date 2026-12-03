@@ -12,7 +12,7 @@ const MAKS_HEADER = 64 * 1024;
 
 export type KdfInfo = { alg: "scrypt"; salt: string; ln: number; r: number; p: number };
 
-export type JenisBackup = "HARIAN" | "MANUAL" | "PRE_RESTORE" | "PRE_UPDATE";
+export type JenisBackup = "HARIAN" | "MANUAL" | "PRE_RESTORE" | "PRE_UPDATE" | "ARSIP_PRAKTIK";
 
 export type HeaderBdbak = {
   format: "bdbak";

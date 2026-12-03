@@ -104,6 +104,10 @@ export function batalRestoreMain() {
   return call<boolean>("restore.batal", {}, 60_000);
 }
 
+export function mulaiPraktikBaruMain(sandi: string) {
+  return call<{ mulai: boolean }>("praktik.mulai", { sandi }, 60_000);
+}
+
 export function terapkanRestoreMain(preRestore: boolean) {
   return call<{ preRestore: HasilBackupMain | null }>("restore.terapkan", { preRestore }, 30 * 60_000);
 }

@@ -44,6 +44,8 @@ const LABEL: Record<string, string> = {
   "backup.gagal": "Backup gagal",
   "backup.pengaturan": "Pengaturan backup diubah",
   "restore.mulai": "Pemulihan dimulai",
+  "praktik.mulai": "Mulai praktik baru diminta",
+  "praktik.autentikasi_gagal": "Autentikasi mulai praktik baru gagal",
   "restore.selesai": "Data dipulihkan dari backup",
   "restore.autentikasi_gagal": "Kata sandi salah saat pemulihan",
   "audit.verifikasi": "Integritas audit diverifikasi",

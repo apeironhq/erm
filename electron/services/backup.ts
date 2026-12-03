@@ -176,7 +176,8 @@ export function layananBackup(k: KonteksBackup) {
       instalasiId: k.instalasiId(),
       jenis,
       dekTerbungkus: data.kunci.dek_terbungkus,
-      dekDpapi: data.kunci.dek_dpapi,
+      // Arsip praktik tidak boleh bisa dibuka lewat DPAPI pada instalasi yang sama (T2): selalu minta sandi.
+      dekDpapi: jenis === "ARSIP_PRAKTIK" ? "" : data.kunci.dek_dpapi,
       kdf: data.kunci.kdf,
     };
     const lokasi = path.join(folder, `BrinaDental-${jenis.toLowerCase().replace("_", "-")}-${stempel()}.bdbak`);

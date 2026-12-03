@@ -21,6 +21,7 @@ import { toast } from "@/components/ui/toast";
 import { formatUkuran, LABEL_JENIS_BACKUP, type JenisBackup } from "@/lib/backup";
 import { formatJam, formatTanggal, type ZonaPraktik } from "@/lib/time";
 import type { InfoBackupMain } from "@/server/main-bridge";
+import { PanelPraktikBaru } from "./panel-praktik-baru";
 import { PanelRestore } from "./panel-restore";
 
 export type DataBackup = {
@@ -256,6 +257,13 @@ export function PanelBackup({ data, zona }: { data: DataBackup; zona: ZonaPrakti
           batal={aksiBatalRestore}
           terapkan={aksiTerapkanRestore}
         />
+      </section>
+
+      <section className="sub-kartu xl:col-span-2" aria-labelledby="judul-praktik-baru">
+        <h3 id="judul-praktik-baru" className="text-panel font-semibold">
+          Mulai praktik baru
+        </h3>
+        <PanelPraktikBaru />
       </section>
     </div>
   );

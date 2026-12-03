@@ -30,6 +30,7 @@ import { DokumenError, layananDokumen } from "./services/dokumen";
 import { EksporError, layananEkspor } from "./services/ekspor";
 import { RpcError, startMainRpc, type Handler, type MainRpc } from "./services/main-rpc";
 import { MigrationError, applyMigrations, statusMigrasi } from "./services/migrations";
+import { cekSandiBackup, mulaiPraktikBaru, pulihkanPeralihan, type KontekPraktik } from "./services/praktik-baru";
 import { Pembaruan } from "./services/pembaruan";
 import { perlindunganDisk } from "./services/perlindungan-disk";
 import { freePort } from "./services/net";
@@ -245,6 +246,46 @@ function aman(fn: Handler): Handler {
 function layanan() {
   if (!backup) throw new RpcError("TIDAK_SIAP", "Layanan backup belum siap.");
   return backup;
+}
+
+function konteksPraktik(): KontekPraktik {
+  return {
+    dataRoot: paths.dataRoot,
+    migrationsDir: paths.migrations,
+    urlDb: (nama) => {
+      if (!pg) throw new RpcError("TIDAK_SIAP", "Database belum siap.");
+      return pg.url(nama);
+    },
+    backup: layanan(),
+    gantiInstalasi: () => {
+      updateConfig({ instalasiId: randomUUID() });
+    },
+    log: (m) => log("praktik", m),
+  };
+}
+
+/** Mulai Praktik Baru berjalan di latar belakang; hasilnya dicatat di log dan aplikasi dimulai ulang bila berhasil. */
+async function jalankanPraktikBaru(sandi: string) {
+  memulihkan = true;
+  let berhasil = false;
+  try {
+    await win?.loadURL(splashScreen("Menyiapkan praktik baru…"));
+    const s = server;
+    server = null;
+    if (s) await s.stop();
+    await mulaiPraktikBaru(konteksPraktik(), sandi);
+    berhasil = true;
+  } catch (err) {
+    log("praktik", `mulai praktik baru gagal, data praktik lama dikembalikan: ${errorMessage(err)}`);
+  } finally {
+    memulihkan = false;
+    if (berhasil) {
+      app.relaunch();
+      app.exit(0);
+    } else {
+      await boot();
+    }
+  }
 }
 
 async function panggilInternal(jalur: string, body?: unknown) {
@@ -502,8 +543,6 @@ async function boot() {
       password,
       log: (m) => log("postgres", m),
     });
-    await pg.start();
-    await pg.ensureDatabase("brinadental");
     backup = layananBackup({
       pgBin: paths.pgBin,
       dataRoot: paths.dataRoot,
@@ -515,6 +554,10 @@ async function boot() {
       dpapiDekripsi: (data) => safeStorage.decryptString(Buffer.from(data, "base64")),
       log: (m) => log("backup", m),
     });
+    await pg.start();
+    // Peralihan praktik yang terhenti dikembalikan sebelum database dibuka (ensureDatabase bisa membuat database baru).
+    await pulihkanPeralihan(konteksPraktik());
+    await pg.ensureDatabase("brinadental");
 
     const databaseUrl = pg.url("brinadental");
     if (!paths.isPackaged) Object.assign(globalThis, { __bd: { databaseUrl } });
@@ -576,6 +619,14 @@ async function boot() {
       "restore.batal": aman(async () => {
         await layanan().batalRestore();
         return true;
+      }),
+      "praktik.mulai": aman(async ({ sandi }) => {
+        if (typeof sandi !== "string" || !sandi) throw new RpcError("PERLU_SANDI", "Masukkan kata sandi backup.");
+        if (memulihkan || booting) throw new RpcError("SIBUK", "Aplikasi sedang memproses data. Coba lagi sebentar.");
+        await cekSandiBackup(konteksPraktik(), sandi);
+        memulihkan = true;
+        setTimeout(() => void jalankanPraktikBaru(sandi), 300);
+        return { mulai: true };
       }),
       "restore.terapkan": aman(async ({ preRestore }) => {
         layanan().siapDipakai();
