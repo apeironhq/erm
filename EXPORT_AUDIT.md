@@ -5,7 +5,7 @@
 | Tanggal | 3 Desember 2026 |
 | Cakupan | Data Pasien, Detail Pasien, Rekam Medis, Riwayat Pemeriksaan, Tindakan, Pembayaran |
 | Acuan | `PRD.md` (§ audit, § cetak/ekspor, ruang lingkup), `DESIGN_SYSTEM.md` §14, `TECHNICAL_DESIGN.md`, kode di `main` (`8c1c6be`) |
-| Status | Keenam keputusan di §10 disetujui. **P1 (E1–E3) dan P2 (E4–E5) sudah diimplementasikan**, lihat §11 dan §12. P3 belum dikerjakan |
+| Status | Keenam keputusan di §10 disetujui. **P1 (E1–E3), P2 (E4–E5), dan P3 (E6–E7) sudah diimplementasikan**, lihat §11–§13 |
 
 ## 1. Ringkasan
 
@@ -260,3 +260,20 @@ Penyimpangan dari §6: kaki halaman memuat nama praktik, judul, dan periode di k
 Berkas: `src/lib/periode.ts`, `src/server/ekspor/laporan.ts`, `src/components/dokumen/laporan.tsx`, `src/components/shell/filter-bar.tsx` (pemilih rentang), serta perubahan kecil di `src/lib/dokumen.ts`, `electron/services/dokumen.ts` (kertas lanskap), dan dialog Ekspor.
 
 Uji: `tests/unit/periode.test.ts` (preset, pergantian tahun, kabisat, URL, label, nama berkas, validasi), `tests/integration/ekspor.test.ts` (ringkasan final/batal, audit laporan, batas rentang di zona praktik untuk daftar, berkas, dan laporan), langkah E2E "laporan periode" (pemilih rentang, PDF lanskap tersimpan, nama berkas, audit).
+
+## 13. Status implementasi P3
+
+| Butir | Implementasi |
+|---|---|
+| E6 Data terpilih | Kotak centang per baris dan "pilih semua di halaman ini" di tabel Data Pasien dan Riwayat. Setelah ada yang dipilih muncul bilah "n dipilih" dengan **Ekspor terpilih (n)** dan **Batalkan pilihan**; baris terpilih diberi latar. Pilihan bertahan saat pindah halaman daftar dan dikosongkan saat filter atau pencarian berubah. Paling banyak 500 baris. Ekspor terpilih memakai dialog yang sama (Excel, CSV, dan PDF laporan untuk riwayat) |
+| E7 Salinan rekam medis lengkap | Jenis dokumen baru **Salinan rekam medis** di menu Dokumen Detail Pasien (aktif bila ada kunjungan final). Berisi identitas pasien, daftar kunjungan dalam salinan, lalu isi setiap kunjungan final dari versi berlaku: anamnesis, diagnosis, rencana, odontogram, consent, tindak lanjut, tindakan, pembayaran, dan pengesahan elektronik per kunjungan. Setiap kunjungan dimulai di halaman baru. Pratinjau, Simpan PDF, Cetak, dan audit `dokumen.*` sama dengan dokumen lain |
+
+Aturan data terpilih: yang diekspor tepat baris yang dipilih, filter daftar (status, periode, pencarian) tidak berlaku lagi. Draf tidak pernah ikut; untuk diagnosis, tindakan, dan pembayaran hanya kunjungan final. Audit mencatat jumlah baris terpilih (`filter.terpilih`), bukan daftar pasiennya. Nama berkas memakai tanggal ekspor.
+
+Aturan salinan: kunjungan batal dan draf tidak dimasukkan dan hanya disebut jumlahnya di keterangan awal. Paling banyak 300 kunjungan per salinan; bila lebih, keterangan menyebutkannya.
+
+Catatan SOP: format salinan mengikuti dokumen rekam medis per kunjungan yang sudah ada, karena format salinan resmi menurut SOP (PRD § cetak/ekspor) belum ditetapkan. Bila SOP menetapkan format lain (mis. lembar pernyataan salinan, nomor permintaan, atau tanda tangan petugas), cukup menyesuaikan `src/components/dokumen/salinan.tsx`.
+
+Berkas: `src/components/ekspor/pilihan-baris.tsx`, `src/components/dokumen/salinan.tsx`, `muatSalinanRekamMedis` di `src/server/dokumen.ts`, serta parameter `ids` di `src/lib/ekspor.ts` dan `src/server/ekspor/service.ts`.
+
+Uji: unit (validasi `ids`, nama berkas), integrasi (baris terpilih tanpa draf dan batal di data final, filter daftar diabaikan, laporan terpilih, isi dan urutan salinan), langkah E2E "ekspor terpilih dan salinan rekam medis lengkap".

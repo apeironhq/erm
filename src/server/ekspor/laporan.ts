@@ -62,7 +62,9 @@ async function ringkasan(tx: Prisma.TransactionClient, p: PermintaanEkspor) {
     status === "FINAL"
       ? 0
       : await tx.pemeriksaan.count({
-          where: await whereRiwayat({ ...p, status: "BATAL", pasienId: p.pasienId ?? undefined }),
+          where: p.ids
+            ? { id: { in: p.ids }, status: "BATAL" }
+            : await whereRiwayat({ ...p, status: "BATAL", pasienId: p.pasienId ?? undefined }),
         });
   const tindakan = await tx.tindakan.aggregate({ where: lewatVersi, _sum: { jumlah: true } });
   const tindakanTop = await tx.tindakan.groupBy({

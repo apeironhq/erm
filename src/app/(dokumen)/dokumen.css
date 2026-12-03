@@ -842,3 +842,35 @@ body:has(.dk-dokumen, .dk-struk) [data-sonner-toaster] {
 .dk-tabel-laporan td {
   overflow-wrap: break-word;
 }
+
+/* Salinan rekam medis: setiap kunjungan dimulai di halaman baru dengan kepala kunjungannya sendiri. */
+.dk-kunjungan {
+  break-before: page;
+}
+
+.dk-kunjungan > * + * {
+  margin-top: 5mm;
+}
+
+.dk-kunjungan-kepala {
+  padding: 3mm 4mm;
+  border: 0.3mm solid var(--dk-garis);
+  border-radius: 2mm;
+  background: var(--dk-latar);
+  break-inside: avoid;
+  break-after: avoid;
+}
+
+.dk-kunjungan-kepala h2 {
+  margin: 0 0 2mm;
+  font-size: 11pt;
+  font-weight: 600;
+}
+
+@media screen {
+  .dk-kunjungan {
+    margin-top: 12mm;
+    padding-top: 8mm;
+    border-top: 0.3mm dashed var(--dk-garis);
+  }
+}

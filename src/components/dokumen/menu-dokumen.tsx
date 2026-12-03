@@ -4,6 +4,7 @@ import {
   CalendarClock,
   ChevronDown,
   FileCheck2,
+  Files,
   FileSpreadsheet,
   FileSignature,
   FileText,
@@ -32,6 +33,7 @@ function IkonGigi({ className }: { className?: string }) {
 const IKON: Record<JenisDokumen, LucideIcon | typeof IkonGigi> = {
   identitas: IdCard,
   riwayat: History,
+  salinan: Files,
   "rekam-medis": FileText,
   resume: FileCheck2,
   odontogram: IkonGigi,

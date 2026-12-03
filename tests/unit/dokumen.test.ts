@@ -13,7 +13,7 @@ const ID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 
 describe("dokumen", () => {
   it("mengenali sepuluh jenis dokumen dan menolak yang lain", () => {
-    expect(Object.keys(JENIS_DOKUMEN)).toHaveLength(11);
+    expect(Object.keys(JENIS_DOKUMEN)).toHaveLength(12);
     expect(isJenisDokumen("rekam-medis")).toBe(true);
     expect(isJenisDokumen("toString")).toBe(false);
     expect(isJenisDokumen("__proto__")).toBe(false);

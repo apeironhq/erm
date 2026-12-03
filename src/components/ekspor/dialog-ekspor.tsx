@@ -40,6 +40,7 @@ export type FilterEkspor = {
   dari?: string | null;
   sampai?: string | null;
   pasienId?: string | null;
+  ids?: string[] | null;
 };
 
 type Props = {
@@ -123,12 +124,13 @@ export function DialogEkspor({ open, onOpenChange, pilihanData, filter, keterang
     dari: filter.dari ?? null,
     sampai: filter.sampai ?? null,
     pasienId: filter.pasienId ?? null,
+    ids: filter.ids?.length ? filter.ids : null,
   };
   const bisaLaporan = !pilihanData.includes("pasien");
   const laporan = format === "pdf";
   const butuhSandi = perluSandi({ data, kolom, pasienId: filter.pasienId ?? null });
 
-  const kunciFilter = JSON.stringify(filter);
+  const kunciFilter = JSON.stringify({ ...filter, ids: filter.ids?.length ? filter.ids : null });
   const kunciHitung = `${data}|${kunciFilter}`;
   const jumlah = hitungan?.kunci === kunciHitung ? hitungan : null;
   React.useEffect(() => {

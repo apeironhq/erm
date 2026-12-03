@@ -175,6 +175,11 @@ export function adaSensitif(data: DataEkspor, kolom: string[]) {
 
 const STATUS_PASIEN = ["aktif", "nonaktif", "semua"] as const;
 const STATUS_RIWAYAT = ["histori", "FINAL", "BATAL"] as const;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Batas baris terpilih untuk "Ekspor terpilih". */
+export const BATAS_PILIHAN = 500;
+
 const tanggalIso = z
   .string()
   .refine((v) => isTanggalValid(v), "Tanggal tidak valid")
@@ -196,6 +201,13 @@ export const permintaanEksporSchema = z
     pasienId: z
       .string()
       .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+      .nullable()
+      .default(null),
+    /** Baris terpilih (E6): id pasien untuk data pasien, id kunjungan untuk data riwayat. */
+    ids: z
+      .array(z.string().regex(UUID))
+      .min(1)
+      .max(BATAS_PILIHAN, `Pilih paling banyak ${BATAS_PILIHAN} baris`)
       .nullable()
       .default(null),
   })
@@ -230,7 +242,7 @@ export const BATAS_BARIS_EKSPOR = 200_000;
  */
 export function namaBerkasEkspor(
   p: Pick<PermintaanEkspor, "data"> &
-    Partial<Pick<PermintaanEkspor, "periode" | "dari" | "sampai">> & { format?: FormatEkspor },
+    Partial<Pick<PermintaanEkspor, "periode" | "dari" | "sampai" | "ids">> & { format?: FormatEkspor },
   tanggalIso: string,
   nomorRm?: string | null,
 ) {
@@ -240,7 +252,7 @@ export function namaBerkasEkspor(
   const awalan =
     format === "pdf" ? DATA_EKSPOR[p.data].berkas.replace(/^Riwayat-/, "Laporan-") : DATA_EKSPOR[p.data].berkas;
   const periode =
-    p.data === "pasien" || !p.periode
+    p.data === "pasien" || !p.periode || p.ids?.length
       ? null
       : bagianNamaPeriode({ periode: p.periode, dari: p.dari ?? null, sampai: p.sampai ?? null }, tanggalIso);
   return `${awalan}${nomorRm ? `_${aman(nomorRm)}` : ""}_${periode ?? tanggalIso}.${ekstensi}`;

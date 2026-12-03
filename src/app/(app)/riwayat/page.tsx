@@ -3,6 +3,7 @@ import Link from "next/link";
 import { StatusPemeriksaanBadge } from "@/components/rekam-medis/status-badge";
 import { PenandaVersi, ringkasTindakan, tautanKunjungan } from "@/components/riwayat/label";
 import { TombolEkspor } from "@/components/ekspor/dialog-ekspor";
+import { BilahPilihan, KotakPilih, KotakPilihSemua, PilihanBaris } from "@/components/ekspor/pilihan-baris";
 import { FilterBar } from "@/components/shell/filter-bar";
 import { DATA_RIWAYAT } from "@/lib/ekspor";
 import { PageHeader } from "@/components/shell/page-header";
@@ -105,76 +106,89 @@ export default async function RiwayatPage({ searchParams }: { searchParams: Para
           />
         ) : (
           <>
-            <KepalaTabel
-              ikon={History}
-              judul="Riwayat kunjungan"
-              jumlah={`${hasil.data.length}${hasil.berikutnya ? "+" : ""} ditampilkan`}
-              nada="mint"
-            />
-            <Table>
-              <TableCaption>Riwayat pemeriksaan</TableCaption>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Pasien</TableHead>
-                  <TableHead className="w-36">Tanggal kunjungan</TableHead>
-                  <TableHead>Diagnosis utama</TableHead>
-                  <TableHead>Tindakan</TableHead>
-                  <TableHead className="w-48">Status</TableHead>
-                  <TableHead className="w-28 text-right">
-                    <span className="sr-only">Aksi</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {hasil.data.map((r) => (
-                  <TableRow key={r.id} data-riwayat={r.id}>
-                    <TableCell>
-                      <SelPasien
-                        id={r.pasien.id}
-                        nama={r.pasien.nama}
-                        nomorRm={r.pasien.nomorRm}
-                        href={`/pasien/${r.pasien.id}`}
-                        keterangan={`kunjungan ke-${r.nomorKunjungan}`}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <SelTanggal
-                        tanggal={formatTanggal(r.waktuKunjungan, zona, "pendek")}
-                        jam={formatJam(r.waktuKunjungan, zona)}
-                      />
-                    </TableCell>
-                    <TableCell className="max-w-72">
-                      {r.diagnosisUtama ? (
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="shrink-0 rounded-[6px] bg-tile-aqua px-1.5 py-0.5 font-mono text-caption text-tile-aqua-text">
-                            {r.diagnosisUtama.icdKode}
-                          </span>
-                          <span className="truncate">{r.diagnosisUtama.icdNama}</span>
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="max-w-56 truncate">
-                      {ringkasTindakan(r.tindakan) ?? <span className="text-muted-foreground">—</span>}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        <StatusPemeriksaanBadge status={r.status} koreksi={r.koreksiDraf} />
-                        <PenandaVersi r={r} />
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button asChild variant="outline" size="sm">
-                        <Link href={tautanKunjungan(r)}>
-                          Lihat <ChevronRight />
-                        </Link>
-                      </Button>
-                    </TableCell>
+            <PilihanBaris kunci={`${q}|${status}|${fp.periode}|${fp.dari}|${fp.sampai}`}>
+              <KepalaTabel
+                ikon={History}
+                judul="Riwayat kunjungan"
+                jumlah={`${hasil.data.length}${hasil.berikutnya ? "+" : ""} ditampilkan`}
+                nada="mint"
+              />
+              <BilahPilihan pilihanData={DATA_RIWAYAT} satuan="kunjungan" />
+              <Table>
+                <TableCaption>Riwayat pemeriksaan</TableCaption>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-12 pr-0">
+                      <KotakPilihSemua ids={hasil.data.map((r) => r.id)} />
+                    </TableHead>
+                    <TableHead>Pasien</TableHead>
+                    <TableHead className="w-36">Tanggal kunjungan</TableHead>
+                    <TableHead>Diagnosis utama</TableHead>
+                    <TableHead>Tindakan</TableHead>
+                    <TableHead className="w-48">Status</TableHead>
+                    <TableHead className="w-28 text-right">
+                      <span className="sr-only">Aksi</span>
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {hasil.data.map((r) => (
+                    <TableRow
+                      key={r.id}
+                      data-riwayat={r.id}
+                      className="has-[[data-pilih-baris]:checked]:bg-surface-selected"
+                    >
+                      <TableCell className="pr-0">
+                        <KotakPilih id={r.id} label={`${r.pasien.nama}, kunjungan ke-${r.nomorKunjungan}`} />
+                      </TableCell>
+                      <TableCell>
+                        <SelPasien
+                          id={r.pasien.id}
+                          nama={r.pasien.nama}
+                          nomorRm={r.pasien.nomorRm}
+                          href={`/pasien/${r.pasien.id}`}
+                          keterangan={`kunjungan ke-${r.nomorKunjungan}`}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <SelTanggal
+                          tanggal={formatTanggal(r.waktuKunjungan, zona, "pendek")}
+                          jam={formatJam(r.waktuKunjungan, zona)}
+                        />
+                      </TableCell>
+                      <TableCell className="max-w-72">
+                        {r.diagnosisUtama ? (
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span className="shrink-0 rounded-[6px] bg-tile-aqua px-1.5 py-0.5 font-mono text-caption text-tile-aqua-text">
+                              {r.diagnosisUtama.icdKode}
+                            </span>
+                            <span className="truncate">{r.diagnosisUtama.icdNama}</span>
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="max-w-56 truncate">
+                        {ringkasTindakan(r.tindakan) ?? <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          <StatusPemeriksaanBadge status={r.status} koreksi={r.koreksiDraf} />
+                          <PenandaVersi r={r} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={tautanKunjungan(r)}>
+                            Lihat <ChevronRight />
+                          </Link>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </PilihanBaris>
           </>
         )}
       </div>

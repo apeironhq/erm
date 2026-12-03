@@ -4,6 +4,7 @@ import { DokumenConsent, DokumenPasien, DokumenPemeriksaan } from "@/components/
 import { isIdDokumen, isJenisDokumen, JENIS_DOKUMEN } from "@/lib/dokumen";
 import { DokumenKuitansi } from "@/components/dokumen/kuitansi";
 import { DokumenLaporan } from "@/components/dokumen/laporan";
+import { DokumenSalinan } from "@/components/dokumen/salinan";
 import { isUkuranKertas } from "@/lib/kuitansi";
 import {
   kop,
@@ -11,6 +12,7 @@ import {
   muatDokumenKuitansi,
   muatDokumenPasien,
   muatDokumenPemeriksaan,
+  muatSalinanRekamMedis,
 } from "@/server/dokumen";
 import { muatLaporan } from "@/server/ekspor/laporan";
 
@@ -36,6 +38,11 @@ export default async function HalamanDokumen({
     const [data, k] = await Promise.all([muatLaporan(id), kop()]);
     if (!data || !k) notFound();
     return <DokumenLaporan data={data} kop={k} dicetak={dicetak} />;
+  }
+  if (jenis === "salinan") {
+    const data = await muatSalinanRekamMedis(id);
+    if (!data) notFound();
+    return <DokumenSalinan data={data} dicetak={dicetak} />;
   }
   if (cakupan === "pasien") {
     const data = await muatDokumenPasien(id);

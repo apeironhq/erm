@@ -45,10 +45,24 @@ function statusPasien(p: PermintaanEkspor) {
   return (p.status || "aktif") as "aktif" | "nonaktif" | "semua";
 }
 
+function wherePasienEkspor(p: PermintaanEkspor): Prisma.PasienWhereInput {
+  if (p.ids) return { id: { in: p.ids } };
+  const { where } = wherePasien({ q: p.q, status: statusPasien(p) });
+  if (p.pasienId) where.id = p.pasienId;
+  return where;
+}
+
 /** Diagnosis, tindakan, dan pembayaran hanya dari kunjungan final; kunjungan batal tidak punya isi yang sah. */
-export async function wherePemeriksaan(p: PermintaanEkspor) {
+export async function wherePemeriksaan(p: PermintaanEkspor): Promise<Prisma.PemeriksaanWhereInput> {
   const status = (p.status || "histori") as StatusRiwayat;
   const hanyaFinal = p.data !== "kunjungan";
+  // Baris terpilih (E6): tepat kunjungan itu, tetap tanpa draf; filter daftar tidak berlaku lagi.
+  if (p.ids)
+    return {
+      id: { in: p.ids },
+      status: hanyaFinal ? "FINAL" : { in: ["FINAL", "BATAL"] },
+      ...(p.pasienId ? { pasienId: p.pasienId } : {}),
+    };
   const where = await whereRiwayat({
     q: p.q,
     status: hanyaFinal ? (status === "BATAL" ? "BATAL" : "FINAL") : status,
@@ -73,8 +87,7 @@ function info(status: keyof typeof LABEL_STATUS_INFO, isi: string | null) {
 const n = (v: bigint | null | undefined) => (v === null || v === undefined ? null : Number(v));
 
 async function barisPasien(tx: Tx, p: PermintaanEkspor, zona: ZonaPraktik): Promise<Baris[]> {
-  const { where } = wherePasien({ q: p.q, status: statusPasien(p) });
-  if (p.pasienId) where.id = p.pasienId;
+  const where = wherePasienEkspor(p);
   const rows = await tx.pasien.findMany({
     where,
     orderBy: [{ nomorRm: "asc" }],
@@ -364,6 +377,7 @@ const LABEL_STATUS_PASIEN: Record<string, string> = {
 };
 
 export async function keteranganFilter(p: PermintaanEkspor) {
+  if (p.ids) return `Terpilih: ${p.ids.length.toLocaleString("id-ID")} ${p.data === "pasien" ? "pasien" : "kunjungan"}`;
   const bagian: string[] = [];
   if (p.pasienId) {
     const ps = await db.pasien.findUnique({ where: { id: p.pasienId }, select: { nama: true, nomorRm: true } });
@@ -427,9 +441,7 @@ export async function buatBerkas(p: PermintaanEkspor) {
 /** Jumlah baris dan pasien untuk pratinjau di dialog, dengan filter yang sama seperti berkas. */
 export async function hitungEkspor(p: PermintaanEkspor) {
   if (p.data === "pasien") {
-    const { where } = wherePasien({ q: p.q, status: statusPasien(p) });
-    if (p.pasienId) where.id = p.pasienId;
-    const jumlah = await db.pasien.count({ where });
+    const jumlah = await db.pasien.count({ where: wherePasienEkspor(p) });
     return { baris: jumlah, pasien: jumlah };
   }
   const where = await wherePemeriksaan(p);
@@ -495,6 +507,7 @@ export function ringkasanAuditEkspor(p: PermintaanEkspor) {
       periode: p.periode,
       ...(p.periode === "rentang" ? { dari: p.dari, sampai: p.sampai } : {}),
       pencarian: p.q ? true : false,
+      terpilih: p.ids?.length ?? 0,
       satuPasien: !!p.pasienId,
     },
   };

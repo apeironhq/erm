@@ -628,11 +628,11 @@ try {
       await c.end();
     }
     await page.goto(`${origin}/pasien`);
-    const pertama = await page.locator("tbody tr td:first-child").allInnerTexts();
+    const pertama = await page.locator("tbody tr td:nth-child(2)").allInnerTexts();
     assert(pertama.length === 25, `halaman pertama ${pertama.length} baris`);
     await page.getByRole("link", { name: "Halaman berikutnya" }).click();
     await page.waitForURL(/setelah=/);
-    const kedua = await page.locator("tbody tr td:first-child").allInnerTexts();
+    const kedua = await page.locator("tbody tr td:nth-child(2)").allInnerTexts();
     assert(kedua.length === 25 && !kedua.some((r) => pertama.includes(r)), "halaman kedua tumpang tindih");
     await page.screenshot({ path: path.join(evidence, "t3-daftar-pasien.png") });
   });
@@ -2140,6 +2140,82 @@ try {
     );
     const namaPasien = (await sql(app, "SELECT nama FROM pasien")).map((x) => x.nama);
     assert(!namaPasien.some((x) => JSON.stringify(r).includes(x)), "audit laporan memuat nama pasien");
+    await rm(folder, { recursive: true, force: true });
+    await page.goto(`${origin}/dashboard`);
+  });
+
+  await step("ekspor terpilih dan salinan rekam medis lengkap (E6–E7)", async () => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), "bd-e2e-terpilih-"));
+    const pasang = (f) =>
+      app.evaluate(({ dialog }, f) => {
+        dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
+      }, f);
+
+    // Data Pasien: pilih dua baris, bilah muncul, ekspor CSV hanya berisi dua pasien itu.
+    await page.goto(`${origin}/pasien?status=semua`);
+    const kotak = page.locator("[data-pilih-baris]");
+    assert((await kotak.count()) >= 2, "kurang dari dua pasien untuk dipilih");
+    await kotak.nth(0).check();
+    await kotak.nth(1).check();
+    const bilah = page.locator("[data-bilah-pilihan]");
+    await bilah.getByText("2 pasien dipilih").waitFor();
+    await page.screenshot({ path: path.join(evidence, "pasien-terpilih.png") });
+    await bilah.getByRole("button", { name: /Ekspor terpilih \(2\)/ }).click();
+    const dialog = page.locator("[data-dialog-ekspor]");
+    await dialog.waitFor();
+    await page.waitForFunction(() =>
+      /^2 pasien/.test(document.querySelector("[data-jumlah-ekspor]")?.textContent ?? ""),
+    );
+    await dialog.getByRole("radio", { name: /^CSV/ }).click();
+    const fCsv = path.join(folder, "terpilih.csv");
+    await pasang(fCsv);
+    await dialog.getByRole("button", { name: /Simpan sebagai/ }).click();
+    await page.getByText("CSV tersimpan").first().waitFor();
+    const baris = (await readFile(fCsv, "utf8")).slice(1).split("\r\n").filter(Boolean);
+    assert(baris.length === 3, `CSV terpilih ${baris.length - 1} baris`);
+    // Batalkan pilihan menyembunyikan bilah.
+    await bilah.getByRole("button", { name: "Batalkan pilihan" }).click();
+    await bilah.waitFor({ state: "detached" });
+    const [log] = await sql(app, "SELECT ringkasan FROM audit_log WHERE aksi = 'ekspor.csv' ORDER BY seq DESC LIMIT 1");
+    assert(log.ringkasan.filter?.terpilih === 2, `audit terpilih: ${JSON.stringify(log.ringkasan.filter)}`);
+
+    // Salinan rekam medis lengkap dari menu Dokumen di Detail Pasien.
+    const [{ pasien_id: idPasien }] = await sql(
+      app,
+      "SELECT pasien_id FROM pemeriksaan WHERE status = 'FINAL' GROUP BY pasien_id ORDER BY count(*) DESC LIMIT 1",
+    );
+    await page.goto(`${origin}/pasien/${idPasien}`);
+    await page.getByRole("button", { name: "Dokumen" }).click();
+    await page.getByRole("menuitem", { name: /^Salinan rekam medis/ }).click();
+    await page.waitForURL(/\/cetak\?jenis=salinan&id=/);
+    await page.locator('[data-pratinjau-dokumen="siap"]').waitFor({ timeout: 60_000 });
+    await page.locator('canvas[data-halaman="1"][data-siap="1"]').waitFor({ timeout: 30_000 });
+    const tangkap = await app.evaluate(async ({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.isVisible());
+      return (await w.webContents.capturePage()).toPNG().toString("base64");
+    });
+    await writeFile(path.join(evidence, "salinan-pratinjau.png"), Buffer.from(tangkap, "base64"));
+    const fPdf = path.join(folder, "salinan.pdf");
+    await pasang(fPdf);
+    await page.getByRole("button", { name: "Simpan PDF" }).click();
+    await page.getByText("PDF tersimpan").first().waitFor();
+    const pdf = await readFile(fPdf);
+    assert(pdf.subarray(0, 5).toString() === "%PDF-", "salinan bukan PDF");
+    const [{ n: final }] = await sql(
+      app,
+      "SELECT count(*)::int AS n FROM pemeriksaan WHERE pasien_id = $1 AND status = 'FINAL'",
+      [idPasien],
+    );
+    const halaman = (pdf.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) ?? []).length;
+    assert(halaman >= 1 + final, `salinan ${halaman} halaman untuk ${final} kunjungan final`);
+    const aksi = (
+      await sql(
+        app,
+        "SELECT aksi FROM audit_log WHERE entitas_id = $1 AND ringkasan->>'jenis' = 'salinan' ORDER BY seq",
+        [idPasien],
+      )
+    ).map((r) => r.aksi);
+    assert(aksi.join(",") === "dokumen.pratinjau,dokumen.pdf", `audit salinan ${aksi}`);
     await rm(folder, { recursive: true, force: true });
     await page.goto(`${origin}/dashboard`);
   });

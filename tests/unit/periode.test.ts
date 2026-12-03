@@ -81,3 +81,21 @@ describe("permintaan ekspor dengan periode dan laporan PDF (E4)", () => {
     expect(ok).toMatchObject({ format: "pdf", dari: "2026-11-01", sampai: null });
   });
 });
+
+describe("ekspor baris terpilih (E6)", () => {
+  const id = "6f1c2a8e-4b4d-4f7e-9a51-0c2f3b4d5e6f";
+  it("hanya id UUID, minimal satu, paling banyak batas pilihan", () => {
+    const dasar = { data: "pasien", kolom: ["nama"] } as const;
+    expect(permintaanEksporSchema.parse({ ...dasar, ids: [id] }).ids).toEqual([id]);
+    expect(permintaanEksporSchema.parse(dasar).ids).toBeNull();
+    expect(permintaanEksporSchema.safeParse({ ...dasar, ids: [] }).success).toBe(false);
+    expect(permintaanEksporSchema.safeParse({ ...dasar, ids: ["1; DROP TABLE"] }).success).toBe(false);
+    expect(permintaanEksporSchema.safeParse({ ...dasar, ids: Array(501).fill(id) }).success).toBe(false);
+  });
+
+  it("nama berkas terpilih memakai tanggal ekspor, bukan periode filter", () => {
+    expect(namaBerkasEkspor({ data: "kunjungan", format: "pdf", ...f("bulanLalu"), ids: [id] }, "2026-12-03")).toBe(
+      "Laporan-Kunjungan_2026-12-03.pdf",
+    );
+  });
+});

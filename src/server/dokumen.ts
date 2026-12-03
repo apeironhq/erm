@@ -152,6 +152,38 @@ export async function muatDokumenPasien(pasienId: string) {
   };
 }
 
+/** Batas kunjungan dalam satu salinan agar PDF tetap dapat dibuat dalam batas waktu. */
+export const BATAS_SALINAN = 300;
+
+/**
+ * Salinan rekam medis lengkap (EXPORT_AUDIT.md E7): identitas pasien lalu isi setiap kunjungan final dari
+ * versi berlaku, berurutan dari yang terlama. Draf dan kunjungan batal tidak termasuk, hanya disebut jumlahnya.
+ */
+export async function muatSalinanRekamMedis(pasienId: string) {
+  const [pasien, kamus, kunjungan] = await Promise.all([
+    muatDokumenPasien(pasienId),
+    kamusKondisi(),
+    db.pemeriksaan.findMany({
+      where: { pasienId, status: "FINAL" },
+      orderBy: [{ waktuKunjungan: "asc" }, { id: "asc" }],
+      take: BATAS_SALINAN + 1,
+      select: { id: true },
+    }),
+  ]);
+  if (!pasien) return null;
+  const terpotong = kunjungan.length > BATAS_SALINAN;
+  const isi: DetailRiwayat[] = [];
+  for (const k of kunjungan.slice(0, BATAS_SALINAN)) {
+    const d = await detailRiwayat(k.id, null);
+    if (d) isi.push(d);
+  }
+  const batal = pasien.pasien.pemeriksaan.filter((x) => x.status === "BATAL").length;
+  const draf = pasien.pasien.pemeriksaan.filter((x) => x.status === "DRAF").length;
+  return { ...pasien, kamus, kunjungan: isi, batal, draf, terpotong };
+}
+
+export type DataSalinanRekamMedis = NonNullable<Awaited<ReturnType<typeof muatSalinanRekamMedis>>>;
+
 export type DataDokumenPasien = NonNullable<Awaited<ReturnType<typeof muatDokumenPasien>>>;
 export type DataDokumenPemeriksaan = NonNullable<Awaited<ReturnType<typeof muatDokumenPemeriksaan>>>;
 export type DataDokumenConsent = NonNullable<Awaited<ReturnType<typeof muatDokumenConsent>>>;

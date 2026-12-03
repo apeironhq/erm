@@ -5,6 +5,7 @@ export type CakupanDokumen = "pasien" | "pemeriksaan" | "consent" | "laporan";
 export const JENIS_DOKUMEN = {
   identitas: { judul: "Identitas pasien", cakupan: "pasien" },
   riwayat: { judul: "Riwayat pemeriksaan", cakupan: "pasien" },
+  salinan: { judul: "Salinan rekam medis", cakupan: "pasien" },
   "rekam-medis": { judul: "Rekam medis", cakupan: "pemeriksaan" },
   resume: { judul: "Resume medis", cakupan: "pemeriksaan" },
   odontogram: { judul: "Odontogram", cakupan: "pemeriksaan" },

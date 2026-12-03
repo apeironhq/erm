@@ -1,6 +1,7 @@
 import { ChevronRight, SearchX, ShieldAlert, ShieldQuestion, UserPlus, UserRoundCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { TombolEkspor } from "@/components/ekspor/dialog-ekspor";
+import { BilahPilihan, KotakPilih, KotakPilihSemua, PilihanBaris } from "@/components/ekspor/pilihan-baris";
 import { FilterBar } from "@/components/shell/filter-bar";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +18,9 @@ import { cariPasien, jumlahPasien } from "@/server/pasien/service";
 import { profilPraktik } from "@/server/profil";
 
 export type ParamDaftarPasien = { q?: string; status?: string; setelah?: string; cari?: string };
+
+/** Baris yang dicentang diberi latar terpilih. */
+const DIPILIH = "has-[[data-pilih-baris]:checked]:bg-surface-selected";
 
 const STATUS_PASIEN_EKSPOR = { aktif: "pasien aktif", nonaktif: "pasien nonaktif", semua: "semua pasien" } as const;
 
@@ -152,78 +156,87 @@ export async function HalamanDaftarPasien({ sp }: { sp: ParamDaftarPasien }) {
           />
         ) : (
           <>
-            <KepalaTabel
-              ikon={Users}
-              judul="Daftar pasien"
-              jumlah={`${hasil.data.length}${hasil.berikutnya ? "+" : ""} ditampilkan`}
-            />
-            {hasil.cocokNik && (
-              <p className="px-5 pb-3 text-caption text-muted-foreground">Hasil berdasarkan NIK yang sama persis.</p>
-            )}
-            <Table>
-              <TableCaption>Daftar pasien</TableCaption>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>Pasien</TableHead>
-                  <TableHead className="w-[22%]">Umur</TableHead>
-                  <TableHead className="w-[16%]">Jenis pasien</TableHead>
-                  <TableHead className="w-[18%]">Alergi</TableHead>
-                  <TableHead className="w-28 text-right">
-                    <span className="sr-only">Aksi</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {hasil.data.map((p) => (
-                  <TableRow key={p.id}>
-                    <TableCell>
-                      <SelPasien
-                        id={p.id}
-                        nama={p.nama}
-                        nomorRm={p.nomorRm}
-                        href={`/pasien/${p.id}`}
-                        akhiran={!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
-                      />
-                    </TableCell>
-                    <TableCell className="tabular">
-                      <div className="flex flex-col">
-                        <span>{formatUmur(hitungUmur(p.tanggalLahir, sekarang, zona))}</span>
-                        <span className="text-caption text-muted-foreground">
-                          {p.jenisKelamin
-                            ? JENIS_KELAMIN[p.jenisKelamin as keyof typeof JENIS_KELAMIN]
-                            : "Jenis kelamin tidak diisi"}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge tone="info">{p.jenisPasien}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      {p.alergiStatus === "ADA" ? (
-                        <Badge tone="danger" titik>
-                          Ada alergi
-                        </Badge>
-                      ) : p.alergiStatus === "BELUM_DIKETAHUI" ? (
-                        <Badge tone="warning" titik>
-                          Belum diketahui
-                        </Badge>
-                      ) : (
-                        <Badge tone="success" titik>
-                          Tidak ada
-                        </Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button asChild variant="outline" size="sm">
-                        <Link href={`/pasien/${p.id}`} aria-label={`Lihat ${p.nama}`}>
-                          Lihat <ChevronRight />
-                        </Link>
-                      </Button>
-                    </TableCell>
+            <PilihanBaris kunci={`${q}|${status}`}>
+              <KepalaTabel
+                ikon={Users}
+                judul="Daftar pasien"
+                jumlah={`${hasil.data.length}${hasil.berikutnya ? "+" : ""} ditampilkan`}
+              />
+              <BilahPilihan pilihanData={["pasien"]} satuan="pasien" />
+              {hasil.cocokNik && (
+                <p className="px-5 pb-3 text-caption text-muted-foreground">Hasil berdasarkan NIK yang sama persis.</p>
+              )}
+              <Table>
+                <TableCaption>Daftar pasien</TableCaption>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-12 pr-0">
+                      <KotakPilihSemua ids={hasil.data.map((p) => p.id)} />
+                    </TableHead>
+                    <TableHead>Pasien</TableHead>
+                    <TableHead className="w-[22%]">Umur</TableHead>
+                    <TableHead className="w-[16%]">Jenis pasien</TableHead>
+                    <TableHead className="w-[18%]">Alergi</TableHead>
+                    <TableHead className="w-28 text-right">
+                      <span className="sr-only">Aksi</span>
+                    </TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {hasil.data.map((p) => (
+                    <TableRow key={p.id} className={DIPILIH}>
+                      <TableCell className="pr-0">
+                        <KotakPilih id={p.id} label={p.nama} />
+                      </TableCell>
+                      <TableCell>
+                        <SelPasien
+                          id={p.id}
+                          nama={p.nama}
+                          nomorRm={p.nomorRm}
+                          href={`/pasien/${p.id}`}
+                          akhiran={!p.aktif && <Badge tone="neutral">Nonaktif</Badge>}
+                        />
+                      </TableCell>
+                      <TableCell className="tabular">
+                        <div className="flex flex-col">
+                          <span>{formatUmur(hitungUmur(p.tanggalLahir, sekarang, zona))}</span>
+                          <span className="text-caption text-muted-foreground">
+                            {p.jenisKelamin
+                              ? JENIS_KELAMIN[p.jenisKelamin as keyof typeof JENIS_KELAMIN]
+                              : "Jenis kelamin tidak diisi"}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge tone="info">{p.jenisPasien}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        {p.alergiStatus === "ADA" ? (
+                          <Badge tone="danger" titik>
+                            Ada alergi
+                          </Badge>
+                        ) : p.alergiStatus === "BELUM_DIKETAHUI" ? (
+                          <Badge tone="warning" titik>
+                            Belum diketahui
+                          </Badge>
+                        ) : (
+                          <Badge tone="success" titik>
+                            Tidak ada
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={`/pasien/${p.id}`} aria-label={`Lihat ${p.nama}`}>
+                            Lihat <ChevronRight />
+                          </Link>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </PilihanBaris>
           </>
         )}
       </div>

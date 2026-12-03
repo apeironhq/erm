@@ -360,6 +360,53 @@ describe("laporan periode dan rentang tanggal (E4–E5)", () => {
   });
 });
 
+describe("ekspor terpilih dan salinan rekam medis (E6–E7)", () => {
+  it("baris terpilih: tepat id itu, draf dan batal tetap tidak ikut di data final", async () => {
+    const semua = await sql<{ id: string; status: string; pasien_id: string }>(
+      `SELECT id, status, pasien_id FROM pemeriksaan ORDER BY waktu_kunjungan`,
+    );
+    const final = semua.filter((x) => x.status === "FINAL").map((x) => x.id);
+    const batal = semua.find((x) => x.status === "BATAL")!.id;
+    const draf = semua.find((x) => x.status === "DRAF")!.id;
+
+    const kunj = minta({ data: "kunjungan", kolom: kolomBawaan("kunjungan"), ids: [final[0], batal, draf] });
+    expect((await ekspor.hitungEkspor(kunj)).baris).toBe(2);
+    expect((await ekspor.buatCsv(kunj)).jumlah).toBe(2);
+    expect(await ekspor.keteranganFilter(kunj)).toBe("Terpilih: 3 kunjungan");
+    // Filter daftar tidak berlaku untuk baris terpilih.
+    const tetap = minta({ ...kunj, status: "BATAL", periode: "hari", q: "tidak cocok" });
+    expect((await ekspor.hitungEkspor(tetap)).baris).toBe(2);
+    const dx = minta({ data: "diagnosis", kolom: ["nama", "kode"], ids: [batal, draf] });
+    expect((await ekspor.buatCsv(dx)).jumlah).toBe(0);
+
+    const ps = minta({ data: "pasien", kolom: ["nama"], status: "nonaktif", ids: [b] });
+    const { isi, jumlah } = await ekspor.buatCsv(ps);
+    expect(jumlah).toBe(1);
+    expect(isi).toContain("Pasien Ekspor B");
+    expect(isi).not.toContain("Pasien Ekspor A");
+    expect(ekspor.ringkasanAuditEkspor(ps).filter).toMatchObject({ terpilih: 1 });
+
+    const lap = await import("@/server/ekspor/laporan");
+    const { token } = lap.siapkanLaporan(minta({ ...kunj, format: "pdf" }));
+    expect((await lap.muatLaporan(token))!.ringkasan).toMatchObject({ kunjungan: 1, batal: 1 });
+  });
+
+  it("salinan rekam medis: semua kunjungan final dari versi berlaku, batal dan draf hanya disebut", async () => {
+    const dok = await import("@/server/dokumen");
+    const sa = (await dok.muatSalinanRekamMedis(a))!;
+    expect(sa.kunjungan).toHaveLength(1);
+    expect(sa.kunjungan[0].isi.subjektif).toBe("Nyeri gigi belakang");
+    expect(sa).toMatchObject({ batal: 1, draf: 1, terpotong: false });
+    const sb = (await dok.muatSalinanRekamMedis(b))!;
+    expect(sb.kunjungan).toHaveLength(2);
+    const waktu = sb.kunjungan.map((d) => new Date(d.pemeriksaan.waktuKunjungan).getTime());
+    expect(waktu[0]).toBeLessThan(waktu[1]);
+    expect(await dok.muatSalinanRekamMedis("00000000-0000-4000-8000-000000000000")).toBeNull();
+    const info = (await dok.infoPratinjau("salinan", a, null))!;
+    expect(info.namaBerkas).toMatch(/^Salinan-rekam-medis_P-0001_\d{4}-\d{2}-\d{2}\.pdf$/);
+  });
+});
+
 function bukaZip(buf: Buffer) {
   const hasil: Record<string, string> = {};
   const akhir = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));

@@ -219,6 +219,12 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
                   keterangan: "Daftar seluruh kunjungan",
                   nonaktif: kunjungan.length ? undefined : "Belum ada kunjungan",
                 },
+                {
+                  jenis: "salinan",
+                  id: p.id,
+                  keterangan: "Isi semua kunjungan final dalam satu berkas",
+                  nonaktif: kunjungan.some((k) => k.status === "FINAL") ? undefined : "Belum ada kunjungan final",
+                },
               ]}
               eksporPasien={{
                 id: p.id,
