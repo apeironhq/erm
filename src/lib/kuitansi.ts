@@ -14,8 +14,22 @@ export const UKURAN_KERTAS: Record<
 > = {
   // Driver thermal (mis. POS-80) hanya mengenal kertas 72 mm (576 titik) atau 48 mm (384 titik).
   // Halaman selebar gulungan (80/58 mm) diterima tanpa galat, tetapi printer hanya menggulung kertas kosong.
-  "58": { label: "Thermal 58 mm", keterangan: "Struk kasir kecil", lebarMm: 58, lebarCetakMm: 48, tinggiMm: null, thermal: true },
-  "80": { label: "Thermal 80 mm", keterangan: "Struk kasir standar", lebarMm: 80, lebarCetakMm: 72, tinggiMm: null, thermal: true },
+  "58": {
+    label: "Thermal 58 mm",
+    keterangan: "Struk kasir kecil",
+    lebarMm: 58,
+    lebarCetakMm: 48,
+    tinggiMm: null,
+    thermal: true,
+  },
+  "80": {
+    label: "Thermal 80 mm",
+    keterangan: "Struk kasir standar",
+    lebarMm: 80,
+    lebarCetakMm: 72,
+    tinggiMm: null,
+    thermal: true,
+  },
   a5: { label: "A5", keterangan: "148 × 210 mm", lebarMm: 148, lebarCetakMm: 148, tinggiMm: 210, thermal: false },
   a4: { label: "A4", keterangan: "210 × 297 mm", lebarMm: 210, lebarCetakMm: 210, tinggiMm: 297, thermal: false },
 };

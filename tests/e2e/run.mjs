@@ -1960,7 +1960,11 @@ try {
         .waitFor();
       let c = await cetakTerakhir();
       assert(
-        c.silent === true && c.pageSize.width === 48000 && c.pageSize.height === 3276000 && c.scaleFactor === 96 && c.margins.marginType === "none",
+        c.silent === true &&
+          c.pageSize.width === 48000 &&
+          c.pageSize.height === 3276000 &&
+          c.scaleFactor === 96 &&
+          c.margins.marginType === "none",
         `tes ${JSON.stringify(c)}`,
       );
 
@@ -1999,7 +2003,11 @@ try {
       );
       c = await cetakTerakhir();
       assert(
-        langsung.ok && c.silent === true && c.pageSize.width === 72000 && c.pageSize.height === 3276000 && c.scaleFactor === 96,
+        langsung.ok &&
+          c.silent === true &&
+          c.pageSize.width === 72000 &&
+          c.pageSize.height === 3276000 &&
+          c.scaleFactor === 96,
         `langsung ${JSON.stringify(c)}`,
       );
 
