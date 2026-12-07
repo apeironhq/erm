@@ -44,17 +44,45 @@ const SKRIP_SIAP = `(async () => {
   return { tinggiMm: tinggi };
 })()`;
 
-export function opsiHalaman(k: Kertas): Pick<Electron.WebContentsPrintOptions, "pageSize" | "margins" | "landscape"> {
+/**
+ * Tinggi halaman cetak thermal: gulungan panjang yang dikenal driver struk umum ("80(72) x 3276mm",
+ * "58(48) x 3276mm"). Driver menolak ukuran lain secara diam-diam: kertas tergulung tetapi polos atau
+ * terpotong. Driver berhenti setelah baris terakhir yang berisi, jadi sisa halaman tidak ikut tercetak.
+ * PDF pratinjau tetap setinggi isi struk; tinggi ini hanya untuk pengiriman ke printer.
+ */
+export const TINGGI_GULUNGAN_MM = 3276;
+
+/**
+ * Di driver POS-80, Chromium memperbesar isi thermal sekitar 4% (kotak 50 mm tercetak 417 titik, bukan 400),
+ * sehingga tepi kanan struk terpotong. Skala 96% mengembalikan ukuran sebenarnya; pada printer yang
+ * skalanya sudah tepat, struk hanya sedikit mengecil dan tetap muat.
+ */
+export const SKALA_THERMAL = 96;
+
+export function opsiHalaman(
+  k: Kertas,
+): Pick<Electron.WebContentsPrintOptions, "pageSize" | "margins" | "landscape" | "scaleFactor"> {
   if (k.thermal)
     return {
-      pageSize: { width: Math.round(k.lebarMm * 1000), height: Math.round(k.tinggiMm * 1000) },
+      pageSize: { width: Math.round(k.lebarMm * 1000), height: TINGGI_GULUNGAN_MM * 1000 },
       margins: { marginType: "none" },
+      scaleFactor: SKALA_THERMAL,
     };
   if (k.lanskap) return { pageSize: "A4", landscape: true };
   return { pageSize: k.lebarMm === 148 ? "A5" : "A4" };
 }
 
-function cetakJendela(jendela: BrowserWindow, k: Kertas, o: OpsiCetak) {
+/** @page dokumen harus sama dengan ukuran kertas; bila lebih pendek, Chromium menaruh isi di ujung bawah gulungan. */
+export function gayaHalamanThermal(lebarMm: number) {
+  return `@page { size: ${lebarMm}mm ${TINGGI_GULUNGAN_MM}mm; margin: 0; }`;
+}
+
+async function cetakJendela(jendela: BrowserWindow, k: Kertas, o: OpsiCetak) {
+  if (k.thermal)
+    await jendela.webContents.executeJavaScript(
+      `(() => { const g = document.createElement("style"); g.textContent = ${JSON.stringify(gayaHalamanThermal(k.lebarMm))}; document.body.appendChild(g); })()`,
+      true,
+    );
   return new Promise<{ ok: boolean; alasan: string | null }>((resolve) => {
     jendela.webContents.print(
       {
@@ -119,7 +147,7 @@ export function layananDokumen(opsi: { origin: () => string | null; induk: () =>
       const dasar = UKURAN_KERTAS[ukuran ?? "a4"];
       const lanskap = lanskapDariJalur(jalur);
       const kertas: Kertas = {
-        lebarMm: lanskap ? dasar.tinggiMm! : dasar.lebarMm,
+        lebarMm: lanskap ? dasar.tinggiMm! : dasar.lebarCetakMm,
         tinggiMm: lanskap ? dasar.lebarMm : dasar.thermal ? (siap.tinggiMm ?? 200) : dasar.tinggiMm!,
         thermal: dasar.thermal,
         ukuran,
@@ -170,7 +198,7 @@ export function layananDokumen(opsi: { origin: () => string | null; induk: () =>
         tinggiMm: number | null;
       } | null;
       const kertas: Kertas = {
-        lebarMm: ukuran.lebarMm,
+        lebarMm: ukuran.lebarCetakMm,
         tinggiMm: ukuran.thermal ? (siap?.tinggiMm ?? 120) : ukuran.tinggiMm!,
         thermal: ukuran.thermal,
         ukuran: p.ukuran,
@@ -229,7 +257,7 @@ export function halamanTes(p: PengaturanPrinter) {
     <hr>
     <p class="k">Bila garis tepi kiri, kanan, dan bawah terlihat utuh, ukuran kertas sudah sesuai. Halaman ini tidak memuat data pasien.</p>`;
   const css = u.thermal
-    ? `.dk-struk{box-sizing:border-box;width:${u.lebarMm}mm;padding:3mm ${u.lebarMm === 58 ? 5 : 4}mm 6mm;font:${u.lebarMm === 58 ? 7.5 : 8.5}pt/1.4 "Segoe UI",sans-serif;color:#000}
+    ? `.dk-struk{box-sizing:border-box;width:${u.lebarCetakMm}mm;padding:3mm ${u.lebarMm === 58 ? 2 : 3}mm 6mm;font:${u.lebarMm === 58 ? 7.5 : 8.5}pt/1.4 "Segoe UI",sans-serif;color:#000}
        .bingkai{border:0.4mm solid #000;padding:2mm}`
     : `@page{size:${p.ukuran === "a5" ? "A5" : "A4"};margin:12mm}.dk-dokumen{font:10pt/1.5 "Segoe UI",sans-serif;color:#000}
        .bingkai{border:0.4mm solid #000;padding:6mm;min-height:${(u.tinggiMm ?? 297) - 30}mm;box-sizing:border-box}`;

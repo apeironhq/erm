@@ -50,6 +50,12 @@ describe("pengaturan printer", () => {
     expect(UKURAN_KERTAS["58"]).toMatchObject({ lebarMm: 58, tinggiMm: null, thermal: true });
     expect(UKURAN_KERTAS.a5).toMatchObject({ lebarMm: 148, tinggiMm: 210, thermal: false });
   });
+
+  it("halaman thermal selebar area cetak printer, bukan selebar gulungan", () => {
+    expect(UKURAN_KERTAS["80"].lebarCetakMm).toBe(72);
+    expect(UKURAN_KERTAS["58"].lebarCetakMm).toBe(48);
+    expect(UKURAN_KERTAS.a4.lebarCetakMm).toBe(UKURAN_KERTAS.a4.lebarMm);
+  });
 });
 
 describe("jalur kuitansi", () => {

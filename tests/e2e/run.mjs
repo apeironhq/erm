@@ -1960,7 +1960,7 @@ try {
         .waitFor();
       let c = await cetakTerakhir();
       assert(
-        c.silent === true && c.pageSize.width === 58000 && c.margins.marginType === "none",
+        c.silent === true && c.pageSize.width === 48000 && c.pageSize.height === 3276000 && c.scaleFactor === 96 && c.margins.marginType === "none",
         `tes ${JSON.stringify(c)}`,
       );
 
@@ -1999,11 +1999,12 @@ try {
       );
       c = await cetakTerakhir();
       assert(
-        langsung.ok && c.silent === true && c.pageSize.width === 80000 && c.pageSize.height > 60000,
+        langsung.ok && c.silent === true && c.pageSize.width === 72000 && c.pageSize.height === 3276000 && c.scaleFactor === 96,
         `langsung ${JSON.stringify(c)}`,
       );
 
-      const lebarPt = { 58: 164.4, 80: 226.8, a5: 419.5, a4: 595.3 };
+      // Thermal: lebar cetak printer (48/72 mm), bukan lebar gulungan.
+      const lebarPt = { 58: 136.1, 80: 204.1, a5: 419.5, a4: 595.3 };
       for (const u of ["58", "80", "a5", "a4"]) {
         const hasil = await page.evaluate(
           async ([jalur]) => {

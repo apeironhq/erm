@@ -255,7 +255,7 @@ function StrukThermal({ data, ukuran, dicetak }: { data: DataDokumenKuitansi; uk
   const zona = zonaDari(kop);
   const k = siapkan(data);
   const t = b.tagihan;
-  const lebar = UKURAN_KERTAS[ukuran].lebarMm;
+  const lebar = UKURAN_KERTAS[ukuran].lebarCetakMm;
   return (
     <article className="dk-struk" data-kertas={ukuran} data-dokumen-status={k.batal ? "BATAL" : "FINAL"}>
       <style dangerouslySetInnerHTML={{ __html: `@page { size: ${lebar}mm 297mm; margin: 0; }` }} />

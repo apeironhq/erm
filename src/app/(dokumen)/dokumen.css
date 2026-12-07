@@ -461,9 +461,10 @@ body:has(.dk-dokumen, .dk-struk) [data-sonner-toaster] {
 .dk-struk {
   --struk-isi: 48mm;
   box-sizing: border-box;
-  width: 58mm;
+  /* Selebar area cetak printer (48 mm untuk gulungan 58 mm), lihat UKURAN_KERTAS.lebarCetakMm. */
+  width: 48mm;
   margin: 0 auto;
-  padding: 3mm 5mm 6mm;
+  padding: 3mm 2mm 6mm;
   background: #ffffff;
   color: #000000;
   font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", sans-serif;
@@ -474,8 +475,8 @@ body:has(.dk-dokumen, .dk-struk) [data-sonner-toaster] {
 }
 
 .dk-struk[data-kertas="80"] {
-  width: 80mm;
-  padding: 3mm 4mm 6mm;
+  width: 72mm;
+  padding: 3mm 3mm 6mm;
   font-size: 8.5pt;
 }
 
