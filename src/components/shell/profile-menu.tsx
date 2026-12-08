@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock, LogOut, UserRound } from "lucide-react";
+import { ChevronDown, Lock, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { aksiKeluar, aksiKunci } from "@/app/(app)/actions";
@@ -23,18 +23,25 @@ export function ProfileMenu({ nama, praktik, compact }: { nama: string; praktik:
             type="button"
             aria-label={`Menu akun ${nama}`}
             className={cn(
-              "flex w-full items-center gap-2.5 rounded-full border glass-strong glass-edge py-1 pr-4 pl-1 text-left",
-              compact && "justify-center",
+              // Gaya sama dengan tombol outline lain (mis. "Pasien baru") agar terbaca sebagai tombol.
+              "group flex h-11 w-full items-center gap-2.5 rounded-full border border-field-line bg-field kilau py-1 pr-3 pl-1 text-left backdrop-blur-md transition-colors duration-150 hover:border-primary/35 hover:bg-field-hover data-[state=open]:border-primary/35 data-[state=open]:bg-field-hover",
+              compact && "justify-center pr-1",
             )}
           >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-fill text-caption font-semibold text-primary-on">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-fill text-caption font-medium text-primary-on">
               {inisial(nama)}
             </span>
             {!compact && (
-              <span className="hidden max-w-[200px] min-w-0 md:block">
-                <span className="block truncate text-table font-medium text-foreground">{nama}</span>
-                <span className="block truncate text-caption text-muted-foreground">{praktik}</span>
-              </span>
+              <>
+                <span className="hidden max-w-[200px] min-w-0 md:block">
+                  <span className="block truncate text-table font-medium text-foreground">{nama}</span>
+                  <span className="block truncate text-caption text-muted-foreground">{praktik}</span>
+                </span>
+                <ChevronDown
+                  aria-hidden
+                  className="hidden size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-data-[state=open]:rotate-180 md:block"
+                />
+              </>
             )}
           </button>
         </PopoverTrigger>

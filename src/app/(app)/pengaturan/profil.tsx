@@ -25,7 +25,7 @@ type Awal = {
 
 const ZONA_OPSI = (Object.keys(ZONA_PRAKTIK) as ZonaPraktik[]).map((z) => ({
   value: z,
-  label: `${ZONA_PRAKTIK[z]} — ${z.replace("Asia/", "")}`,
+  label: ZONA_PRAKTIK[z],
 }));
 
 export function FormProfil({ awal, logoVersi }: { awal: Awal; logoVersi: number | null }) {

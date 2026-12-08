@@ -33,7 +33,7 @@ export async function kesiapanInstalasi(): Promise<ItemKesiapan[]> {
     {
       kode: "diagnosis",
       label: "Impor daftar diagnosis resmi",
-      keterangan: "Diagnosis ICD-10 dipilih dari daftar ini saat pemeriksaan",
+      keterangan: "Diagnosis dipilih dari daftar ini saat pemeriksaan",
       selesai: icd > 0,
       href: "/master?tab=icd10",
     },

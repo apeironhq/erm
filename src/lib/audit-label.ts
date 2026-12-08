@@ -35,6 +35,7 @@ const LABEL: Record<string, string> = {
   "pembayaran.hapus": "Pembayaran dihapus",
   "master.tindakan_buat": "Master tindakan ditambah",
   "master.tindakan_ubah": "Master tindakan diubah",
+  "master.tindakan_impor": "Master tindakan diimpor dari CSV",
   "master.kondisi_buat": "Kondisi gigi ditambah",
   "master.kondisi_ubah": "Kondisi gigi diubah",
   "master.jenis_pasien_buat": "Jenis pasien ditambah",

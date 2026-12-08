@@ -6,7 +6,7 @@ export function TopBar({ dokter, praktik }: { dokter: string; praktik: string })
   return (
     <header
       className="drag-region glass relative z-20 flex h-16 shrink-0 items-center gap-4 border-b pl-5 lg:pl-8"
-      style={{ paddingRight: "calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 20px)" }}
+      style={{ paddingRight: "calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 32px)" }}
     >
       <Link
         href="/pasien?cari=1"

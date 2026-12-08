@@ -92,7 +92,7 @@ export function DokumenSalinan({ data, dicetak }: { data: DataSalinanRekamMedis;
                     <td>
                       {utama ? (
                         <>
-                          <span className="dk-kode">{utama.icdKode}</span> {utama.icdNama}
+                          {utama.icdKode && <span className="dk-kode">{utama.icdKode}</span>} {utama.icdNama}
                         </>
                       ) : (
                         "—"

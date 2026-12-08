@@ -265,9 +265,9 @@ model Diagnosis {
   versi       PemeriksaanVersi @relation(fields: [versiId], references: [id])
   urutan      Int
   peran       PeranDiagnosis
-  icdKode     String           @map("icd_kode")
+  icdKode     String?          @map("icd_kode")
   icdNama     String           @map("icd_nama")
-  icdSumberId Int              @map("icd_sumber_id")
+  icdSumberId Int?             @map("icd_sumber_id")
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@unique([versiId, icdKode])

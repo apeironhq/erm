@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import type { DataWorkspace } from "@/components/rekam-medis/tipe";
+import type { DataWorkspace, DiagnosisItem } from "@/components/rekam-medis/tipe";
 import { Workspace } from "@/components/rekam-medis/workspace";
 import { ZONA_DEFAULT } from "@/lib/time";
 import { db } from "@/server/db";
@@ -46,17 +46,18 @@ export default async function WorkspacePage({
     koreksiAlasan: x.koreksiAlasan,
     dibuatAt: x.createdAt.toISOString(),
   });
-  const referensi = v.diagnosis.length
-    ? await db.icd10.findMany({
-        where: { OR: v.diagnosis.map((d) => ({ sumberId: d.icdSumberId, kode: d.icdKode })) },
-        select: { id: true, sumberId: true, kode: true },
-      })
+  const dariReferensi = v.diagnosis.flatMap((d) =>
+    d.icdSumberId !== null && d.icdKode !== null ? [{ sumberId: d.icdSumberId, kode: d.icdKode }] : [],
+  );
+  const referensi = dariReferensi.length
+    ? await db.icd10.findMany({ where: { OR: dariReferensi }, select: { id: true, sumberId: true, kode: true } })
     : [];
   const petaRef = new Map(referensi.map((r) => [`${r.sumberId}|${r.kode}`, r.id]));
-  const diagnosis = v.diagnosis.map((d) => {
+  const diagnosis = v.diagnosis.map((d): DiagnosisItem => {
+    if (d.icdSumberId === null) return { kunci: d.id, icdId: null, kode: d.icdKode, nama: d.icdNama, peran: d.peran };
     const icdId = petaRef.get(`${d.icdSumberId}|${d.icdKode}`);
     if (!icdId) throw new Error("Referensi diagnosis tidak ditemukan");
-    return { icdId, kode: d.icdKode, nama: d.icdNama, peran: d.peran };
+    return { kunci: `ref:${icdId}`, icdId, kode: d.icdKode, nama: d.icdNama, peran: d.peran };
   });
 
   const data: DataWorkspace = {

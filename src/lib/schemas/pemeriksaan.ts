@@ -8,10 +8,40 @@ const teksPanjang = (max: number) =>
     .max(max, `Maksimal ${max} karakter`)
     .transform((v) => (v.trim() === "" ? null : v));
 
-export const diagnosisSchema = z.object({
-  icdId: z.number().int().positive(),
-  peran: z.enum(["UTAMA", "SEKUNDER"]),
-});
+/** Kode diagnosis yang ditulis dokter: huruf, angka, titik, atau tanda hubung. */
+export const POLA_KODE_DIAGNOSIS = /^[A-Z0-9][A-Z0-9.-]*$/;
+
+export const diagnosisSchema = z
+  .object({
+    /** Diagnosis dari daftar referensi. Null bila dokter menulis diagnosis manual. */
+    icdId: z.number().int().positive().nullable(),
+    /** Hanya untuk diagnosis manual; diagnosis dari daftar memakai kode referensi. */
+    kode: z
+      .string()
+      .trim()
+      .max(20, "Kode maksimal 20 karakter")
+      .optional()
+      .transform((v) => (v ? v.toUpperCase() : null))
+      .refine((v) => v === null || POLA_KODE_DIAGNOSIS.test(v), "Kode hanya huruf, angka, titik, atau tanda hubung"),
+    /** Hanya untuk diagnosis manual. */
+    nama: z
+      .string()
+      .trim()
+      .max(300, "Nama diagnosis maksimal 300 karakter")
+      .optional()
+      .transform((v) => v || null),
+    peran: z.enum(["UTAMA", "SEKUNDER"]),
+  })
+  .superRefine((d, ctx) => {
+    if (d.icdId === null && !d.nama)
+      ctx.addIssue({ code: "custom", path: ["nama"], message: "Nama diagnosis wajib diisi" });
+  });
+
+/** Kunci untuk mendeteksi diagnosis ganda: id referensi, atau kode/nama untuk diagnosis manual. */
+export function kunciDiagnosis(d: { icdId: number | null; kode: string | null; nama: string | null }) {
+  if (d.icdId !== null) return `ref:${d.icdId}`;
+  return d.kode ? `kode:${d.kode}` : `nama:${(d.nama ?? "").toLocaleLowerCase("id-ID").replace(/s+/g, " ")}`;
+}
 
 export const tindakanSchema = z.object({
   /** Kunci tetap tindakan; dibuat server bila kosong atau tidak valid. */
@@ -60,8 +90,8 @@ export const drafSchema = z
     tindakan: z.array(tindakanSchema).max(50, "Maksimal 50 tindakan"),
   })
   .superRefine((v, ctx) => {
-    const ids = v.diagnosis.map((d) => d.icdId);
-    if (new Set(ids).size !== ids.length)
+    const kunci = v.diagnosis.map(kunciDiagnosis);
+    if (new Set(kunci).size !== kunci.length)
       ctx.addIssue({ code: "custom", path: ["diagnosis"], message: "Diagnosis yang sama dipilih lebih dari sekali" });
     if (v.diagnosis.filter((d) => d.peran === "UTAMA").length > 1) {
       ctx.addIssue({ code: "custom", path: ["diagnosis"], message: "Hanya satu diagnosis utama" });

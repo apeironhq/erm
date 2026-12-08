@@ -82,7 +82,7 @@ function langkahDari(keys: string[]) {
 
 const ZONA_OPSI = (Object.keys(ZONA_PRAKTIK) as ZonaPraktik[]).map((z) => ({
   value: z,
-  label: `${ZONA_PRAKTIK[z]} — ${z.replace("Asia/", "")}`,
+  label: ZONA_PRAKTIK[z],
 }));
 
 const PANJANG_OPSI = [4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `${n} digit` }));

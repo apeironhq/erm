@@ -153,6 +153,63 @@ describe("menyimpan draf", () => {
     ).rejects.toThrow(/masa depan/);
   });
 
+  it("diagnosis manual tersimpan tanpa sumber referensi, dengan atau tanpa kode", async () => {
+    const { id } = await svc.buatPemeriksaan(pasienId, "permintaan-uji-0012");
+    await svc.simpanDraf(
+      id,
+      1,
+      draf({
+        diagnosis: [
+          { icdId: icd[0].id, peran: "SEKUNDER" },
+          { icdId: null, kode: "k99.x", nama: "  Diagnosis manual sintetis  ", peran: "UTAMA" },
+          { icdId: null, nama: "Diagnosis manual tanpa kode", peran: "SEKUNDER" },
+          { icdId: null, kode: "", nama: "Diagnosis manual kedua tanpa kode", peran: "SEKUNDER" },
+        ],
+      }),
+    );
+    const w = await svc.ambilWorkspace(id);
+    expect(w?.versiTampil.diagnosis.map((d) => [d.icdKode, d.icdNama, d.icdSumberId === null, d.peran])).toEqual([
+      [icd[0].kode, expect.any(String), false, "SEKUNDER"],
+      ["K99.X", "Diagnosis manual sintetis", true, "UTAMA"],
+      [null, "Diagnosis manual tanpa kode", true, "SEKUNDER"],
+      [null, "Diagnosis manual kedua tanpa kode", true, "SEKUNDER"],
+    ]);
+  });
+
+  it("diagnosis manual wajib bernama dan kodenya tidak boleh sama dengan diagnosis lain", async () => {
+    expect(() => draf({ diagnosis: [{ icdId: null, kode: "K01", nama: " ", peran: "UTAMA" }] })).toThrow(
+      /Nama diagnosis wajib diisi/,
+    );
+    expect(() =>
+      draf({
+        diagnosis: [
+          { icdId: null, nama: "Sama", peran: "UTAMA" },
+          { icdId: null, nama: " sama ", peran: "SEKUNDER" },
+        ],
+      }),
+    ).toThrow(/lebih dari sekali/);
+    const { id } = await svc.buatPemeriksaan(pasienId, "permintaan-uji-0013");
+    await expect(
+      svc.simpanDraf(
+        id,
+        1,
+        draf({
+          diagnosis: [
+            { icdId: icd[0].id, peran: "UTAMA" },
+            { icdId: null, kode: icd[0].kode, nama: "Kode kembar", peran: "SEKUNDER" },
+          ],
+        }),
+      ),
+    ).rejects.toThrow(/Kode diagnosis yang sama/);
+    await expect(
+      sql(
+        `INSERT INTO diagnosis (id, versi_id, urutan, peran, icd_kode, icd_nama, icd_sumber_id)
+         SELECT gen_random_uuid(), versi_aktif_id, 0, 'UTAMA', NULL, 'x', 1 FROM pemeriksaan WHERE id = $1`,
+        [id],
+      ),
+    ).rejects.toThrow(/diagnosis_referensi_berkode/);
+  });
+
   it("tindak lanjut sebelumnya tampil pada kunjungan berikutnya", async () => {
     const lama = await svc.buatPemeriksaan(pasienId, "permintaan-uji-0020");
     await svc.simpanDraf(

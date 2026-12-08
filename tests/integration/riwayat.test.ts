@@ -291,6 +291,59 @@ describe("riwayat pemeriksaan (AC-15)", () => {
 });
 
 describe("data master", () => {
+  it("tindakan: impor CSV menambah dan memperbarui tanpa menghapus atau mengubah consent", async () => {
+    await master.simpanMasterTindakan(
+      null,
+      masterTindakanSchema.parse({
+        nama: "Impor lama uji",
+        kodeIcd9cm: "",
+        memerlukanConsent: false,
+        tarif: "",
+        aktif: true,
+      }),
+    );
+    const sebelum = (await sql<{ n: number }>(`SELECT count(*)::int AS n FROM master_tindakan`))[0].n;
+    const hasil = await master.imporMasterTindakan(
+      [
+        "kode;nama;tarif",
+        "SIN.91;impor LAMA uji;75.000",
+        ";Impor baru uji;",
+        "SIN.92;Impor baru kedua uji;Rp 120.000",
+        ";;",
+        "X;Tarif rusak uji;12,5",
+      ].join("\n"),
+    );
+    // Baris kosong (";;") dilewati diam-diam; baris dengan tarif rusak dihitung sebagai dilewati.
+    expect(hasil).toEqual({ baru: 2, diperbarui: 1, sama: 0, dilewati: 1 });
+    const rows = await sql<{
+      nama: string;
+      kode: string | null;
+      tarif: string | null;
+      consent: boolean;
+      aktif: boolean;
+    }>(
+      `SELECT nama, kode_icd9cm AS kode, tarif::text AS tarif, memerlukan_consent AS consent, aktif
+         FROM master_tindakan WHERE nama ILIKE 'impor%uji' ORDER BY nama`,
+    );
+    expect(rows).toEqual([
+      { nama: "Impor baru kedua uji", kode: "SIN.92", tarif: "120000", consent: true, aktif: true },
+      { nama: "Impor baru uji", kode: null, tarif: null, consent: true, aktif: true },
+      // Nama yang sudah ada tidak diganti; consent dan status tetap seperti yang diatur dokter.
+      { nama: "Impor lama uji", kode: "SIN.91", tarif: "75000", consent: false, aktif: true },
+    ]);
+    expect((await sql<{ n: number }>(`SELECT count(*)::int AS n FROM master_tindakan`))[0].n).toBe(sebelum + 2);
+    expect(await master.imporMasterTindakan(["nama", "Impor baru uji"].join("\n"))).toEqual({
+      baru: 0,
+      diperbarui: 0,
+      sama: 1,
+      dilewati: 0,
+    });
+    const audit = await sql<{ ringkasan: unknown }>(
+      `SELECT ringkasan FROM audit_log WHERE aksi = 'master.tindakan_impor' ORDER BY seq`,
+    );
+    expect(audit[0].ringkasan).toEqual({ baru: 2, diperbarui: 1, sama: 0, dilewati: 1 });
+  });
+
   it("tindakan: nama unik, nonaktif tidak dapat dipilih, histori tidak berubah", async () => {
     const id = await master.simpanMasterTindakan(
       null,
@@ -424,5 +477,25 @@ describe("importer ICD-10", () => {
     expect((await pem.cariIcd10("impor")).map((x) => x.kode)).toEqual(["SIN.911", "SIN.912"]);
     expect((await riwayat.detailRiwayat(f, null))?.isi.diagnosis[0].icdKode).toBe(icd[0].kode);
     expect(await sql(`SELECT 1 FROM audit_log WHERE aksi = 'icd10.impor'`)).toHaveLength(1);
+    expect(sumber.find((s) => s.aktif)?.kolomTerbawa).toBeNull();
+  });
+
+  it("nama yang membawa kolom tambahan dari importer lama ditandai sampai berkas diimpor ulang", async () => {
+    // Bentuk data dari importer sebelum v0.0.4: kolom ketiga tergabung ke nama.
+    await icdImp.imporIcd(
+      [
+        { kode: "SIN.921", nama: "Kondisi lama A (data uji),UJI_2010" },
+        { kode: "SIN.922", nama: '"Kondisi lama B, berkoma (data uji)",UJI_2010' },
+        { kode: "SIN.923", nama: "Kondisi lama C (data uji)" },
+      ],
+      { nama: "Impor lama uji", versi: "1" },
+    );
+    expect((await icdImp.daftarSumberIcd()).find((s) => s.aktif)?.kolomTerbawa).toBe("UJI_2010");
+    const { entri } = icdImp.bacaIcdCsv(
+      'SIN.921,Kondisi lama A (data uji),UJI_2010\nSIN.922,"Kondisi lama B, berkoma (data uji)",UJI_2010\n',
+    );
+    expect(entri.map((e) => e.nama)).toEqual(["Kondisi lama A (data uji)", "Kondisi lama B, berkoma (data uji)"]);
+    await icdImp.imporIcd(entri, { nama: "Impor ulang uji", versi: "1" });
+    expect((await icdImp.daftarSumberIcd()).find((s) => s.aktif)?.kolomTerbawa).toBeNull();
   });
 });

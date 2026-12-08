@@ -305,7 +305,9 @@ function uraian(v: VersiLengkap) {
     Subjektif: ringkas(v.subjektif),
     Objektif: ringkas(v.objektif),
     "Rencana perawatan": ringkas(v.rencanaPerawatan),
-    Diagnosis: ringkas(v.diagnosis.map((d) => `${d.icdKode}${d.peran === "UTAMA" ? " (utama)" : ""}`).join(", ")),
+    Diagnosis: ringkas(
+      v.diagnosis.map((d) => `${d.icdKode ?? d.icdNama}${d.peran === "UTAMA" ? " (utama)" : ""}`).join(", "),
+    ),
     "Tindak lanjut": !tl
       ? "—"
       : tl.tidakAda

@@ -12,7 +12,13 @@ import {
   type MasterTindakanInput,
 } from "@/lib/schemas/master";
 import { sesiAksi } from "@/server/auth/guard";
-import { buatKondisi, simpanJenisPasien, simpanMasterTindakan, ubahKondisi } from "@/server/master/service";
+import {
+  buatKondisi,
+  imporMasterTindakan,
+  simpanJenisPasien,
+  simpanMasterTindakan,
+  ubahKondisi,
+} from "@/server/master/service";
 
 const idOpsional = z.number().int().positive().nullable();
 
@@ -32,6 +38,19 @@ export async function aksiSimpanMasterTindakan(
   input: Omit<MasterTindakanInput, "memerlukanConsent"> & { memerlukanConsent: boolean | null },
 ) {
   return jalankan(() => simpanMasterTindakan(idOpsional.parse(id), masterTindakanSchema.parse(input)));
+}
+
+export async function aksiImporMasterTindakan(
+  teks: string,
+): Promise<ActionState & { hasil?: Awaited<ReturnType<typeof imporMasterTindakan>> }> {
+  try {
+    await sesiAksi();
+    const hasil = await imporMasterTindakan(z.string().parse(teks));
+    revalidatePath("/master");
+    return { ok: true, hasil };
+  } catch (err) {
+    return gagal(err);
+  }
 }
 
 export async function aksiBuatKondisi(input: KondisiBaruInput) {

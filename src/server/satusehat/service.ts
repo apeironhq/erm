@@ -119,13 +119,18 @@ export async function antreSatusehat(tx: Tx, pemeriksaanId: string, versiId: str
   const v = await tx.pemeriksaanVersi.findUniqueOrThrow({
     where: { id: versiId },
     select: {
-      diagnosis: { orderBy: { urutan: "asc" }, select: { icdKode: true, urutan: true } },
+      diagnosis: { orderBy: { urutan: "asc" }, select: { icdKode: true, icdSumberId: true, urutan: true } },
       tindakan: { orderBy: { urutan: "asc" }, select: { kodeIcd9cm: true, nama: true, gigiFdi: true, urutan: true } },
     },
   });
   const target = [
     { resourceType: "Encounter", kunciLokal: "kunjungan", urutan: 0 },
-    ...v.diagnosis.map((d) => ({ resourceType: "Condition", kunciLokal: kunciCondition(d.icdKode), urutan: d.urutan })),
+    // Diagnosis manual tidak berasal dari daftar referensi, sehingga kodenya tidak dikirim ke SATUSEHAT.
+    ...v.diagnosis.flatMap((d) =>
+      d.icdSumberId !== null && d.icdKode !== null
+        ? [{ resourceType: "Condition", kunciLokal: kunciCondition(d.icdKode), urutan: d.urutan }]
+        : [],
+    ),
     ...v.tindakan.map((t) => ({ resourceType: "Procedure", kunciLokal: kunciProcedure(t), urutan: t.urutan })),
   ];
   const lama = await tx.satusehatOutbox.findMany({ where: { pemeriksaanId } });
@@ -291,17 +296,18 @@ async function prosesPemeriksaan(
   for (const b of aktif.filter((x) => x.resourceType !== "Encounter")) {
     try {
       if (b.resourceType === "Condition") {
-        const d = v.diagnosis.find((x) => kunciCondition(x.icdKode) === b.kunciLokal);
-        if (!d) continue;
+        const d = v.diagnosis.find((x) => x.icdKode !== null && kunciCondition(x.icdKode) === b.kunciLokal);
+        if (!d || d.icdSumberId === null || d.icdKode === null) continue;
+        const kodeDx = d.icdKode;
         if (sumberSintetis.has(d.icdSumberId)) {
           await tandai(b.id, {
             status: "PERLU_TINJAUAN",
-            errorRingkas: "Kode ICD-10 berasal dari kamus data uji; impor kamus ICD-10 resmi sebelum dikirim.",
+            errorRingkas: "Kode diagnosis berasal dari kamus data uji; impor daftar diagnosis resmi sebelum dikirim.",
           });
           continue;
         }
         const id = await kirimSatu(k, b, identifierSistem("condition", k.organizationId), b.id, (rid) =>
-          petaCondition(data, { id: rid, identifier: b.id, encounterId: encId, kode: d.icdKode, nama: d.icdNama }),
+          petaCondition(data, { id: rid, identifier: b.id, encounterId: encId, kode: kodeDx, nama: d.icdNama }),
         );
         await tandai(b.id, { status: "TERKIRIM", resourceIdRemote: id, dikirimAt: new Date(), errorRingkas: null });
       } else {
@@ -310,7 +316,7 @@ async function prosesPemeriksaan(
         if (!t.kodeIcd9cm) {
           await tandai(b.id, {
             status: "PERLU_TINJAUAN",
-            errorRingkas: "Tindakan belum memiliki kode ICD-9-CM di Master Tindakan.",
+            errorRingkas: "Tindakan belum memiliki kode tindakan di Master Tindakan.",
           });
           continue;
         }
@@ -336,7 +342,7 @@ async function prosesPemeriksaan(
   });
   const diagnosis = kondisi
     .map((c) => {
-      const d = v.diagnosis.find((x) => kunciCondition(x.icdKode) === c.kunciLokal);
+      const d = v.diagnosis.find((x) => x.icdKode !== null && kunciCondition(x.icdKode) === c.kunciLokal);
       return d ? { conditionId: c.resourceIdRemote!, nama: d.icdNama, peran: d.peran } : null;
     })
     .filter((x) => x !== null)

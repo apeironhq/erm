@@ -6,7 +6,15 @@ import type { MasterTindakanItem } from "@/server/master/tindakan";
 import type { DataPembayaran, RevisiPembayaran } from "@/server/pembayaran/service";
 import type { DataOdontogram, KondisiGigi, OdontogramLalu } from "@/server/pemeriksaan/odontogram";
 
-export type DiagnosisItem = { icdId: number; kode: string; nama: string; peran: "UTAMA" | "SEKUNDER" };
+export type DiagnosisItem = {
+  /** Kunci tampilan; diagnosis manual tidak punya id referensi. */
+  kunci: string;
+  /** Null untuk diagnosis yang ditulis manual oleh dokter. */
+  icdId: number | null;
+  kode: string | null;
+  nama: string;
+  peran: "UTAMA" | "SEKUNDER";
+};
 
 export type TindakanWorkspace = {
   kunci: string;
@@ -97,7 +105,11 @@ export function keInputDraf(isi: IsiWorkspace): DrafInput {
     objektif: isi.objektif,
     rencanaPerawatan: isi.rencanaPerawatan,
     riwayatDikonfirmasi: isi.riwayatDikonfirmasi,
-    diagnosis: isi.diagnosis.map((d) => ({ icdId: d.icdId, peran: d.peran })),
+    diagnosis: isi.diagnosis.map((d) =>
+      d.icdId === null
+        ? { icdId: null, kode: d.kode ?? "", nama: d.nama, peran: d.peran }
+        : { icdId: d.icdId, peran: d.peran },
+    ),
     tindakLanjut: {
       tidakAda: isi.tindakLanjut.tidakAda,
       instruksi: isi.tindakLanjut.instruksi,

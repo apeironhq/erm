@@ -351,9 +351,9 @@ export function DokumenPasien({
                             ? "—"
                             : v.diagnosis.length === 0
                               ? "—"
-                              : v.diagnosis.map((x) => (
-                                  <div key={x.icdKode}>
-                                    <span className="dk-kode">{x.icdKode}</span> {x.icdNama}
+                              : v.diagnosis.map((x, i) => (
+                                  <div key={i}>
+                                    {x.icdKode && <span className="dk-kode">{x.icdKode}</span>} {x.icdNama}
                                   </div>
                                 ))}
                         </td>

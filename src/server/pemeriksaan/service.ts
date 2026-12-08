@@ -169,17 +169,29 @@ export async function simpanDraf(pemeriksaanId: string, revisi: number, data: Dr
   if (waktu.getFullYear() < 2000)
     throw new DomainError("VALIDASI", "Waktu kunjungan tidak valid.", { waktuKunjungan: "Tidak valid" });
 
-  const icd = data.diagnosis.length
+  const idReferensi = data.diagnosis.flatMap((d) => (d.icdId === null ? [] : [d.icdId]));
+  const icd = idReferensi.length
     ? await db.icd10.findMany({
-        where: { id: { in: data.diagnosis.map((d) => d.icdId) } },
+        where: { id: { in: idReferensi } },
         select: { id: true, kode: true, nama: true, sumberId: true },
       })
     : [];
-  if (icd.length !== data.diagnosis.length)
+  if (icd.length !== idReferensi.length)
     throw new DomainError("VALIDASI", "Kode diagnosis tidak ditemukan pada referensi.", {
       diagnosis: "Kode tidak dikenal",
     });
   const peta = new Map(icd.map((i) => [i.id, i]));
+  // Diagnosis manual ditulis dokter apa adanya; diagnosis dari daftar memakai kode dan nama referensi.
+  const baris = data.diagnosis.map((d) => {
+    if (d.icdId === null) return { icdKode: d.kode, icdNama: d.nama!, icdSumberId: null };
+    const r = peta.get(d.icdId)!;
+    return { icdKode: r.kode, icdNama: r.nama, icdSumberId: r.sumberId };
+  });
+  const kodeTerpakai = baris.flatMap((b) => (b.icdKode ? [b.icdKode] : []));
+  if (new Set(kodeTerpakai).size !== kodeTerpakai.length)
+    throw new DomainError("VALIDASI", "Kode diagnosis yang sama dipakai lebih dari sekali.", {
+      diagnosis: "Kode diagnosis ganda",
+    });
   const adaUtama = data.diagnosis.some((d) => d.peran === "UTAMA");
 
   const master = data.tindakan.some((t) => t.masterTindakanId)
@@ -205,17 +217,12 @@ export async function simpanDraf(pemeriksaanId: string, revisi: number, data: Dr
     await tx.diagnosis.deleteMany({ where: { versiId: versi.id } });
     if (data.diagnosis.length) {
       await tx.diagnosis.createMany({
-        data: data.diagnosis.map((d, i) => {
-          const r = peta.get(d.icdId)!;
-          return {
-            versiId: versi.id,
-            urutan: i,
-            peran: adaUtama ? d.peran : i === 0 ? "UTAMA" : "SEKUNDER",
-            icdKode: r.kode,
-            icdNama: r.nama,
-            icdSumberId: r.sumberId,
-          };
-        }),
+        data: data.diagnosis.map((d, i) => ({
+          versiId: versi.id,
+          urutan: i,
+          peran: adaUtama ? d.peran : i === 0 ? "UTAMA" : "SEKUNDER",
+          ...baris[i],
+        })),
       });
     }
     const tl = data.tindakLanjut;

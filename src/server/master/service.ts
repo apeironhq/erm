@@ -1,6 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import { DomainError } from "@/lib/errors";
+import { bacaTindakanCsv, kunciNamaTindakan, MAKS_BERKAS_TINDAKAN } from "@/lib/tindakan-csv";
 import type {
   jenisPasienSchema,
   kondisiBaruSchema,
@@ -85,6 +86,52 @@ export async function simpanMasterTindakan(id: number | null, d: z.output<typeof
     "nama",
     "Nama tindakan sudah ada di master",
   );
+}
+
+/**
+ * Impor master tindakan dari CSV. Nama yang sudah ada diperbarui kode dan tarifnya bila kolom itu diisi;
+ * nama baru ditambahkan sebagai tindakan aktif yang memerlukan consent (pilihan paling aman, dapat diubah
+ * dokter). Tidak ada tindakan yang dihapus atau dinonaktifkan, dan catatan lama tidak berubah karena
+ * nama, kode, dan tarif disalin saat tindakan dipakai.
+ */
+export async function imporMasterTindakan(teks: string) {
+  if (Buffer.byteLength(teks, "utf8") > MAKS_BERKAS_TINDAKAN)
+    throw new DomainError("VALIDASI", "Berkas melebihi 512 KB.");
+  const { baris, galat } = bacaTindakanCsv(teks);
+  if (baris.length === 0) throw new DomainError("VALIDASI", "Tidak ada baris yang dapat diimpor.");
+  return db.$transaction(async (tx) => {
+    const ada = await tx.masterTindakan.findMany({ select: { id: true, nama: true, kodeIcd9cm: true, tarif: true } });
+    const peta = new Map(ada.map((t) => [kunciNamaTindakan(t.nama), t]));
+    let urutan = (await tx.masterTindakan.aggregate({ _max: { urutan: true } }))._max.urutan ?? 0;
+    let baru = 0;
+    let diperbarui = 0;
+    let sama = 0;
+    for (const b of baris) {
+      const lama = peta.get(kunciNamaTindakan(b.nama));
+      if (!lama) {
+        await tx.masterTindakan.create({
+          data: { nama: b.nama, kodeIcd9cm: b.kode, tarif: b.tarif, memerlukanConsent: true, urutan: ++urutan },
+        });
+        baru++;
+        continue;
+      }
+      const data: { kodeIcd9cm?: string; tarif?: bigint } = {};
+      if (b.kode !== null && b.kode !== lama.kodeIcd9cm) data.kodeIcd9cm = b.kode;
+      if (b.tarif !== null && b.tarif !== lama.tarif) data.tarif = b.tarif;
+      if (Object.keys(data).length === 0) {
+        sama++;
+        continue;
+      }
+      await tx.masterTindakan.update({ where: { id: lama.id }, data });
+      diperbarui++;
+    }
+    await tulisAudit(tx, {
+      aksi: "master.tindakan_impor",
+      entitas: "master_tindakan",
+      ringkasan: { baru, diperbarui, sama, dilewati: galat.length },
+    });
+    return { baru, diperbarui, sama, dilewati: galat.length };
+  });
 }
 
 export async function daftarSemuaKondisi() {

@@ -1,12 +1,14 @@
 "use client";
 
-import { FlaskConical, Star, Trash2 } from "lucide-react";
+import { FlaskConical, PenLine, Plus, Star, Trash2 } from "lucide-react";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
 import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { kunciDiagnosis, POLA_KODE_DIAGNOSIS } from "@/lib/schemas/pemeriksaan";
 import { Textarea } from "@/components/ui/textarea";
 import type { DataWorkspace, DiagnosisItem, IsiWorkspace } from "./tipe";
 
@@ -49,25 +51,40 @@ function useCariIcd() {
 export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
   const icd = useCariIcd();
 
+  const [manual, setManual] = React.useState<{ kode: string; nama: string; galat: string | null } | null>(null);
+  const peranBaru = () => (isi.diagnosis.some((d) => d.peran === "UTAMA") ? "SEKUNDER" : "UTAMA");
+  const sudahAda = (d: { icdId: number | null; kode: string | null; nama: string }) => {
+    const k = kunciDiagnosis(d);
+    return isi.diagnosis.some((x) => kunciDiagnosis(x) === k || (!!d.kode && x.kode === d.kode));
+  };
+
   const tambah = (value: string | null, item: ComboboxItem | null) => {
     if (!value || !item) return;
     const id = Number(value);
-    if (isi.diagnosis.some((d) => d.icdId === id)) return;
     const [kode, ...nama] = item.label.split(" — ");
-    const baru: DiagnosisItem = {
-      icdId: id,
-      kode,
-      nama: nama.join(" — "),
-      peran: isi.diagnosis.some((d) => d.peran === "UTAMA") ? "SEKUNDER" : "UTAMA",
-    };
+    const baru: DiagnosisItem = { kunci: `ref:${id}`, icdId: id, kode, nama: nama.join(" — "), peran: peranBaru() };
+    if (sudahAda(baru)) return;
     ubah({ diagnosis: [...isi.diagnosis, baru] });
   };
 
-  const jadikanUtama = (id: number) =>
-    ubah({ diagnosis: isi.diagnosis.map((d) => ({ ...d, peran: d.icdId === id ? "UTAMA" : "SEKUNDER" })) });
+  const tambahManual = () => {
+    if (!manual) return;
+    const nama = manual.nama.trim().replace(/\s+/g, " ");
+    const kode = manual.kode.trim().toUpperCase() || null;
+    if (!nama) return setManual({ ...manual, galat: "Nama diagnosis wajib diisi" });
+    if (kode && !POLA_KODE_DIAGNOSIS.test(kode))
+      return setManual({ ...manual, galat: "Kode hanya huruf, angka, titik, atau tanda hubung" });
+    const baru: DiagnosisItem = { kunci: `manual:${crypto.randomUUID()}`, icdId: null, kode, nama, peran: peranBaru() };
+    if (sudahAda(baru)) return setManual({ ...manual, galat: "Diagnosis ini sudah ada di daftar" });
+    ubah({ diagnosis: [...isi.diagnosis, baru] });
+    setManual(null);
+  };
 
-  const hapus = (id: number) => {
-    const sisa = isi.diagnosis.filter((d) => d.icdId !== id);
+  const jadikanUtama = (kunci: string) =>
+    ubah({ diagnosis: isi.diagnosis.map((d) => ({ ...d, peran: d.kunci === kunci ? "UTAMA" : "SEKUNDER" })) });
+
+  const hapus = (kunci: string) => {
+    const sisa = isi.diagnosis.filter((d) => d.kunci !== kunci);
     if (sisa.length && !sisa.some((d) => d.peran === "UTAMA")) sisa[0] = { ...sisa[0], peran: "UTAMA" };
     ubah({ diagnosis: sisa });
   };
@@ -111,18 +128,18 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
         >
           <div className="flex flex-wrap items-center gap-2">
             <h3 id="judul-diagnosis" className="text-panel font-semibold">
-              Diagnosis (ICD-10)
+              Diagnosis
             </h3>
             {sumberIcd?.sintetis && (
               <Badge tone="warning">
-                <FlaskConical aria-hidden /> Data sintetis — bukan ICD-10 resmi
+                <FlaskConical aria-hidden /> Data sintetis — bukan daftar resmi
               </Badge>
             )}
           </div>
           {!sumberIcd ? (
             <Alert tone="info" title="Daftar diagnosis belum tersedia">
-              Diagnosis dapat dipilih setelah daftar diagnosis resmi diimpor melalui Data Master → Diagnosis. Diagnosis
-              tidak diketik bebas agar kode tetap berasal dari sumber yang sah.
+              Diagnosis bisa ditulis manual. Impor daftar diagnosis di Data Master → Diagnosis agar kode dan nama bisa
+              dicari.
             </Alert>
           ) : (
             !readOnly && (
@@ -146,6 +163,71 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
               </div>
             )
           )}
+          {!readOnly &&
+            (manual ? (
+              <div
+                className="flex flex-col gap-3 rounded-field border border-border bg-surface-subtle p-4"
+                data-diagnosis-manual
+              >
+                <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
+                  <Field id="nama-diagnosis-manual" label="Nama diagnosis" error={manual.galat ?? undefined}>
+                    {(a) => (
+                      <Input
+                        {...a}
+                        autoFocus
+                        value={manual.nama}
+                        maxLength={300}
+                        onChange={(e) => setManual({ ...manual, nama: e.target.value, galat: null })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            tambahManual();
+                          }
+                        }}
+                      />
+                    )}
+                  </Field>
+                  <Field id="kode-diagnosis-manual" label="Kode" optional>
+                    {(a) => (
+                      <Input
+                        {...a}
+                        value={manual.kode}
+                        maxLength={20}
+                        className="font-mono uppercase"
+                        onChange={(e) => setManual({ ...manual, kode: e.target.value, galat: null })}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            tambahManual();
+                          }
+                        }}
+                      />
+                    )}
+                  </Field>
+                </div>
+                <p className="text-caption text-muted-foreground">
+                  Diagnosis manual tersimpan di rekam medis tetapi tidak dikirim ke SATUSEHAT.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setManual(null)}>
+                    Batal
+                  </Button>
+                  <Button type="button" variant="primary" size="sm" onClick={tambahManual}>
+                    <Plus /> Tambah diagnosis
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="self-start"
+                onClick={() => setManual({ kode: "", nama: "", galat: null })}
+              >
+                <PenLine /> {sumberIcd ? "Tidak ada di daftar? Tulis manual" : "Tulis diagnosis manual"}
+              </Button>
+            ))}
           {error?.diagnosis && (
             <p id="diagnosis-error" className="text-caption font-medium text-danger">
               {error.diagnosis}
@@ -156,14 +238,15 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
           ) : (
             <ol className="flex flex-col divide-y divide-border rounded-panel border border-border bg-surface">
               {isi.diagnosis.map((d) => (
-                <li key={d.icdId} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-                  <span className="w-20 font-mono font-medium">{d.kode}</span>
+                <li key={d.kunci} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+                  <span className="w-20 font-mono font-medium">{d.kode ?? "—"}</span>
                   <span className="min-w-0 flex-1">{d.nama}</span>
+                  {d.icdId === null && <Badge>Manual</Badge>}
                   {d.peran === "UTAMA" ? <Badge tone="accent">Utama</Badge> : <Badge>Sekunder</Badge>}
                   {!readOnly && (
                     <span className="flex gap-1">
                       {d.peran !== "UTAMA" && (
-                        <Button type="button" variant="ghost" size="sm" onClick={() => jadikanUtama(d.icdId)}>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => jadikanUtama(d.kunci)}>
                           <Star /> Jadikan utama
                         </Button>
                       )}
@@ -171,8 +254,8 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
                         type="button"
                         variant="ghost"
                         size="icon-sm"
-                        aria-label={`Hapus diagnosis ${d.kode}`}
-                        onClick={() => hapus(d.icdId)}
+                        aria-label={`Hapus diagnosis ${d.kode ?? d.nama}`}
+                        onClick={() => hapus(d.kunci)}
                       >
                         <Trash2 />
                       </Button>

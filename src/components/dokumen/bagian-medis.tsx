@@ -136,7 +136,7 @@ export function Anamnesis({ d }: { d: DetailRiwayat }) {
 
 export function Diagnosis({ d }: { d: DetailRiwayat }) {
   return (
-    <Bagian judul="Diagnosis (ICD-10)" utuh={d.isi.diagnosis.length <= 6}>
+    <Bagian judul="Diagnosis" utuh={d.isi.diagnosis.length <= 6}>
       {d.isi.diagnosis.length === 0 ? (
         <Teks isi={null} kosongTeks="Belum ada diagnosis" />
       ) : (
@@ -149,9 +149,9 @@ export function Diagnosis({ d }: { d: DetailRiwayat }) {
             </tr>
           </thead>
           <tbody>
-            {d.isi.diagnosis.map((x) => (
-              <tr key={x.icdKode}>
-                <td className="dk-kode">{x.icdKode}</td>
+            {d.isi.diagnosis.map((x, i) => (
+              <tr key={i}>
+                <td className="dk-kode">{x.icdKode ?? "—"}</td>
                 <td>{x.icdNama}</td>
                 <td>{x.peran === "UTAMA" ? "Utama" : "Sekunder"}</td>
               </tr>
@@ -203,7 +203,7 @@ export function Tindakan({ d }: { d: DetailRiwayat }) {
             <tr>
               <th style={{ width: "8mm" }}>No</th>
               <th>Tindakan</th>
-              <th style={{ width: "22mm" }}>ICD-9-CM</th>
+              <th style={{ width: "22mm" }}>Kode</th>
               <th style={{ width: "14mm" }}>Gigi</th>
               <th style={{ width: "14mm" }} className="dk-angka">
                 Jumlah

@@ -355,11 +355,13 @@ describe("perlu tinjauan", () => {
     expect(st.rincian.every((r) => r.status === "PERLU_TINJAUAN" && /NIK/.test(r.error ?? ""))).toBe(true);
   });
 
-  it("kode ICD-10 sintetis dan tindakan tanpa ICD-9-CM tidak dikirim, sisanya tetap terkirim", async () => {
+  it("kode ICD-10 sintetis, diagnosis manual, dan tindakan tanpa kode tidak dikirim, sisanya tetap terkirim", async () => {
     const id = await finalPemeriksaan(pasienNik, {
       diagnosis: [
         { icdId: icdKirim[0].id, peran: "UTAMA" },
         { icdId: icdSintetis.id, peran: "SEKUNDER" },
+        // Diagnosis manual tidak masuk antrean SATUSEHAT sama sekali.
+        { icdId: null, kode: "Z99.9", nama: "Diagnosis manual sintetis", peran: "SEKUNDER" },
       ],
       tindakan: [
         {
@@ -380,7 +382,7 @@ describe("perlu tinjauan", () => {
       ["Condition", "TERKIRIM"],
       ["Condition", "PERLU_TINJAUAN"],
     ]);
-    expect(rows[0].error_ringkas).toMatch(/ICD-9-CM/);
+    expect(rows[0].error_ringkas).toMatch(/kode tindakan/);
     expect(rows[3].error_ringkas).toMatch(/kamus data uji/);
     const enc = [...fhir.simpanan.Encounter.values()].find((e) => e.identifier[0].value === id);
     expect(enc.status).toBe("finished");

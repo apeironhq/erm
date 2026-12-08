@@ -715,10 +715,33 @@ try {
     );
   });
 
-  await step("pemeriksaan: tanpa referensi ICD-10 diagnosis tidak bisa diketik bebas", async () => {
+  await step("pemeriksaan: tanpa referensi diagnosis tetap bisa ditulis manual", async () => {
     await page.getByRole("tab", { name: "Anamnesis" }).click();
     await page.getByText("Daftar diagnosis belum tersedia").waitFor();
-    assert((await page.locator("#cari-diagnosis").count()) === 0, "kolom diagnosis tetap muncul tanpa referensi");
+    assert((await page.locator("#cari-diagnosis").count()) === 0, "kolom pencarian diagnosis muncul tanpa referensi");
+    await page.getByRole("button", { name: "Tulis diagnosis manual" }).click();
+    await page.getByLabel("Nama diagnosis").fill("Diagnosis manual sintetis");
+    await page.getByLabel(/^Kode/).fill("z99.9");
+    await page.getByRole("button", { name: "Tambah diagnosis" }).click();
+    const baris = page.locator("ol li", { hasText: "Diagnosis manual sintetis" });
+    await baris.getByText("Manual", { exact: true }).waitFor();
+    // Simpan otomatis menulis diagnosis manual tanpa sumber referensi dan dengan kode huruf besar.
+    const jumlahManual = async () =>
+      (
+        await sql(
+          app,
+          "SELECT count(*)::int AS n FROM diagnosis WHERE icd_nama = 'Diagnosis manual sintetis' AND icd_kode = 'Z99.9' AND icd_sumber_id IS NULL",
+        )
+      )[0].n;
+    for (let i = 0; i < 60 && (await jumlahManual()) !== 1; i++) await page.waitForTimeout(250);
+    assert((await jumlahManual()) === 1, "diagnosis manual tidak tersimpan ke database");
+    assert((await baris.getByText("Z99.9").count()) === 1, "kode diagnosis manual tidak tampil dalam huruf besar");
+    await page.getByRole("button", { name: "Hapus diagnosis Z99.9" }).click();
+    assert((await page.locator("ol li").count()) === 0, "diagnosis manual tidak terhapus");
+    // Tunggu simpan otomatis agar langkah berikutnya tidak memuat ulang di tengah penyimpanan.
+    for (let i = 0; i < 60 && (await jumlahManual()) !== 0; i++) await page.waitForTimeout(250);
+    assert((await jumlahManual()) === 0, "penghapusan diagnosis manual tidak tersimpan");
+    await tunggaTersimpan();
   });
 
   await step("pemeriksaan: SOAP dan diagnosis tersimpan otomatis dan bertahan saat pindah tab (AC-06)", async () => {
@@ -737,7 +760,7 @@ try {
     }
     await page.reload();
     await page.getByRole("tab", { name: "Anamnesis" }).click();
-    await page.getByText("Data sintetis — bukan ICD-10 resmi").waitFor();
+    await page.getByText("Data sintetis — bukan daftar resmi").waitFor();
     await page.getByLabel("Subjektif").fill("Gigi belakang kanan ngilu saat minum dingin (sintetis)");
     await page.getByLabel("Objektif").fill("Karies terlihat pada gigi sintetis");
     for (const kata of ["gingiva", "periapikal"]) {
@@ -2358,6 +2381,31 @@ try {
     await dialog.getByRole("button", { name: "Simpan" }).click();
     await page.locator('[data-master-tindakan="Tindakan sintetis C (data uji)"]').getByText("Nonaktif").waitFor();
 
+    const csvTindakan = path.join(os.tmpdir(), `bd-tindakan-${Date.now()}.csv`);
+    await writeFile(
+      csvTindakan,
+      [
+        "kode;nama;tarif",
+        "SIN.81;Tindakan impor E2E (data uji);150.000",
+        "SIN.82;Tindakan master E2E (data uji);",
+        ";;",
+        ";Tarif rusak E2E (data uji);12,5",
+      ].join("\n"),
+    );
+    await page.getByRole("button", { name: "Impor CSV" }).click();
+    dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Berkas CSV").setInputFiles(csvTindakan);
+    const pratinjauTindakan = dialog.locator("[data-pratinjau-tindakan]");
+    await pratinjauTindakan.getByText("1 baru").waitFor();
+    await pratinjauTindakan.getByText(/1 diperbarui/).waitFor();
+    await pratinjauTindakan.getByText(/Baris 5: Tarif "12,5"/).waitFor();
+    await dialog.getByRole("button", { name: "Impor", exact: true }).click();
+    const barisImpor = page.locator('[data-master-tindakan="Tindakan impor E2E (data uji)"]');
+    await barisImpor.getByText("Perlu consent").waitFor();
+    assert((await barisImpor.getByText("SIN.81").count()) === 1, "kode tindakan hasil impor tidak tampil");
+    await page.locator('[data-master-tindakan="Tindakan master E2E (data uji)"]').getByText("SIN.82").waitFor();
+    await rm(csvTindakan, { force: true });
+
     await page.getByRole("tab", { name: "Kondisi gigi" }).click();
     await page.getByRole("button", { name: "Tambah kondisi" }).click();
     dialog = page.getByRole("dialog");
@@ -2376,7 +2424,7 @@ try {
 
     const sebelum = await sql(app, "SELECT nama FROM tindakan ORDER BY id");
     await page.getByRole("tab", { name: "Diagnosis" }).click();
-    await page.locator("[data-icd-aktif]").getByText("Data sintetis — bukan ICD-10 resmi").waitFor();
+    await page.locator("[data-icd-aktif]").getByText("Data sintetis — bukan daftar resmi").waitFor();
     await page.locator("#cari-icd-master").fill("gingiva");
     await page.locator("[data-hasil-icd] li").first().waitFor();
     const csv = path.join(os.tmpdir(), `bd-icd-${Date.now()}.csv`);

@@ -202,7 +202,10 @@ export async function detailRiwayat(pemeriksaanId: string, nomorVersi: number | 
       riwayatDikonfirmasiAt: true,
       snapshotIdentitas: true,
       snapshotDokter: true,
-      diagnosis: { orderBy: { urutan: "asc" }, select: { icdKode: true, icdNama: true, peran: true } },
+      diagnosis: {
+        orderBy: { urutan: "asc" },
+        select: { icdKode: true, icdNama: true, peran: true, icdSumberId: true },
+      },
       tindakLanjut: { select: { tidakAda: true, instruksi: true, tanggalKontrol: true } },
       tindakan: {
         orderBy: { urutan: "asc" },

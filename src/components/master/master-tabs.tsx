@@ -16,6 +16,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
   aksiBuatKondisi,
+  aksiImporMasterTindakan,
   aksiSimpanJenisPasien,
   aksiSimpanMasterTindakan,
   aksiUbahKondisi,
@@ -44,6 +45,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BarisRingkasan } from "@/components/ui/ringkasan";
 import { KELAS_NADA, type Nada } from "@/components/ui/identitas";
 import type { KolomIcd, PemetaanKolom } from "@/lib/icd-csv";
+import {
+  bacaTindakanCsv,
+  kunciNamaTindakan,
+  MAKS_BERKAS_TINDAKAN,
+  type BarisTindakanCsv,
+  type GalatTindakanCsv,
+} from "@/lib/tindakan-csv";
 import { toast } from "@/components/ui/toast";
 import type { ActionState } from "@/lib/action-state";
 import { cn } from "@/lib/cn";
@@ -84,6 +92,7 @@ export type DataMaster = {
     sintetis: boolean;
     aktif: boolean;
     diimporAt: string;
+    kolomTerbawa: string | null;
   }[];
 };
 
@@ -374,11 +383,19 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
             <span className="font-medium">{aktif.nama}</span>
             <span className="text-muted-foreground">versi {aktif.versi}</span>
             <span className="text-muted-foreground">· {formatAngka(aktif.jumlahKode)} kode · tersedia offline</span>
-            {aktif.sintetis && <Badge tone="warning">Data sintetis — bukan ICD-10 resmi</Badge>}
+            {aktif.sintetis && <Badge tone="warning">Data sintetis — bukan daftar resmi</Badge>}
           </div>
         ) : (
           <Alert tone="warning" title="Daftar diagnosis belum tersedia">
-            Diagnosis tidak dapat diisi sampai daftar diagnosis resmi (kode ICD-10) diimpor.
+            Impor daftar diagnosis agar kode dan nama bisa dicari saat pemeriksaan. Sementara itu, diagnosis bisa
+            ditulis manual.
+          </Alert>
+        )}
+        {aktif?.kolomTerbawa && (
+          <Alert tone="warning" title="Nama diagnosis membawa kolom tambahan">
+            Sebagian besar nama di daftar ini berakhiran “,{aktif.kolomTerbawa}” karena diimpor dengan versi aplikasi
+            lama. Impor ulang berkas yang sama di bawah agar hanya kode dan nama yang tersimpan. Diagnosis yang sudah
+            tercatat tidak berubah.
           </Alert>
         )}
         {aktif && (
@@ -428,7 +445,7 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
           Impor daftar diagnosis
         </JudulMaster>
         <p className="text-body text-muted-foreground">
-          Gunakan berkas resmi kode diagnosis ICD-10 dalam format CSV (UTF-8, satu kode per baris). Sumber baru menjadi
+          Gunakan berkas resmi kode diagnosis dalam format CSV (UTF-8, satu kode per baris). Sumber baru menjadi
           referensi aktif; sumber lama dinonaktifkan tanpa dihapus sehingga diagnosis lama tetap terbaca.
         </p>
         <div className="grid gap-4 md:grid-cols-3">
@@ -448,7 +465,12 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
               />
             )}
           </Field>
-          <Field id="nama-sumber-icd" label="Nama sumber" error={err.nama} hint="Contoh: ICD-10 dari penerbit resmi">
+          <Field
+            id="nama-sumber-icd"
+            label="Nama sumber"
+            error={err.nama}
+            hint="Contoh: daftar diagnosis dari penerbit resmi"
+          >
             {(a) => <Input {...a} value={nama} maxLength={120} onChange={(e) => setNama(e.target.value)} />}
           </Field>
           <Field id="versi-sumber-icd" label="Versi" error={err.versi}>
@@ -542,6 +564,137 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
   );
 }
 
+type PratinjauTindakan = {
+  teks: string;
+  baris: BarisTindakanCsv[];
+  galat: GalatTindakanCsv[];
+  baru: number;
+  diperbarui: number;
+  sama: number;
+};
+
+function DialogImporTindakan({ daftar }: { daftar: DataMaster["tindakan"] }) {
+  const router = useRouter();
+  const [open, setOpen] = React.useState(false);
+  const [berkas, setBerkas] = React.useState<File | null>(null);
+  const [pratinjau, setPratinjau] = React.useState<PratinjauTindakan | null>(null);
+  const [galat, setGalat] = React.useState<string | null>(null);
+  const [sibuk, mulai] = React.useTransition();
+
+  const reset = () => {
+    setBerkas(null);
+    setPratinjau(null);
+    setGalat(null);
+  };
+
+  const baca = async (f: File | null) => {
+    reset();
+    setBerkas(f);
+    if (!f) return;
+    if (f.size > MAKS_BERKAS_TINDAKAN) return setGalat("Berkas melebihi 512 KB.");
+    const teks = await f.text();
+    try {
+      const { baris, galat: g } = bacaTindakanCsv(teks);
+      const peta = new Map(daftar.map((t) => [kunciNamaTindakan(t.nama), t]));
+      let baru = 0;
+      let diperbarui = 0;
+      for (const b of baris) {
+        const lama = peta.get(kunciNamaTindakan(b.nama));
+        if (!lama) baru++;
+        else if (
+          (b.kode !== null && b.kode !== lama.kodeIcd9cm) ||
+          (b.tarif !== null && (lama.tarif === null || b.tarif !== BigInt(lama.tarif)))
+        )
+          diperbarui++;
+      }
+      setPratinjau({ teks, baris, galat: g, baru, diperbarui, sama: baris.length - baru - diperbarui });
+    } catch (err) {
+      setGalat(err instanceof Error ? err.message : "Berkas tidak dapat dibaca");
+    }
+  };
+
+  const impor = () =>
+    pratinjau &&
+    mulai(async () => {
+      const r = await aksiImporMasterTindakan(pratinjau.teks);
+      if (!r.ok || !r.hasil) return setGalat(r.error ?? "Impor gagal");
+      const h = r.hasil;
+      toast.success(`${formatAngka(h.baru)} tindakan baru, ${formatAngka(h.diperbarui)} diperbarui`);
+      setOpen(false);
+      reset();
+      router.refresh();
+    });
+
+  const bisaImpor = !!pratinjau && pratinjau.baru + pratinjau.diperbarui > 0;
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) reset();
+      }}
+    >
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <FileUp /> Impor CSV
+      </Button>
+      <DialogContent size="md">
+        <DialogHeader>
+          <DialogTitle>Impor tindakan dari CSV</DialogTitle>
+          <DialogDescription>
+            Kolom yang dibaca: kode, nama, dan tarif. Kode dan tarif boleh kosong. Baris judul dikenali otomatis; tanpa
+            judul, urutannya kode, nama, tarif.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-4">
+          <pre className="rounded-field bg-surface-subtle px-4 py-3 font-mono text-caption text-muted-foreground">
+            {["kode;nama;tarif", "23.2;Tumpatan komposit;250000", ";Konsultasi;50000"].join("\n")}
+          </pre>
+          <Field id="berkas-tindakan" label="Berkas CSV">
+            {(a) => (
+              <FileInput {...a} accept=".csv,.txt,text/csv,text/plain" berkas={berkas} onBerkas={(f) => void baca(f)} />
+            )}
+          </Field>
+          {galat && <Alert tone="danger" title={galat} />}
+          {pratinjau && (
+            <div className="flex flex-col gap-2 rounded-field bg-surface-subtle p-4 text-body" data-pratinjau-tindakan>
+              <p>
+                <span className="font-medium">{formatAngka(pratinjau.baru)} baru</span> ·{" "}
+                {formatAngka(pratinjau.diperbarui)} diperbarui · {formatAngka(pratinjau.sama)} tidak berubah
+                {pratinjau.galat.length > 0 && <> · {formatAngka(pratinjau.galat.length)} dilewati</>}
+              </p>
+              {pratinjau.baru > 0 && (
+                <p className="text-caption text-muted-foreground">
+                  Tindakan baru ditandai perlu consent. Ubah di daftar bila tidak perlu.
+                </p>
+              )}
+              {pratinjau.galat.length > 0 && (
+                <ul className="flex flex-col gap-0.5 text-caption text-danger">
+                  {pratinjau.galat.slice(0, 5).map((g) => (
+                    <li key={g.nomor}>
+                      Baris {g.nomor}: {g.pesan}
+                    </li>
+                  ))}
+                  {pratinjau.galat.length > 5 && <li>dan {formatAngka(pratinjau.galat.length - 5)} baris lain</li>}
+                </ul>
+              )}
+            </div>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button" variant="outline">
+              Batal
+            </Button>
+          </DialogClose>
+          <Button type="button" variant="primary" loading={sibuk} disabled={!bisaImpor} onClick={impor}>
+            Impor
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 type FormTindakan = {
   nama: string;
   kodeIcd9cm: string;
@@ -577,9 +730,12 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
         <JudulMaster id="judul-master-tindakan" ikon={Stethoscope} nada="mint">
           Tindakan
         </JudulMaster>
-        <Button type="button" variant="primary" size="sm" className="ml-auto" onClick={() => buka()}>
-          <Plus /> Tambah tindakan
-        </Button>
+        <span className="ml-auto flex gap-2">
+          <DialogImporTindakan daftar={daftar} />
+          <Button type="button" variant="primary" size="sm" onClick={() => buka()}>
+            <Plus /> Tambah tindakan
+          </Button>
+        </span>
       </div>
       <p className="px-5 pb-3 text-caption text-muted-foreground">
         Nama, kebutuhan consent, dan tarif disalin saat dipakai, sehingga perubahan di sini tidak mengubah catatan atau
@@ -596,7 +752,7 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
           <TableHeader>
             <TableRow>
               <TableHead>Nama tindakan</TableHead>
-              <TableHead className="w-32">ICD-9-CM</TableHead>
+              <TableHead className="w-32">Kode tindakan</TableHead>
               <TableHead className="w-36">Consent</TableHead>
               <TableHead className="w-36 text-right">Tarif</TableHead>
               <TableHead className="w-28 text-right">Dipakai</TableHead>
@@ -665,7 +821,7 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
           <Field id="nama-master-tindakan" label="Nama tindakan" error={err.nama}>
             {(a) => <Input {...a} value={f.nama} maxLength={200} onChange={(e) => ubah({ nama: e.target.value })} />}
           </Field>
-          <Field id="kode-master-tindakan" label="Kode ICD-9-CM" optional error={err.kodeIcd9cm}>
+          <Field id="kode-master-tindakan" label="Kode tindakan" optional error={err.kodeIcd9cm}>
             {(a) => (
               <Input
                 {...a}

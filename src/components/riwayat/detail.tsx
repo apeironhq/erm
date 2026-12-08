@@ -228,18 +228,21 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
             </dl>
             <div className="flex flex-col gap-2 border-t border-border pt-5">
               <p className="flex items-center gap-2 text-caption text-muted-foreground">
-                <Activity aria-hidden className="size-4" /> Diagnosis (ICD-10)
+                <Activity aria-hidden className="size-4" /> Diagnosis
               </p>
               {d.isi.diagnosis.length === 0 ? (
                 <p className="text-body text-muted-foreground">—</p>
               ) : (
                 <ul className="mt-1 flex flex-col gap-1 text-body">
-                  {d.isi.diagnosis.map((x) => (
-                    <li key={x.icdKode} className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-[6px] bg-tile-aqua px-1.5 py-0.5 font-mono text-caption text-tile-aqua-text">
-                        {x.icdKode}
-                      </span>{" "}
+                  {d.isi.diagnosis.map((x, i) => (
+                    <li key={i} className="flex flex-wrap items-center gap-2">
+                      {x.icdKode && (
+                        <span className="rounded-[6px] bg-tile-aqua px-1.5 py-0.5 font-mono text-caption text-tile-aqua-text">
+                          {x.icdKode}
+                        </span>
+                      )}{" "}
                       {x.icdNama}
+                      {x.icdSumberId === null && <Badge>Manual</Badge>}
                       {x.peran === "UTAMA" && <Badge tone="accent">Utama</Badge>}
                     </li>
                   ))}
