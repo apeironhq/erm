@@ -25,6 +25,8 @@ import { BackupError, hapusBerkasBackup, layananBackup, ruangKosong, type HasilB
 import type { JenisBackup } from "./services/bdbak";
 import { PRINTER_BAWAAN, rapikanPengaturanPrinter } from "../src/lib/kuitansi";
 import { gantiInstalasiId, readConfig, updateConfig, type ThemePref } from "./services/config";
+import { panaskanFolder } from "./services/panaskan";
+import { pesanSebabDatabase, sebabDatabase } from "./services/sebab-database";
 import { watchInternet, type Internet } from "./services/connectivity";
 import { DokumenError, layananDokumen } from "./services/dokumen";
 import { EksporError, layananEkspor } from "./services/ekspor";
@@ -362,8 +364,17 @@ async function awasiDatabase() {
     if (!pg || Date.now() < awasDijedaSampai) return;
     gagalBeruntun++;
     const hidup = pg.prosesBerjalan();
-    if (gagalBeruntun === 1)
-      log("postgres", `pemeriksaan database gagal (proses ${hidup ? "hidup" : "tidak ditemukan"})`);
+    if (gagalBeruntun === 1) {
+      // Penyebab dicatat sejak gangguan pertama, walaupun nanti pulih sendiri, agar gangguan sesaat bisa ditelusuri.
+      const sebab = sebabDatabase(
+        await pg.diagnosis().catch(() => ""),
+        await ruangKosong(paths.pgData).catch(() => null),
+      );
+      log(
+        "postgres",
+        `pemeriksaan database gagal (proses ${hidup ? "hidup" : "tidak ditemukan"}${sebab ? `, dugaan penyebab: ${sebab}` : ""})`,
+      );
+    }
     if (gagalBeruntun < (hidup ? BATAS_GAGAL_PROSES_HIDUP : BATAS_GAGAL_PROSES_MATI)) return;
     await pulihkanDatabase();
   } finally {
@@ -374,7 +385,8 @@ async function awasiDatabase() {
 async function pulihkanDatabase() {
   if (!pg) return;
   dbGagal = true;
-  log("postgres", `layanan database tidak merespons saat aplikasi berjalan; ${await pg.diagnosis()}`);
+  const diagnosisAwal = await pg.diagnosis();
+  log("postgres", `layanan database tidak merespons saat aplikasi berjalan; ${diagnosisAwal}`);
   // Coba pulihkan diam-diam di port yang sama; halaman yang terbuka tetap tersambung bila berhasil.
   for (let percobaan = 1; percobaan <= 2 && pg; percobaan++) {
     log("postgres", `pemulihan otomatis, percobaan ${percobaan}`);
@@ -386,16 +398,13 @@ async function pulihkanDatabase() {
     }
     await new Promise((r) => setTimeout(r, 1500));
   }
-  log("postgres", `pemulihan otomatis gagal; ${pg ? await pg.diagnosis() : "layanan tidak tersedia"}`);
+  const diagnosisAkhir = pg ? await pg.diagnosis() : "layanan tidak tersedia";
+  const sebab = sebabDatabase(`${diagnosisAwal} ${diagnosisAkhir}`, await ruangKosong(paths.pgData).catch(() => null));
+  log("postgres", `pemulihan otomatis gagal${sebab ? ` (dugaan penyebab: ${sebab})` : ""}; ${diagnosisAkhir}`);
   const s = server;
   server = null;
   await s?.stop().catch(() => {});
-  await win?.loadURL(
-    errorScreen(
-      "Database lokal tidak terhubung",
-      "Layanan database berhenti saat aplikasi berjalan. Data yang sudah tersimpan tidak diubah dan tidak ada yang direset. Pilih Coba lagi untuk menyalakan ulang layanan database. Jika masih gagal, buka folder log untuk bantuan pemulihan.",
-    ),
-  );
+  await win?.loadURL(errorScreen("Database lokal tidak terhubung", pesanSebabDatabase(sebab)));
 }
 
 async function cekBackupOtomatis() {
@@ -557,10 +566,21 @@ async function setUiCookies(origin: string) {
 async function boot() {
   if (booting) return;
   booting = true;
+  // Durasi tiap tahap dicatat agar keluhan "lama saat dibuka" bisa dilacak dari log.
+  const mulaiBoot = performance.now();
+  let akhirTahap = mulaiBoot;
+  const tahap: string[] = [`proses ${Math.round(process.uptime() * 1000)} ms`];
+  const catatTahap = (nama: string) => {
+    const kini = performance.now();
+    tahap.push(`${nama} ${Math.round(kini - akhirTahap)} ms`);
+    akhirTahap = kini;
+  };
   try {
     if (!win) createWindow();
     await win!.loadURL(splashScreen("Menyiapkan database lokal…"));
     await stopServices();
+    // Berkas server dibaca paralel selagi database disiapkan; lihat panaskanFolder.
+    const pemanasan = paths.nextMode === "standalone" ? panaskanFolder(paths.serverDir) : null;
 
     const password = getOrCreateSecret("pgPassword", () => randomBytes(32).toString("base64url"));
     pg = new PostgresService({
@@ -585,6 +605,7 @@ async function boot() {
     // Peralihan praktik yang terhenti dikembalikan sebelum database dibuka (ensureDatabase bisa membuat database baru).
     await pulihkanPeralihan(konteksPraktik());
     await pg.ensureDatabase("brinadental");
+    catatTahap("database");
 
     const databaseUrl = pg.url("brinadental");
     if (!paths.isPackaged) Object.assign(globalThis, { __bd: { databaseUrl } });
@@ -605,6 +626,7 @@ async function boot() {
       await win?.loadURL(splashScreen("Menyiapkan data dan membuka aplikasi…"));
     }
     const diterapkan = await applyMigrations(databaseUrl, paths.migrations, (m) => log("migrasi", m));
+    catatTahap("migrasi");
 
     await win?.loadURL(splashScreen("Membuka aplikasi…"));
     const token = randomBytes(32).toString("base64url");
@@ -663,6 +685,10 @@ async function boot() {
         return { preRestore: pre };
       }),
     });
+    if (pemanasan) {
+      const h = await pemanasan;
+      catatTahap(`pemanasan ${h.berkas} berkas ${h.ms} ms, tunggu`);
+    }
     const port = await freePort();
     server = await startNextServer({
       mode: paths.nextMode,
@@ -681,6 +707,7 @@ async function boot() {
       },
       log: (m) => log("server", m),
     });
+    catatTahap("server");
     await session.defaultSession.cookies.remove(server.origin, "bd_sesi");
     await session.defaultSession.cookies.set({
       url: server.origin,
@@ -706,7 +733,8 @@ async function boot() {
       }).catch(() => null);
     await laporkanPembaruan(diterapkan);
     await win?.loadURL(server.origin);
-    log("main", "aplikasi siap");
+    catatTahap("halaman");
+    log("main", `aplikasi siap dalam ${Math.round(performance.now() - mulaiBoot)} ms (${tahap.join(", ")})`);
     if (!jadwalPembaruan) {
       jadwalPembaruan = true;
       setTimeout(() => void pembaruan?.periksa(false), 30_000);

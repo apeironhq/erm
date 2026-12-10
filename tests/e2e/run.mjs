@@ -2507,7 +2507,10 @@ try {
               (SELECT count(*)::int FROM consent WHERE tanda_tangan_png IS NOT NULL) AS ttd,
               (SELECT count(*)::int FROM pembayaran) AS pembayaran`,
     );
-    const [r] = await sql(app, "SELECT status::text, lokasi FROM backup_riwayat ORDER BY selesai_at DESC LIMIT 1");
+    const [r] = await sql(
+      app,
+      "SELECT status::text, lokasi FROM backup_riwayat WHERE jenis = 'MANUAL' ORDER BY selesai_at DESC LIMIT 1",
+    );
     assert(r.status === "BERHASIL" && r.lokasi === berkasBackupA, `riwayat ${JSON.stringify(r)}`);
     await page.screenshot({ path: path.join(evidence, "t9-backup.png") });
   });
