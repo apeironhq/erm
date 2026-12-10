@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isTanggalValid } from "../time";
 
 const teks = (max: number) =>
   z
@@ -21,6 +22,17 @@ export const drafConsentSchema = z.object({
   manfaat: teks(4000),
   risiko: teks(4000),
   alternatif: teks(4000),
+  diagnosis: teks(1000).prefault(""),
+  tataCara: teks(2000).prefault(""),
+  risikoTidakDilakukan: teks(4000).prefault(""),
+  prognosis: teks(1000).prefault(""),
+  perkiraanBiaya: teks(200).prefault(""),
+  pemberiTglLahir: z
+    .string()
+    .default("")
+    .transform((v) => v.trim() || null)
+    .refine((v) => v === null || isTanggalValid(v), "Tanggal lahir tidak valid"),
+  saksiNama: teks(200).prefault(""),
   pemberiHubungan: z.enum(["PASIEN", "WALI"]).nullable(),
   pemberiNama: teks(200),
   waliKeterangan: teks(200),

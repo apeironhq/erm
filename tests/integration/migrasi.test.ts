@@ -53,6 +53,9 @@ const TABEL = [
 
 // Kolom asli yang harus tetap sama; kolom baru dari migrasi berikutnya diperiksa terpisah.
 const KOLOM_ASLI: Record<string, string> = {
+  // Kolom formulir consent (20261210090000) ditambahkan kosong; sidik dihitung dari kolom yang sudah ada sebelumnya.
+  consent:
+    "id, pemeriksaan_id, tindakan_terkait, indikasi, manfaat, risiko, alternatif, pemberi_hubungan, pemberi_nama, wali_keterangan, metode_bukti, bukti_keterangan, keputusan, alasan, dokter_penjelas, diputuskan_at, dicatat_melalui, tanda_tangan_png, tanda_tangan_strokes, hash_isi, consent_sebelumnya_id, revisi, dibuat_at, diubah_at",
   pembayaran: "id, pemeriksaan_id, nominal, tanggal_bayar, catatan, revisi, dibuat_at, diubah_at",
   tindakan:
     "id, versi_id, urutan, master_tindakan_id, nama, kode_icd9cm, jumlah, gigi_fdi, memerlukan_consent, created_at",

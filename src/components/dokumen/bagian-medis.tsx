@@ -1,6 +1,6 @@
 import { DiagramOdontogram, type KondisiVisual } from "@/components/odontogram/diagram";
 import { LegendaOdontogram } from "@/components/odontogram/legenda";
-import { LABEL_KEPUTUSAN, LABEL_METODE, LABEL_PEMBERI, susunRantai } from "@/lib/consent";
+import { LABEL_KEPUTUSAN, LABEL_METODE, susunRantai } from "@/lib/consent";
 import { formatRupiah } from "@/lib/format";
 import { LABEL_DENTISI, labelPermukaan } from "@/lib/odontogram";
 import { LABEL_METODE as LABEL_METODE_BAYAR, LABEL_STATUS_BAYAR } from "@/lib/tagihan";
@@ -433,8 +433,4 @@ export function KeteranganMetode({
       {keterangan ? ` — ${keterangan}` : ""}
     </>
   );
-}
-
-export function labelPemberi(h: keyof typeof LABEL_PEMBERI | null) {
-  return h ? LABEL_PEMBERI[h] : null;
 }

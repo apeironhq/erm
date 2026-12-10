@@ -1,4 +1,5 @@
-import { LABEL_JALUR, LABEL_KEPUTUSAN } from "@/lib/consent";
+import * as React from "react";
+import { BUTIR_PENJELASAN, LABEL_JALUR, LABEL_KEPUTUSAN, labelHubungan } from "@/lib/consent";
 import { JENIS_DOKUMEN, type JenisDokumen } from "@/lib/dokumen";
 import { JENIS_KELAMIN, LABEL_STATUS_INFO, type StatusInfo } from "@/lib/schemas/pasien";
 import { formatTanggal, formatTanggalIso, formatUmur, hitungUmur } from "@/lib/time";
@@ -10,7 +11,6 @@ import {
   IdentitasKunjungan,
   KeteranganMetode,
   KeteranganPemeriksaan,
-  labelPemberi,
   nomorDokumen,
   Odontogram,
   Pembayaran,
@@ -121,6 +121,99 @@ export function DokumenPemeriksaan({
   );
 }
 
+type EntriConsent = DataDokumenConsent["rantai"]["urutan"][number];
+
+function nilaiButir(isi: EntriConsent["isi"], kunci: (typeof BUTIR_PENJELASAN)[number]["kunci"]): React.ReactNode {
+  if (kunci === "tindakan") {
+    const tindakan = isi.tindakan.join(", ");
+    if (!tindakan && !isi.tataCara) return null;
+    return (
+      <>
+        {tindakan}
+        {isi.tataCara && <div className="dk-meta">Tata cara: {isi.tataCara}</div>}
+      </>
+    );
+  }
+  return isi[kunci];
+}
+
+/** Bagian C formulir: butir informasi yang dijelaskan, dengan kotak paraf untuk diparaf di kertas. */
+function TabelPenjelasan({ isi }: { isi: EntriConsent["isi"] }) {
+  return (
+    <table className="dk-tabel dk-tabel-consent">
+      <thead>
+        <tr>
+          <th className="dk-no">No</th>
+          <th className="dk-butir">Informasi</th>
+          <th>Penjelasan</th>
+          <th className="dk-paraf-kol">Paraf</th>
+        </tr>
+      </thead>
+      <tbody>
+        {BUTIR_PENJELASAN.map((b, i) => {
+          const nilai = nilaiButir(isi, b.kunci);
+          return (
+            <tr key={b.kunci}>
+              <td className="dk-no">{i + 1}</td>
+              <td className="dk-butir">{b.judul}</td>
+              <td className="dk-teks-sel">{nilai || <span className="dk-isian-kosong" />}</td>
+              <td className="dk-paraf-kol">
+                <span className="dk-paraf" />
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+const PERNYATAAN_SETUJU =
+  "Saya telah menerima penjelasan di atas dengan bahasa yang saya pahami, telah diberi kesempatan bertanya, dan pertanyaan saya telah dijawab. Dengan ini saya MENYETUJUI dilakukannya tindakan tersebut. Saya memahami persetujuan ini dapat saya tarik secara tertulis sebelum tindakan dimulai.";
+const PERNYATAAN_MENOLAK =
+  "Saya telah menerima penjelasan di atas mengenai diagnosis, tindakan yang dianjurkan, tujuan, risiko, alternatif, serta risiko bila tindakan tidak dilakukan. Dengan kesadaran penuh, saya MENOLAK tindakan tersebut dan memahami bahwa akibat penolakan ini menjadi tanggung jawab saya. Saya tetap dapat kembali berkonsultasi kapan saja.";
+const PERNYATAAN_TARIK =
+  "Saya menarik kembali persetujuan yang pernah saya berikan untuk tindakan tersebut di atas, sebelum tindakan dimulai.";
+
+function TandaTanganConsent({
+  c,
+  ttd,
+  kop,
+}: {
+  c: EntriConsent;
+  ttd: DataDokumenConsent["ttd"];
+  kop: DataDokumenConsent["kop"];
+}) {
+  const dokter = c.dokterPenjelas?.nama ?? kop.namaDokter;
+  return (
+    <div className="dk-ttd-blok">
+      <div className="dk-ttd-baris" data-kolom="3">
+        <div className="dk-ttd">
+          <span className="dk-meta">Pasien/Wali</span>
+          <div className="dk-ttd-ruang">
+            {ttd.get(c.id) ? (
+              <img src={ttd.get(c.id)} alt={`Tanda tangan ${c.isi.pemberiNama ?? "pasien/wali"}`} />
+            ) : c.keputusan && c.isi.metodeBukti === "TANDA_TANGAN_LAYAR" ? (
+              <em>Tanda tangan tidak tersedia</em>
+            ) : null}
+          </div>
+          <span>({c.isi.pemberiNama ?? "………………………"})</span>
+        </div>
+        <div className="dk-ttd">
+          <span className="dk-meta">Dokter gigi</span>
+          <div className="dk-ttd-ruang" />
+          <span>({dokter})</span>
+        </div>
+        <div className="dk-ttd">
+          <span className="dk-meta">Saksi (tenaga kesehatan)</span>
+          <div className="dk-ttd-ruang" />
+          <span>({c.isi.saksiNama ?? "………………………"})</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DokumenConsent({
   data,
   consentId,
@@ -135,10 +228,12 @@ export function DokumenConsent({
   const efektif = rantai.efektif;
   const status = efektif ? "FINAL" : "DRAF";
   const { id } = identitasDari(d);
+  const awal = rantai.urutan[0];
+  const menolak = awal?.keputusan === "MENOLAK";
   return (
     <KerangkaDokumen
       kop={kop}
-      judul="Informed consent"
+      judul={menolak ? "Penolakan tindakan kedokteran gigi" : "Persetujuan tindakan kedokteran gigi"}
       nomor={`${id.nomorRm} / K${d.pemeriksaan.nomorKunjungan} / IC-${consentId.slice(-6).toUpperCase()}`}
       status={status}
       keteranganStatus={
@@ -154,73 +249,90 @@ export function DokumenConsent({
       }
       dicetak={dicetak}
     >
-      <IdentitasKunjungan d={d} kop={kop} zona={zona} />
+      <Bagian utuh>
+        <Rincian
+          kolom={3}
+          baris={[
+            ["No. rekam medis", id.nomorRm, { mono: true }],
+            ["Nama pasien", id.nama],
+            ["Tanggal lahir pasien", formatTanggalIso(id.tanggalLahir)],
+          ]}
+        />
+      </Bagian>
       {rantai.urutan.map((c, i) => {
         const penarikan = !!c.consentSebelumnyaId;
+        const dokter = c.dokterPenjelas ?? { nama: kop.namaDokter, sip: kop.sip };
+        const waktu = c.diputuskanAt ? waktuLengkap(c.diputuskanAt, zona) : null;
+        const pernyataan = penarikan
+          ? PERNYATAAN_TARIK
+          : c.keputusan === "MENOLAK"
+            ? PERNYATAAN_MENOLAK
+            : c.keputusan === "TIDAK_DIPERLUKAN"
+              ? null
+              : PERNYATAAN_SETUJU;
         return (
-          <Bagian key={c.id} judul={penarikan ? `Perubahan keputusan ${i}` : "Penjelasan dan keputusan"}>
+          <React.Fragment key={c.id}>
+            {penarikan && (
+              <Bagian judul={`Penarikan persetujuan${rantai.urutan.length > 2 ? ` ${i}` : ""}`} utuh>
+                <p className="dk-teks">{PERNYATAAN_TARIK}</p>
+              </Bagian>
+            )}
             {!penarikan && (
               <>
-                <Rincian
-                  kolom={1}
-                  baris={[
-                    ["Tindakan yang dijelaskan", c.isi.tindakan.join(", ")],
-                    ["Indikasi dan tujuan", c.isi.indikasi],
-                    ["Manfaat", c.isi.manfaat],
-                    ["Risiko dan komplikasi", c.isi.risiko],
-                    ["Alternatif", c.isi.alternatif],
-                  ]}
-                />
+                <Bagian judul="A. Pemberi penjelasan" utuh>
+                  <Rincian
+                    kolom={3}
+                    baris={[
+                      ["Dokter gigi", dokter.nama],
+                      ["No. SIP", dokter.sip, { mono: true }],
+                      ["Tanggal/Jam", waktu],
+                    ]}
+                  />
+                </Bagian>
+                <Bagian judul={menolak ? "B. Pasien/Wali" : "B. Penerima penjelasan / pemberi persetujuan"} utuh>
+                  <Rincian
+                    baris={[
+                      ["Nama", c.isi.pemberiNama],
+                      ["Tanggal lahir", c.isi.pemberiTglLahir ? formatTanggalIso(c.isi.pemberiTglLahir) : null],
+                      ["Hubungan dengan pasien", labelHubungan(c.isi)],
+                      ...(c.isi.pemberiHubungan === "WALI" ? [["Nama pasien", id.nama] as BarisRincian] : []),
+                    ]}
+                  />
+                </Bagian>
+                <Bagian judul="C. Informasi yang dijelaskan">
+                  <TabelPenjelasan isi={c.isi} />
+                </Bagian>
               </>
             )}
-            <Rincian
-              baris={[
-                ["Pemberi keputusan", labelPemberi(c.isi.pemberiHubungan)],
-                ["Nama pemberi", c.isi.pemberiNama],
-                ...(c.isi.waliKeterangan ? [["Keterangan wali", c.isi.waliKeterangan] as BarisRincian] : []),
-                ["Dokter penjelas", c.dokterPenjelas?.nama ?? null],
-                ["Keputusan", c.keputusan ? LABEL_KEPUTUSAN[c.keputusan] : "Belum diputuskan"],
-                ["Waktu keputusan", c.diputuskanAt ? waktuLengkap(c.diputuskanAt, zona) : null],
-                ["Dicatat melalui", c.dicatatMelalui ? LABEL_JALUR[c.dicatatMelalui] : null],
-                [
-                  "Metode bukti",
-                  <KeteranganMetode key="m" metode={c.isi.metodeBukti} keterangan={c.isi.buktiKeterangan} />,
-                ],
-                ...(c.alasan ? [["Alasan", c.alasan] as BarisRincian] : []),
-              ]}
-            />
-            <div className="dk-ttd-blok">
-              <div className="dk-ttd-baris">
-                <div className="dk-ttd">
-                  <span className="dk-meta">Tanda tangan pemberi keputusan</span>
-                  <div className="dk-ttd-ruang">
-                    {ttd.get(c.id) ? (
-                      <img src={ttd.get(c.id)} alt={`Tanda tangan ${c.isi.pemberiNama ?? "pemberi keputusan"}`} />
-                    ) : (
-                      <em>
-                        {c.keputusan
-                          ? "Tanda tangan tidak direkam di aplikasi. Lihat metode bukti."
-                          : "Belum ada keputusan"}
-                      </em>
-                    )}
-                  </div>
-                  <span>{c.isi.pemberiNama ?? "—"}</span>
-                </div>
-                <div className="dk-ttd">
-                  <span className="dk-meta">Dokter penjelas</span>
-                  <div className="dk-ttd-ruang">
-                    <em>Tanda tangan basah bila diperlukan</em>
-                  </div>
-                  <span>{c.dokterPenjelas?.nama ?? kop.namaDokter}</span>
-                </div>
-              </div>
-              {c.hashIsi && (
-                <p className="dk-meta">
-                  Sidik isi (SHA-256): <span className="dk-mono">{c.hashIsi}</span>
-                </p>
+            <Bagian judul={penarikan ? undefined : "D. Pernyataan"} utuh>
+              {pernyataan && !penarikan && <p className="dk-teks">{pernyataan}</p>}
+              {c.keputusan === "TIDAK_DIPERLUKAN" && (
+                <p className="dk-teks">Consent dinyatakan tidak diperlukan. Alasan: {c.alasan ?? "tidak dicatat"}</p>
               )}
-            </div>
-          </Bagian>
+              {c.keputusan !== "TIDAK_DIPERLUKAN" && <TandaTanganConsent c={c} ttd={ttd} kop={kop} />}
+              <div className="dk-pencatatan">
+                <span className="dk-meta">Catatan pencatatan di aplikasi</span>
+                <Rincian
+                  kolom={3}
+                  baris={[
+                    ["Keputusan", c.keputusan ? LABEL_KEPUTUSAN[c.keputusan] : "Belum diputuskan"],
+                    ["Waktu keputusan", waktu],
+                    ["Dicatat melalui", c.dicatatMelalui ? LABEL_JALUR[c.dicatatMelalui] : null],
+                    [
+                      "Metode bukti",
+                      <KeteranganMetode key="m" metode={c.isi.metodeBukti} keterangan={c.isi.buktiKeterangan} />,
+                    ],
+                    ...(c.alasan && c.keputusan !== "TIDAK_DIPERLUKAN" ? [["Alasan", c.alasan] as BarisRincian] : []),
+                  ]}
+                />
+                {c.hashIsi && (
+                  <p className="dk-meta">
+                    Sidik isi (SHA-256): <span className="dk-mono">{c.hashIsi}</span>
+                  </p>
+                )}
+              </div>
+            </Bagian>
+          </React.Fragment>
         );
       })}
       <section className="dk-pengesahan">

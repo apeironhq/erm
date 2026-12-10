@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { disetujui, periksaKeputusan, susunRantai, syaratLayarPasien, type IsiConsent } from "@/lib/consent";
+import {
+  disetujui,
+  labelHubungan,
+  periksaKeputusan,
+  susunRantai,
+  syaratLayarPasien,
+  type IsiConsent,
+} from "@/lib/consent";
 import { drafConsentSchema, keputusanSchema, tandaTanganSchema } from "@/lib/schemas/consent";
 
 const lengkap: IsiConsent = {
@@ -8,6 +15,13 @@ const lengkap: IsiConsent = {
   manfaat: "Manfaat sintetis",
   risiko: "Risiko sintetis",
   alternatif: "Alternatif sintetis",
+  diagnosis: "K04.0 Pulpitis (data uji)",
+  tataCara: null,
+  risikoTidakDilakukan: "Risiko bila tidak dilakukan sintetis",
+  prognosis: null,
+  perkiraanBiaya: null,
+  pemberiTglLahir: null,
+  saksiNama: null,
   pemberiHubungan: "PASIEN",
   pemberiNama: "Pasien Uji",
   waliKeterangan: null,
@@ -33,6 +47,22 @@ describe("aturan keputusan consent", () => {
       { penarikan: false, jalur: "WORKSPACE" },
     );
     expect(Object.keys(e).sort()).toEqual(["pemberiNama", "risiko"]);
+  });
+
+  it("risiko bila tidak dilakukan wajib, butir formulir lain opsional", () => {
+    expect(syaratLayarPasien({ ...lengkap, risikoTidakDilakukan: null }, false)).toHaveProperty("risikoTidakDilakukan");
+    expect(
+      syaratLayarPasien({ ...lengkap, diagnosis: null, tataCara: null, prognosis: null, perkiraanBiaya: null }, false),
+    ).toEqual({});
+    // Penarikan mewarisi penjelasan persetujuan, termasuk dari sebelum butir ini ada.
+    expect(syaratLayarPasien({ ...lengkap, risikoTidakDilakukan: null }, true)).toEqual({});
+  });
+
+  it("hubungan pasien/wali tampil sesuai pilihan formulir", () => {
+    expect(labelHubungan({ pemberiHubungan: "PASIEN", waliKeterangan: null })).toBe("Diri sendiri");
+    expect(labelHubungan({ pemberiHubungan: "WALI", waliKeterangan: "Istri" })).toBe("Istri");
+    expect(labelHubungan({ pemberiHubungan: "WALI", waliKeterangan: "Anak" })).toBe("Anak");
+    expect(labelHubungan({ pemberiHubungan: null, waliKeterangan: null })).toBeNull();
   });
 
   it("wali wajib menyebut hubungan", () => {
@@ -128,6 +158,10 @@ describe("skema consent", () => {
       buktiKeterangan: "",
     };
     expect(drafConsentSchema.parse(dasar).indikasi).toBeNull();
+    // Butir formulir yang tidak dikirim (klien versi lama) dibaca kosong.
+    expect(drafConsentSchema.parse(dasar)).toMatchObject({ diagnosis: null, pemberiTglLahir: null, saksiNama: null });
+    expect(drafConsentSchema.safeParse({ ...dasar, pemberiTglLahir: "2026-02-31" }).success).toBe(false);
+    expect(drafConsentSchema.parse({ ...dasar, pemberiTglLahir: "1990-05-17" }).pemberiTglLahir).toBe("1990-05-17");
     expect(drafConsentSchema.safeParse({ ...dasar, tindakan: ["A", "a"] }).success).toBe(false);
   });
 

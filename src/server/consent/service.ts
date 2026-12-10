@@ -63,6 +63,13 @@ const PILIH = {
   manfaat: true,
   risiko: true,
   alternatif: true,
+  diagnosis: true,
+  tataCara: true,
+  risikoTidakDilakukan: true,
+  prognosis: true,
+  perkiraanBiaya: true,
+  pemberiTglLahir: true,
+  saksiNama: true,
   pemberiHubungan: true,
   pemberiNama: true,
   waliKeterangan: true,
@@ -112,6 +119,13 @@ function keData(b: Baris, adaTandaTangan: boolean): DataConsent {
       manfaat: b.manfaat,
       risiko: b.risiko,
       alternatif: b.alternatif,
+      diagnosis: b.diagnosis,
+      tataCara: b.tataCara,
+      risikoTidakDilakukan: b.risikoTidakDilakukan,
+      prognosis: b.prognosis,
+      perkiraanBiaya: b.perkiraanBiaya,
+      pemberiTglLahir: b.pemberiTglLahir?.toISOString().slice(0, 10) ?? null,
+      saksiNama: b.saksiNama,
       pemberiHubungan: b.pemberiHubungan as PemberiConsent | null,
       pemberiNama: b.pemberiNama,
       waliKeterangan: b.waliKeterangan,
@@ -149,6 +163,13 @@ export function hitungHashConsent(c: {
   manfaat: string | null;
   risiko: string | null;
   alternatif: string | null;
+  diagnosis?: string | null;
+  tataCara?: string | null;
+  risikoTidakDilakukan?: string | null;
+  prognosis?: string | null;
+  perkiraanBiaya?: string | null;
+  pemberiTglLahir?: Date | null;
+  saksiNama?: string | null;
   pemberiHubungan: string | null;
   pemberiNama: string | null;
   waliKeterangan: string | null;
@@ -162,6 +183,18 @@ export function hitungHashConsent(c: {
   tandaTanganPng: Uint8Array | null;
 }) {
   const ttd = c.tandaTanganPng ? createHash("sha256").update(c.tandaTanganPng).digest("hex") : null;
+  // Isian formulir yang ditambahkan belakangan hanya ikut dihitung bila ada yang terisi, sehingga sidik isi consent
+  // yang diputuskan sebelum kolom ini ada tetap cocok saat diverifikasi.
+  const formulir = {
+    diagnosis: c.diagnosis ?? null,
+    tataCara: c.tataCara ?? null,
+    risikoTidakDilakukan: c.risikoTidakDilakukan ?? null,
+    prognosis: c.prognosis ?? null,
+    perkiraanBiaya: c.perkiraanBiaya ?? null,
+    pemberiTglLahir: c.pemberiTglLahir ? c.pemberiTglLahir.toISOString().slice(0, 10) : null,
+    saksiNama: c.saksiNama ?? null,
+  };
+  const adaFormulir = Object.values(formulir).some((v) => v !== null);
   return createHash("sha256")
     .update(
       kanonik({
@@ -184,6 +217,7 @@ export function hitungHashConsent(c: {
         diputuskanAt: c.diputuskanAt.toISOString(),
         dicatatMelalui: c.dicatatMelalui,
         tandaTanganPng: ttd,
+        ...(adaFormulir ? { formulir } : {}),
       }),
     )
     .digest("hex");
@@ -337,6 +371,13 @@ export async function simpanDrafConsent(id: string, revisi: number, d: DrafConse
         manfaat: d.manfaat,
         risiko: d.risiko,
         alternatif: d.alternatif,
+        diagnosis: d.diagnosis,
+        tataCara: d.tataCara,
+        risikoTidakDilakukan: d.risikoTidakDilakukan,
+        prognosis: d.prognosis,
+        perkiraanBiaya: d.perkiraanBiaya,
+        pemberiTglLahir: d.pemberiTglLahir ? new Date(`${d.pemberiTglLahir}T00:00:00Z`) : null,
+        saksiNama: d.saksiNama,
         pemberiHubungan: d.pemberiHubungan,
         pemberiNama: d.pemberiNama,
         waliKeterangan: d.pemberiHubungan === "WALI" ? d.waliKeterangan : null,
@@ -419,6 +460,13 @@ export async function buatPenarikan(consentId: string) {
         manfaat: c.manfaat,
         risiko: c.risiko,
         alternatif: c.alternatif,
+        diagnosis: c.diagnosis,
+        tataCara: c.tataCara,
+        risikoTidakDilakukan: c.risikoTidakDilakukan,
+        prognosis: c.prognosis,
+        perkiraanBiaya: c.perkiraanBiaya,
+        pemberiTglLahir: c.pemberiTglLahir,
+        saksiNama: c.saksiNama,
         pemberiHubungan: c.pemberiHubungan,
         pemberiNama: c.pemberiNama,
         waliKeterangan: c.waliKeterangan,
@@ -482,6 +530,13 @@ export async function catatKeputusan(
       manfaat: c.manfaat,
       risiko: c.risiko,
       alternatif: c.alternatif,
+      diagnosis: c.diagnosis,
+      tataCara: c.tataCara,
+      risikoTidakDilakukan: c.risikoTidakDilakukan,
+      prognosis: c.prognosis,
+      perkiraanBiaya: c.perkiraanBiaya,
+      pemberiTglLahir: c.pemberiTglLahir,
+      saksiNama: c.saksiNama,
       pemberiHubungan: c.pemberiHubungan,
       pemberiNama: c.pemberiNama,
       waliKeterangan: c.waliKeterangan,

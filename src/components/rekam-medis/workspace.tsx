@@ -300,6 +300,10 @@ export function Workspace({ data }: { data: DataWorkspace }) {
               namaPasien={pasien.nama}
               zona={data.zona}
               onKotor={setConsentKotor}
+              diagnosisKunjungan={[...isi.diagnosis]
+                .sort((x, y) => (x.peran === "UTAMA" ? -1 : y.peran === "UTAMA" ? 1 : 0))
+                .map((d) => (d.kode ? `${d.kode} ${d.nama}` : d.nama))
+                .join("; ")}
               tindakanKunjungan={isi.tindakan
                 .filter((t) => t.nama.trim())
                 .map((t) => ({

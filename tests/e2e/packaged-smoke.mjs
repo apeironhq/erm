@@ -150,14 +150,15 @@ try {
     await page.getByLabel(/^Tindakan lain/).fill("Tindakan paket");
     await page.getByLabel(/^Tindakan lain/).press("Enter");
     for (const [label, nilai] of [
-      ["Indikasi dan tujuan", "Indikasi paket"],
-      ["Manfaat", "Manfaat paket"],
-      ["Risiko", "Risiko paket"],
-      ["Alternatif", "Alternatif paket"],
+      ["Indikasi", "Indikasi paket"],
+      ["Tujuan", "Tujuan paket"],
+      ["Risiko dan komplikasi", "Risiko paket"],
+      ["Alternatif dan risikonya", "Alternatif paket"],
+      ["Risiko bila tidak dilakukan", "Risiko bila tidak dilakukan paket"],
     ])
       await page.getByLabel(label, { exact: true }).fill(nilai);
-    await page.getByLabel("Pemberi keputusan", { exact: true }).click();
-    await page.getByRole("option", { name: "Pasien sendiri" }).click();
+    await page.getByLabel("Hubungan dengan pasien", { exact: true }).click();
+    await page.getByRole("option", { name: "Diri sendiri" }).click();
     await page.getByLabel("Metode bukti", { exact: true }).click();
     await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();

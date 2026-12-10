@@ -42,7 +42,7 @@ import { LegendaOdontogram } from "@/components/odontogram/legenda";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LABEL_JALUR, LABEL_KEPUTUSAN, LABEL_METODE, LABEL_PEMBERI, susunRantai } from "@/lib/consent";
+import { LABEL_JALUR, LABEL_KEPUTUSAN, LABEL_METODE, labelHubungan, susunRantai } from "@/lib/consent";
 import { jalurPratinjau } from "@/lib/dokumen";
 import { formatRupiah } from "@/lib/format";
 import { LABEL_METODE as LABEL_METODE_BAYAR, LABEL_STATUS_BAYAR } from "@/lib/tagihan";
@@ -329,7 +329,7 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
                           </p>
                           {c.keputusan !== "TIDAK_DIPERLUKAN" && c.isi.pemberiHubungan && (
                             <p>
-                              {c.isi.pemberiNama} ({LABEL_PEMBERI[c.isi.pemberiHubungan]}) ·{" "}
+                              {c.isi.pemberiNama} ({labelHubungan(c.isi)}) ·{" "}
                               {c.isi.metodeBukti ? LABEL_METODE[c.isi.metodeBukti] : ""}
                             </p>
                           )}

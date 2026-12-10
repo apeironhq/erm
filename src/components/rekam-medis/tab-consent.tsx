@@ -58,15 +58,16 @@ import {
   LABEL_JALUR,
   LABEL_KEPUTUSAN,
   LABEL_METODE,
-  LABEL_PEMBERI,
+  HUBUNGAN_WALI,
+  labelHubungan,
   labelTindakan,
   susunRantai,
   tautanSesuai,
   type IsiConsent,
   type KeputusanConsent,
   type MetodeBukti,
-  type PemberiConsent,
 } from "@/lib/consent";
+import { DateInput } from "@/components/ui/date-input";
 import { cn } from "@/lib/cn";
 import { formatJam, formatTanggal, type ZonaPraktik } from "@/lib/time";
 import type { DataConsent } from "@/server/consent/service";
@@ -86,6 +87,8 @@ type Props = {
   simpanTindakan?: () => Promise<boolean>;
   /** Daftar consent terbaru dari server, disimpan workspace agar tidak kembali ke data awal saat berpindah tab. */
   onDaftar?: (daftar: DataConsent[]) => void;
+  /** Diagnosis dari tab Anamnesis, untuk mengisi otomatis butir diagnosis consent baru. */
+  diagnosisKunjungan?: string;
 };
 
 export type TindakanKunjungan = {
@@ -112,12 +115,28 @@ type Form = {
   manfaat: string;
   risiko: string;
   alternatif: string;
-  pemberiHubungan: PemberiConsent | "";
+  diagnosis: string;
+  tataCara: string;
+  risikoTidakDilakukan: string;
+  prognosis: string;
+  perkiraanBiaya: string;
+  pemberiTglLahir: string | null;
+  saksiNama: string;
+  /** Pilihan hubungan di form: DIRI, salah satu HUBUNGAN_WALI, atau LAINNYA (diketik di hubunganLain). */
+  hubungan: string;
+  hubunganLain: string;
   pemberiNama: string;
-  waliKeterangan: string;
   metodeBukti: MetodeBukti | "";
   buktiKeterangan: string;
 };
+
+function hubunganForm(isi: IsiConsent): Pick<Form, "hubungan" | "hubunganLain"> {
+  if (isi.pemberiHubungan === "PASIEN") return { hubungan: "DIRI", hubunganLain: "" };
+  if (isi.pemberiHubungan !== "WALI") return { hubungan: "", hubunganLain: "" };
+  const k = isi.waliKeterangan ?? "";
+  const baku = HUBUNGAN_WALI.find((h) => h.toLowerCase() === k.trim().toLowerCase());
+  return baku ? { hubungan: baku, hubunganLain: "" } : { hubungan: "LAINNYA", hubunganLain: k };
+}
 
 function keForm(isi: IsiConsent): Form {
   return {
@@ -127,18 +146,27 @@ function keForm(isi: IsiConsent): Form {
     manfaat: isi.manfaat ?? "",
     risiko: isi.risiko ?? "",
     alternatif: isi.alternatif ?? "",
-    pemberiHubungan: isi.pemberiHubungan ?? "",
+    diagnosis: isi.diagnosis ?? "",
+    tataCara: isi.tataCara ?? "",
+    risikoTidakDilakukan: isi.risikoTidakDilakukan ?? "",
+    prognosis: isi.prognosis ?? "",
+    perkiraanBiaya: isi.perkiraanBiaya ?? "",
+    pemberiTglLahir: isi.pemberiTglLahir,
+    saksiNama: isi.saksiNama ?? "",
+    ...hubunganForm(isi),
     pemberiNama: isi.pemberiNama ?? "",
-    waliKeterangan: isi.waliKeterangan ?? "",
     metodeBukti: isi.metodeBukti ?? "",
     buktiKeterangan: isi.buktiKeterangan ?? "",
   };
 }
 
 function keInput(f: Form) {
+  const { hubungan, hubunganLain, ...sisa } = f;
   return {
-    ...f,
-    pemberiHubungan: f.pemberiHubungan || null,
+    ...sisa,
+    pemberiTglLahir: f.pemberiTglLahir ?? "",
+    pemberiHubungan: hubungan === "" ? null : hubungan === "DIRI" ? ("PASIEN" as const) : ("WALI" as const),
+    waliKeterangan: hubungan === "LAINNYA" ? hubunganLain : hubungan === "DIRI" ? "" : hubungan,
     metodeBukti: f.metodeBukti || null,
   };
 }
@@ -159,6 +187,7 @@ export function TabConsent({
   tindakanKunjungan = [],
   simpanTindakan,
   onDaftar,
+  diagnosisKunjungan = "",
 }: Props) {
   const [daftar, setDaftar] = React.useState(awal);
   const [sibuk, mulai] = React.useTransition();
@@ -254,6 +283,7 @@ export function TabConsent({
           onKotor={onKotor}
           tindakanKunjungan={tindakanKunjungan}
           simpanTindakan={simpanTindakan}
+          diagnosisKunjungan={diagnosisKunjungan}
           onTutup={() => setBukaId(null)}
         />
       )}
@@ -481,13 +511,9 @@ function ItemKeputusan({ c, zona }: { c: DataConsent; zona: ZonaPraktik }) {
         )}
       >
         {adaPemberi && (
-          <Info ikon={UserRound} label="Pemberi keputusan">
+          <Info ikon={UserRound} label="Pasien/Wali">
             {c.isi.pemberiNama}
-            <span className="text-muted-foreground">
-              {" "}
-              · {LABEL_PEMBERI[c.isi.pemberiHubungan!]}
-              {c.isi.pemberiHubungan === "WALI" && c.isi.waliKeterangan ? `, ${c.isi.waliKeterangan}` : ""}
-            </span>
+            <span className="text-muted-foreground"> · {labelHubungan(c.isi)}</span>
           </Info>
         )}
         {adaPemberi && c.isi.metodeBukti && (
@@ -555,6 +581,7 @@ function FormConsent({
   onKotor,
   tindakanKunjungan,
   simpanTindakan,
+  diagnosisKunjungan,
   onTutup,
 }: {
   c: DataConsent;
@@ -565,13 +592,19 @@ function FormConsent({
   onKotor: (kotor: boolean) => void;
   tindakanKunjungan: TindakanKunjungan[];
   simpanTindakan?: () => Promise<boolean>;
+  diagnosisKunjungan: string;
   onTutup: () => void;
 }) {
   const router = useRouter();
   const penarikan = !!c.consentSebelumnyaId;
-  const [form, setForm] = React.useState<Form>(() => keForm(c.isi));
+  // Butir diagnosis yang masih kosong diisi dari tab Anamnesis; dokter tetap bisa mengubahnya.
+  const isiOtomatis = !penarikan && !c.isi.diagnosis && !!diagnosisKunjungan;
+  const [form, setForm] = React.useState<Form>(() => ({
+    ...keForm(c.isi),
+    ...(isiOtomatis ? { diagnosis: diagnosisKunjungan } : {}),
+  }));
   const [revisi, setRevisi] = React.useState(c.revisi);
-  const [kotor, setKotor] = React.useState(false);
+  const [kotor, setKotor] = React.useState(isiOtomatis);
   const [err, setErr] = React.useState<Record<string, string>>({});
   const [tindakanBaru, setTindakanBaru] = React.useState("");
   const [dialog, setDialog] = React.useState(false);
@@ -671,7 +704,7 @@ function FormConsent({
           <DialogBody className="flex flex-col gap-6">
             {penarikan ? (
               <Alert tone="info" title="Penarikan persetujuan">
-                Isi penjelasan disalin dari persetujuan sebelumnya. Lengkapi pemberi keputusan dan metode bukti, lalu
+                Isi penjelasan disalin dari persetujuan sebelumnya. Lengkapi data pasien/wali dan metode bukti, lalu
                 tampilkan kepada pasien atau catat keputusan.
               </Alert>
             ) : (
@@ -797,31 +830,53 @@ function FormConsent({
                 </BagianConsent>
                 <BagianConsent
                   no={2}
-                  judul="Penjelasan"
-                  deskripsi="Disampaikan dokter kepada pasien atau wali."
-                  selesai={!!(form.indikasi && form.manfaat && form.risiko && form.alternatif)}
+                  judul="Informasi yang dijelaskan"
+                  deskripsi="Disampaikan dokter gigi kepada pasien atau wali. Urutan mengikuti formulir persetujuan."
+                  selesai={
+                    !!(form.indikasi && form.manfaat && form.risiko && form.alternatif && form.risikoTidakDilakukan)
+                  }
                 >
                   <div className="grid gap-4 md:grid-cols-2">
                     {(
                       [
-                        ["indikasi", "Indikasi dan tujuan"],
-                        ["manfaat", "Manfaat"],
-                        ["risiko", "Risiko"],
-                        ["alternatif", "Alternatif"],
+                        ["diagnosis", "Diagnosis", true, 2, 1000, "Terisi dari tab Anamnesis. Ubah bila perlu."],
+                        ["indikasi", "Indikasi", false, 3, 4000, undefined],
+                        ["tataCara", "Tata cara", true, 3, 2000, "Misalnya dengan anestesi lokal."],
+                        ["manfaat", "Tujuan", false, 3, 4000, undefined],
+                        ["risiko", "Risiko dan komplikasi", false, 4, 4000, "Termasuk kemungkinan perluasan tindakan."],
+                        ["alternatif", "Alternatif dan risikonya", false, 4, 4000, undefined],
+                        ["risikoTidakDilakukan", "Risiko bila tidak dilakukan", false, 3, 4000, undefined],
+                        ["prognosis", "Prognosis", true, 3, 1000, undefined],
                       ] as const
-                    ).map(([k, label]) => (
-                      <Field key={k} id={`${k}-${c.id}`} label={label} error={err[k]}>
+                    ).map(([k, label, opsional, baris, maks, hint]) => (
+                      <Field key={k} id={`${k}-${c.id}`} label={label} optional={opsional} hint={hint} error={err[k]}>
                         {(a) => (
                           <Textarea
                             {...a}
-                            rows={4}
-                            maxLength={4000}
+                            rows={baris}
+                            maxLength={maks}
                             value={form[k]}
                             onChange={(e) => ubah({ [k]: e.target.value })}
                           />
                         )}
                       </Field>
                     ))}
+                    <Field
+                      id={`biaya-${c.id}`}
+                      label="Perkiraan biaya"
+                      optional
+                      hint="Contoh: Rp 350.000 – 500.000"
+                      error={err.perkiraanBiaya}
+                    >
+                      {(a) => (
+                        <Input
+                          {...a}
+                          value={form.perkiraanBiaya}
+                          maxLength={200}
+                          onChange={(e) => ubah({ perkiraanBiaya: e.target.value })}
+                        />
+                      )}
+                    </Field>
                   </div>
                 </BagianConsent>
               </>
@@ -829,29 +884,54 @@ function FormConsent({
 
             <BagianConsent
               no={penarikan ? 1 : 3}
-              judul="Keputusan dan bukti"
-              deskripsi="Siapa yang memutuskan dan cara bukti direkam."
-              selesai={!!(form.pemberiHubungan && form.pemberiNama && form.metodeBukti)}
+              judul="Pasien/Wali dan bukti"
+              deskripsi="Penerima penjelasan yang memberi keputusan, saksi, dan cara bukti direkam."
+              selesai={
+                !!(
+                  form.hubungan &&
+                  form.pemberiNama &&
+                  form.metodeBukti &&
+                  (form.hubungan !== "LAINNYA" || form.hubunganLain.trim())
+                )
+              }
             >
               <div className="grid gap-4 md:grid-cols-2">
-                <Field id={`pemberi-${c.id}`} label="Pemberi keputusan" error={err.pemberiHubungan}>
+                <Field id={`pemberi-${c.id}`} label="Hubungan dengan pasien" error={err.pemberiHubungan}>
                   {(a) => (
                     <Select
                       {...a}
-                      value={form.pemberiHubungan || undefined}
-                      placeholder="Pilih pemberi keputusan"
-                      onValueChange={(v) => {
-                        const h = v as PemberiConsent;
+                      value={form.hubungan || undefined}
+                      placeholder="Pilih hubungan"
+                      onValueChange={(v) =>
                         ubah({
-                          pemberiHubungan: h,
-                          pemberiNama: h === "PASIEN" && !form.pemberiNama ? namaPasien : form.pemberiNama,
-                        });
-                      }}
-                      options={(["PASIEN", "WALI"] as const).map((v) => ({ value: v, label: LABEL_PEMBERI[v] }))}
+                          hubungan: v,
+                          pemberiNama: v === "DIRI" && !form.pemberiNama ? namaPasien : form.pemberiNama,
+                        })
+                      }
+                      options={[
+                        { value: "DIRI", label: "Diri sendiri" },
+                        ...HUBUNGAN_WALI.map((h) => ({ value: h, label: h })),
+                        { value: "LAINNYA", label: "Lainnya" },
+                      ]}
                     />
                   )}
                 </Field>
-                <Field id={`nama-pemberi-${c.id}`} label="Nama pemberi keputusan" error={err.pemberiNama}>
+                {form.hubungan === "LAINNYA" ? (
+                  <Field id={`wali-${c.id}`} label="Hubungan lainnya" error={err.waliKeterangan}>
+                    {(a) => (
+                      <Input
+                        {...a}
+                        value={form.hubunganLain}
+                        maxLength={200}
+                        placeholder="Contoh: anak, saudara kandung"
+                        onChange={(e) => ubah({ hubunganLain: e.target.value })}
+                      />
+                    )}
+                  </Field>
+                ) : (
+                  <div aria-hidden className="max-md:hidden" />
+                )}
+                <Field id={`nama-pemberi-${c.id}`} label="Nama pasien/wali" error={err.pemberiNama}>
                   {(a) => (
                     <Input
                       {...a}
@@ -861,19 +941,31 @@ function FormConsent({
                     />
                   )}
                 </Field>
-                {form.pemberiHubungan === "WALI" && (
-                  <Field id={`wali-${c.id}`} label="Hubungan dengan pasien" error={err.waliKeterangan}>
-                    {(a) => (
-                      <Input
-                        {...a}
-                        value={form.waliKeterangan}
-                        maxLength={200}
-                        placeholder="Contoh: orang tua"
-                        onChange={(e) => ubah({ waliKeterangan: e.target.value })}
-                      />
-                    )}
-                  </Field>
-                )}
+                <Field
+                  id={`tgl-lahir-pemberi-${c.id}`}
+                  label="Tanggal lahir pasien/wali"
+                  optional
+                  error={err.pemberiTglLahir}
+                >
+                  {(a) => (
+                    <DateInput
+                      {...a}
+                      value={form.pemberiTglLahir}
+                      toYear={new Date().getFullYear()}
+                      onValueChange={(v) => ubah({ pemberiTglLahir: v })}
+                    />
+                  )}
+                </Field>
+                <Field id={`saksi-${c.id}`} label="Saksi (tenaga kesehatan)" optional error={err.saksiNama}>
+                  {(a) => (
+                    <Input
+                      {...a}
+                      value={form.saksiNama}
+                      maxLength={200}
+                      onChange={(e) => ubah({ saksiNama: e.target.value })}
+                    />
+                  )}
+                </Field>
                 <Field id={`metode-${c.id}`} label="Metode bukti" error={err.metodeBukti} hint="Menunggu validasi SOP">
                   {(a) => (
                     <Select

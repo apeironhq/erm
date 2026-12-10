@@ -39,6 +39,7 @@ function isi(patch: Record<string, unknown> = {}) {
     manfaat: "Manfaat sintetis",
     risiko: "Risiko sintetis",
     alternatif: "Alternatif sintetis",
+    risikoTidakDilakukan: "Risiko bila tidak dilakukan (data uji)",
     pemberiHubungan: "PASIEN",
     pemberiNama: "Pasien Consent Uji",
     waliKeterangan: "",
@@ -102,6 +103,9 @@ beforeAll(async () => {
   pem = await import("@/server/pemeriksaan/service");
   svc = await import("@/server/consent/service");
 });
+
+// Sidik isi contoh consent lama, dihitung dengan rumus hitungHashConsent pada rilis 0.0.9 (sebelum kolom formulir).
+const HASH_LAMA = "95f191bc8c9470ad39f798999ab9a65387e815aae0f208805b22416b0d402b58";
 
 describe("keputusan consent (AC-09)", () => {
   it("persetujuan dan penolakan tercatat terpisah dan dapat ditelusuri", async () => {
@@ -188,6 +192,86 @@ describe("keputusan consent (AC-09)", () => {
     expect(disetujui(r)).toBe(false);
     expect((await svc.ambilConsent(setuju.id))?.keputusan).toBe("SETUJU");
     expect(await svc.verifikasiHashConsent(setuju.id)).toBe(true);
+  });
+
+  it("isian formulir drg tersimpan, ikut sidik isi, dan disalin ke penarikan", async () => {
+    const id = await periksa();
+    const d = await drafLengkap(id, {
+      diagnosis: "K01.1 Impaksi gigi 38 (data uji)",
+      tataCara: "Odontektomi dengan anestesi lokal",
+      prognosis: "Baik",
+      perkiraanBiaya: "Rp 1.500.000",
+      pemberiHubungan: "WALI",
+      pemberiNama: "Wali Formulir Uji",
+      waliKeterangan: "Istri",
+      pemberiTglLahir: "1990-05-17",
+      saksiNama: "Perawat Saksi Uji",
+    });
+    expect(d.isi).toMatchObject({
+      diagnosis: "K01.1 Impaksi gigi 38 (data uji)",
+      tataCara: "Odontektomi dengan anestesi lokal",
+      risikoTidakDilakukan: "Risiko bila tidak dilakukan (data uji)",
+      prognosis: "Baik",
+      perkiraanBiaya: "Rp 1.500.000",
+      pemberiTglLahir: "1990-05-17",
+      saksiNama: "Perawat Saksi Uji",
+      waliKeterangan: "Istri",
+    });
+    const setuju = await svc.catatKeputusan(d.id, d.revisi, { keputusan: "SETUJU", alasan: null }, "WORKSPACE", null);
+    expect(await svc.verifikasiHashConsent(setuju.id)).toBe(true);
+    // Mengubah isian formulir langsung di database membuat sidik isi tidak cocok.
+    await sql(`ALTER TABLE consent DISABLE TRIGGER consent_terkunci`);
+    try {
+      await sql(`UPDATE consent SET saksi_nama = 'Saksi lain' WHERE id = $1`, [setuju.id]);
+      expect(await svc.verifikasiHashConsent(setuju.id)).toBe(false);
+      await sql(`UPDATE consent SET saksi_nama = 'Perawat Saksi Uji' WHERE id = $1`, [setuju.id]);
+    } finally {
+      await sql(`ALTER TABLE consent ENABLE TRIGGER consent_terkunci`);
+    }
+    const tarik = await svc.buatPenarikan(setuju.id);
+    expect(tarik.isi).toMatchObject({
+      diagnosis: d.isi.diagnosis,
+      saksiNama: "Perawat Saksi Uji",
+      pemberiTglLahir: "1990-05-17",
+    });
+  });
+
+  it("sidik isi consent lama tidak berubah oleh kolom formulir yang kosong", () => {
+    const dasar = {
+      id: "0193a000-0000-7000-8000-0000000000aa",
+      pemeriksaanId: "0193a000-0000-7000-8000-0000000000bb",
+      consentSebelumnyaId: null,
+      tindakanTerkait: [{ nama: "Tindakan lama", tindakanId: null }],
+      indikasi: "Indikasi",
+      manfaat: "Manfaat",
+      risiko: "Risiko",
+      alternatif: "Alternatif",
+      pemberiHubungan: "PASIEN",
+      pemberiNama: "Pasien Lama",
+      waliKeterangan: null,
+      metodeBukti: "FORMULIR_KERTAS",
+      buktiKeterangan: null,
+      keputusan: "SETUJU",
+      alasan: null,
+      dokterPenjelas: { nama: "drg. Lama", str: null, sip: null },
+      diputuskanAt: new Date("2026-12-01T03:00:00Z"),
+      dicatatMelalui: "WORKSPACE",
+      tandaTanganPng: null,
+    };
+    // Nilai acuan dihitung dengan rumus sebelum kolom formulir ditambahkan.
+    expect(svc.hitungHashConsent(dasar)).toBe(HASH_LAMA);
+    const kosong = {
+      ...dasar,
+      diagnosis: null,
+      tataCara: null,
+      risikoTidakDilakukan: null,
+      prognosis: null,
+      perkiraanBiaya: null,
+      pemberiTglLahir: null,
+      saksiNama: null,
+    };
+    expect(svc.hitungHashConsent(kosong)).toBe(HASH_LAMA);
+    expect(svc.hitungHashConsent({ ...kosong, prognosis: "Baik" })).not.toBe(HASH_LAMA);
   });
 
   it("penolakan tidak dapat ditarik atau diubah menjadi persetujuan", async () => {

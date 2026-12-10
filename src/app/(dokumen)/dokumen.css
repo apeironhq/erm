@@ -875,3 +875,54 @@ body:has(.dk-dokumen, .dk-struk) [data-sonner-toaster] {
     border-top: 0.3mm dashed var(--dk-garis);
   }
 }
+
+/* Formulir persetujuan/penolakan tindakan: tiga tanda tangan dan kolom paraf per butir informasi. */
+.dk-ttd-baris[data-kolom="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8mm;
+}
+
+.dk-tabel-consent .dk-no {
+  width: 8mm;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.dk-tabel-consent .dk-butir {
+  width: 42mm;
+  font-weight: 500;
+}
+
+.dk-tabel-consent .dk-teks-sel {
+  white-space: pre-wrap;
+}
+
+.dk-tabel-consent .dk-paraf-kol {
+  width: 14mm;
+  text-align: center;
+}
+
+.dk-paraf {
+  display: inline-block;
+  width: 10mm;
+  height: 7mm;
+  border: 0.3mm solid var(--dk-garis);
+  border-radius: 1mm;
+}
+
+.dk-isian-kosong {
+  display: block;
+  height: 5mm;
+  border-bottom: 0.2mm dotted var(--muted-foreground);
+}
+
+.dk-pencatatan {
+  margin-top: 5mm;
+  padding-top: 2.5mm;
+  border-top: 0.2mm dashed var(--dk-garis);
+  break-inside: avoid;
+}
+
+.dk-pencatatan > * + * {
+  margin-top: 2mm;
+}

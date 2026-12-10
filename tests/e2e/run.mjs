@@ -720,9 +720,23 @@ try {
     await page.getByText("Daftar diagnosis belum tersedia").waitFor();
     assert((await page.locator("#cari-diagnosis").count()) === 0, "kolom pencarian diagnosis muncul tanpa referensi");
     await page.getByRole("button", { name: "Tulis diagnosis manual" }).click();
-    await page.getByLabel("Nama diagnosis").fill("Diagnosis manual sintetis");
-    await page.getByLabel(/^Kode/).fill("z99.9");
-    await page.getByRole("button", { name: "Tambah diagnosis" }).click();
+    let dm = page.getByRole("dialog");
+    await dm.getByRole("heading", { name: "Tulis diagnosis manual" }).waitFor();
+    await dm.getByRole("button", { name: "Tambah diagnosis" }).click();
+    await dm.getByText("Nama diagnosis wajib diisi").waitFor();
+    await dm.getByLabel("Nama diagnosis").fill("Diagnosis manual sementara");
+    await dm.getByLabel(/^Kode/).fill("z99.9");
+    await dm.getByRole("button", { name: "Tambah diagnosis" }).click();
+    await dm.waitFor({ state: "detached" });
+    // Diagnosis manual bisa diubah lewat dialog yang sama.
+    await page.getByRole("button", { name: "Ubah diagnosis Z99.9" }).click();
+    dm = page.getByRole("dialog");
+    await dm.getByRole("heading", { name: "Ubah diagnosis manual" }).waitFor();
+    assert((await dm.getByLabel(/^Kode/).inputValue()) === "Z99.9", "kode lama tidak terisi di dialog ubah");
+    await dm.getByLabel("Nama diagnosis").fill("Diagnosis manual sintetis");
+    await dm.getByRole("button", { name: "Simpan" }).click();
+    await dm.waitFor({ state: "detached" });
+    assert((await page.locator("ol li").count()) === 1, "mengubah diagnosis manual menambah baris baru");
     const baris = page.locator("ol li", { hasText: "Diagnosis manual sintetis" });
     await baris.getByText("Manual", { exact: true }).waitFor();
     // Simpan otomatis menulis diagnosis manual tanpa sumber referensi dan dengan kode huruf besar.
@@ -1117,10 +1131,13 @@ try {
     await page.getByText("Belum ada tindakan di kunjungan ini", { exact: false }).waitFor();
     await page.getByLabel(/^Tindakan lain/).fill("Tindakan sintetis A (data uji)");
     await page.getByLabel(/^Tindakan lain/).press("Enter");
-    await page.getByLabel("Indikasi dan tujuan").fill("Indikasi sintetis untuk uji");
-    await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat sintetis");
-    await page.getByLabel("Risiko", { exact: true }).fill("Risiko sintetis");
-    await page.getByLabel("Alternatif", { exact: true }).fill("Alternatif sintetis");
+    await page.getByLabel(/^Diagnosis/).fill("K04.0 Pulpitis sintetis (data uji)");
+    await page.getByLabel("Indikasi", { exact: true }).fill("Indikasi sintetis untuk uji");
+    await page.getByLabel(/^Tata cara/).fill("Dengan anestesi lokal (data uji)");
+    await page.getByLabel("Tujuan", { exact: true }).fill("Tujuan sintetis");
+    await page.getByLabel("Risiko dan komplikasi", { exact: true }).fill("Risiko sintetis");
+    await page.getByLabel("Alternatif dan risikonya", { exact: true }).fill("Alternatif sintetis");
+    await page.getByLabel(/^Perkiraan biaya/).fill("Rp 350.000 (data uji)");
     // B-06: isian popup consent yang belum tersimpan dijaga saat aplikasi ditutup; pintasan Ctrl+K tidak
     // berpindah halaman selama popup terbuka.
     await app.evaluate(() => {
@@ -1142,18 +1159,23 @@ try {
     }));
     assert(jaga.panggilan === 1 && jaga.jendela === 1, `isian consent tidak dijaga: ${JSON.stringify(jaga)}`);
     assert(
-      (await page.getByLabel("Alternatif", { exact: true }).inputValue()) === "Alternatif sintetis",
+      (await page.getByLabel("Alternatif dan risikonya", { exact: true }).inputValue()) === "Alternatif sintetis",
       "isian consent hilang setelah penutupan dibatalkan",
     );
     await app.evaluate(() => {
       globalThis.__dialog.jawaban = 1;
     });
-    await pilihDropdown("Pemberi keputusan", "Pasien sendiri");
+    await pilihDropdown("Hubungan dengan pasien", "Diri sendiri");
     assert(
-      (await page.getByLabel("Nama pemberi keputusan").inputValue()) === "Rina Sintetis Uji",
+      (await page.getByLabel("Nama pasien/wali").inputValue()) === "Rina Sintetis Uji",
       "nama pasien tidak terisi otomatis",
     );
+    await page.getByLabel(/^Saksi/).fill("Perawat Saksi (data uji)");
     await pilihDropdown("Metode bukti", "Tanda tangan di layar");
+    // "Risiko bila tidak dilakukan" wajib sebelum consent ditampilkan kepada pasien.
+    await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
+    await page.getByText("Isi risiko bila tindakan tidak dilakukan").first().waitFor();
+    await page.getByLabel("Risiko bila tidak dilakukan", { exact: true }).fill("Infeksi meluas (data uji)");
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
     await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     await page.locator("[data-layar-pasien]").waitFor();
@@ -1162,6 +1184,25 @@ try {
     for (const t of ["Data Pasien", "Rekam Medis", "RM-000001", "Penisilin"]) {
       assert(!teks.includes(t), `layar pasien menampilkan "${t}"`);
     }
+    // Butir formulir drg tampil berurutan di layar pasien, dengan label pasien/wali yang baru.
+    for (const t of [
+      "Diagnosis",
+      "K04.0 Pulpitis sintetis (data uji)",
+      "Tata cara: Dengan anestesi lokal (data uji)",
+      "Risiko bila tidak dilakukan",
+      "Infeksi meluas (data uji)",
+      "Perkiraan biaya",
+      "Pasien/Wali",
+      "Diri sendiri",
+      "telah diberi kesempatan bertanya",
+    ])
+      assert(teks.includes(t), `layar pasien tidak menampilkan "${t}"`);
+    assert(
+      teks.indexOf("K04.0 Pulpitis sintetis") < teks.indexOf("Indikasi sintetis") &&
+        teks.indexOf("Indikasi sintetis") < teks.indexOf("Risiko sintetis") &&
+        teks.indexOf("Risiko sintetis") < teks.indexOf("Infeksi meluas"),
+      "urutan butir penjelasan tidak sesuai formulir",
+    );
     const layarUrl = page.url();
     await page.goto(`${origin}/dashboard`);
     await page.waitForURL(layarUrl);
@@ -1238,13 +1279,15 @@ try {
     await page.getByRole("button", { name: "Consent baru" }).click();
     await page.getByLabel(/^Tindakan lain/).fill("Tindakan sintetis B (data uji)");
     await page.getByLabel(/^Tindakan lain/).press("Enter");
-    await page.getByLabel("Indikasi dan tujuan").fill("Indikasi sintetis B");
-    await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat sintetis B");
-    await page.getByLabel("Risiko", { exact: true }).fill("Risiko sintetis B");
-    await page.getByLabel("Alternatif", { exact: true }).fill("Alternatif sintetis B");
-    await pilihDropdown("Pemberi keputusan", "Wali atau keluarga");
-    await page.getByLabel("Nama pemberi keputusan").fill("Wali Sintetis");
-    await page.getByLabel("Hubungan dengan pasien").fill("Orang tua (data uji)");
+    await page.getByLabel("Indikasi", { exact: true }).fill("Indikasi sintetis B");
+    await page.getByLabel("Tujuan", { exact: true }).fill("Tujuan sintetis B");
+    await page.getByLabel("Risiko dan komplikasi", { exact: true }).fill("Risiko sintetis B");
+    await page.getByLabel("Alternatif dan risikonya", { exact: true }).fill("Alternatif sintetis B");
+    await page.getByLabel("Risiko bila tidak dilakukan", { exact: true }).fill("Risiko tidak dilakukan B");
+    // Hubungan di luar pilihan baku diketik manual.
+    await pilihDropdown("Hubungan dengan pasien", "Lainnya");
+    await page.getByLabel("Hubungan lainnya").fill("Paman (data uji)");
+    await page.getByLabel("Nama pasien/wali").fill("Wali Sintetis");
     await pilihDropdown("Metode bukti", "Formulir kertas bertanda tangan");
     await page.getByRole("button", { name: "Catat keputusan" }).click();
     const dialog = page.getByRole("dialog").last();
@@ -1262,7 +1305,7 @@ try {
     const pemberi = (await kartu.locator("dd", { hasText: "Wali Sintetis" }).first().textContent())
       ?.replace(/\s+/g, " ")
       .trim();
-    assert(pemberi === "Wali Sintetis · Wali atau keluarga, Orang tua (data uji)", `pemberi keputusan ${pemberi}`);
+    assert(pemberi === "Wali Sintetis · Paman (data uji)", `pasien/wali ${pemberi}`);
     const rows = await consentDb();
     assert(
       rows[2]?.keputusan === "MENOLAK" && rows[2].pemberi_hubungan === "WALI",
@@ -1493,12 +1536,13 @@ try {
     // Satu consent mencakup beberapa tindakan sekaligus.
     await daftarTindakan.filter({ hasText: "Tindakan sintetis A (data uji) (gigi 36, 2×)" }).click();
     await daftarTindakan.filter({ hasText: "Tindakan manual uji (data uji)" }).click();
-    await page.getByLabel("Indikasi dan tujuan").fill("Indikasi kunjungan kedua");
-    await page.getByLabel("Manfaat", { exact: true }).fill("Manfaat");
-    await page.getByLabel("Risiko", { exact: true }).fill("Risiko");
-    await page.getByLabel("Alternatif", { exact: true }).fill("Alternatif");
-    await page.getByLabel("Pemberi keputusan", { exact: true }).click();
-    await page.getByRole("option", { name: "Pasien sendiri" }).click();
+    await page.getByLabel("Indikasi", { exact: true }).fill("Indikasi kunjungan kedua");
+    await page.getByLabel("Tujuan", { exact: true }).fill("Tujuan");
+    await page.getByLabel("Risiko dan komplikasi", { exact: true }).fill("Risiko");
+    await page.getByLabel("Alternatif dan risikonya", { exact: true }).fill("Alternatif");
+    await page.getByLabel("Risiko bila tidak dilakukan", { exact: true }).fill("Risiko bila tidak dilakukan");
+    await page.getByLabel("Hubungan dengan pasien", { exact: true }).click();
+    await page.getByRole("option", { name: "Diri sendiri" }).click();
     await page.getByLabel("Metode bukti", { exact: true }).click();
     await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
     await page.getByRole("button", { name: "Catat keputusan" }).click();
@@ -1946,6 +1990,28 @@ try {
       const n = cekPdf(buf, nama ?? jenis);
       assert(n === hasil.halaman, `${jenis}: jumlah halaman tidak cocok`);
       await writeFile(path.join(folderDok, `${nama ?? jenis}.pdf`), buf);
+    }
+    if (consentDraf) {
+      // Cetakan consent mengikuti formulir persetujuan tindakan kedokteran gigi (bagian A–D, paraf, saksi).
+      await page.goto(`${origin}/dokumen/consent/${consentDraf.id}`);
+      await page.locator(".dk-dokumen").waitFor();
+      const isiDok = await page.locator(".dk-dokumen").innerText();
+      for (const t of [
+        "Persetujuan tindakan kedokteran gigi",
+        "A. Pemberi penjelasan",
+        "B. Penerima penjelasan / pemberi persetujuan",
+        "C. Informasi yang dijelaskan",
+        "D. Pernyataan",
+        "Risiko bila tidak dilakukan",
+        "Infeksi meluas (data uji)",
+        "Saksi (tenaga kesehatan)",
+        "(Perawat Saksi (data uji))",
+        "MENYETUJUI",
+      ])
+        assert(isiDok.includes(t), `cetakan consent tidak memuat "${t}"`);
+      assert((await page.locator(".dk-paraf").count()) === 9, "kotak paraf per butir informasi tidak lengkap");
+      await page.screenshot({ path: path.join(evidence, "consent-cetak.png"), fullPage: true });
+      await page.goBack();
     }
 
     await app.evaluate(({ webContents }) => {

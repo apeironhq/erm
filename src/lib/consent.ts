@@ -11,9 +11,22 @@ export const LABEL_KEPUTUSAN: Record<KeputusanConsent, string> = {
 };
 
 export const LABEL_PEMBERI: Record<PemberiConsent, string> = {
-  PASIEN: "Pasien sendiri",
+  PASIEN: "Diri sendiri",
   WALI: "Wali atau keluarga",
 };
+
+/**
+ * Pilihan hubungan pasien/wali dengan pasien, sesuai formulir persetujuan tindakan kedokteran gigi. Selain "Diri
+ * sendiri", semuanya disimpan sebagai WALI dengan teks hubungan di wali_keterangan; "Lainnya" diketik manual.
+ */
+export const HUBUNGAN_WALI = ["Orang tua", "Wali", "Suami", "Istri"] as const;
+
+/** Teks hubungan untuk tampilan dan dokumen, misalnya "Diri sendiri" atau "Orang tua". */
+export function labelHubungan(isi: Pick<IsiConsent, "pemberiHubungan" | "waliKeterangan">) {
+  if (isi.pemberiHubungan === "PASIEN") return "Diri sendiri";
+  if (isi.pemberiHubungan === "WALI") return isi.waliKeterangan || LABEL_PEMBERI.WALI;
+  return null;
+}
 
 export const LABEL_METODE: Record<MetodeBukti, string> = {
   TANDA_TANGAN_LAYAR: "Tanda tangan di layar",
@@ -68,12 +81,39 @@ export type IsiConsent = {
   manfaat: string | null;
   risiko: string | null;
   alternatif: string | null;
+  /** Diagnosis yang dijelaskan, diisi otomatis dari Anamnesis dan boleh diubah dokter. */
+  diagnosis: string | null;
+  /** Tata cara tindakan, misalnya jenis anestesi. */
+  tataCara: string | null;
+  risikoTidakDilakukan: string | null;
+  prognosis: string | null;
+  perkiraanBiaya: string | null;
+  /** Tanggal lahir pasien/wali, format YYYY-MM-DD. */
+  pemberiTglLahir: string | null;
+  /** Saksi dari tenaga kesehatan. */
+  saksiNama: string | null;
   pemberiHubungan: PemberiConsent | null;
   pemberiNama: string | null;
   waliKeterangan: string | null;
   metodeBukti: MetodeBukti | null;
   buktiKeterangan: string | null;
 };
+
+/**
+ * Butir informasi yang dijelaskan, berurutan seperti bagian C formulir persetujuan tindakan kedokteran gigi.
+ * "tindakan" mencakup daftar tindakan dan tata caranya; "manfaat" adalah kolom lama yang kini berjudul Tujuan.
+ */
+export const BUTIR_PENJELASAN = [
+  { kunci: "diagnosis", judul: "Diagnosis" },
+  { kunci: "indikasi", judul: "Indikasi" },
+  { kunci: "tindakan", judul: "Tindakan dan tata cara" },
+  { kunci: "manfaat", judul: "Tujuan" },
+  { kunci: "risiko", judul: "Risiko dan komplikasi" },
+  { kunci: "alternatif", judul: "Alternatif dan risikonya" },
+  { kunci: "risikoTidakDilakukan", judul: "Risiko bila tidak dilakukan" },
+  { kunci: "prognosis", judul: "Prognosis" },
+  { kunci: "perkiraanBiaya", judul: "Perkiraan biaya" },
+] as const;
 
 export function keputusanDiizinkan(penarikan: boolean, jalur: JalurConsent): KeputusanConsent[] {
   if (penarikan) return ["DITARIK"];
@@ -84,14 +124,15 @@ export function syaratLayarPasien(isi: IsiConsent, penarikan: boolean): Record<s
   const e: Record<string, string> = {};
   if (isi.tindakan.length === 0) e.tindakan = "Tambahkan minimal satu tindakan terkait";
   if (!penarikan) {
-    if (!isi.indikasi) e.indikasi = "Isi indikasi dan tujuan";
-    if (!isi.manfaat) e.manfaat = "Isi manfaat";
-    if (!isi.risiko) e.risiko = "Isi risiko";
-    if (!isi.alternatif) e.alternatif = "Isi alternatif, atau tulis bahwa tidak ada alternatif";
+    if (!isi.indikasi) e.indikasi = "Isi indikasi";
+    if (!isi.manfaat) e.manfaat = "Isi tujuan";
+    if (!isi.risiko) e.risiko = "Isi risiko dan komplikasi";
+    if (!isi.alternatif) e.alternatif = "Isi alternatif dan risikonya, atau tulis bahwa tidak ada alternatif";
+    if (!isi.risikoTidakDilakukan) e.risikoTidakDilakukan = "Isi risiko bila tindakan tidak dilakukan";
   }
-  if (!isi.pemberiHubungan) e.pemberiHubungan = "Pilih pemberi keputusan";
-  if (!isi.pemberiNama) e.pemberiNama = "Isi nama pemberi keputusan";
-  if (isi.pemberiHubungan === "WALI" && !isi.waliKeterangan) e.waliKeterangan = "Isi hubungan wali dengan pasien";
+  if (!isi.pemberiHubungan) e.pemberiHubungan = "Pilih hubungan dengan pasien";
+  if (!isi.pemberiNama) e.pemberiNama = "Isi nama pasien/wali";
+  if (isi.pemberiHubungan === "WALI" && !isi.waliKeterangan) e.waliKeterangan = "Tulis hubungan dengan pasien";
   if (!isi.metodeBukti) e.metodeBukti = "Pilih metode bukti";
   if (isi.metodeBukti === "LAINNYA" && !isi.buktiKeterangan) e.buktiKeterangan = "Jelaskan metode bukti";
   return e;

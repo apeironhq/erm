@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { RadioCards } from "@/components/ui/radio-group";
-import { keputusanDiizinkan, LABEL_KEPUTUSAN, LABEL_PEMBERI, type KeputusanConsent } from "@/lib/consent";
+import { keputusanDiizinkan, LABEL_KEPUTUSAN, labelHubungan, type KeputusanConsent } from "@/lib/consent";
 import { formatJam, formatTanggal, type ZonaPraktik } from "@/lib/time";
 import type { DataConsent } from "@/server/consent/service";
 import { IsiPenjelasan } from "./isi-consent";
@@ -27,6 +27,13 @@ const PERNYATAAN: Record<KeputusanConsent, string> = {
   MENOLAK: "Saya menolak tindakan di atas",
   DITARIK: "Saya menarik persetujuan yang pernah saya berikan",
   TIDAK_DIPERLUKAN: "",
+};
+
+/** Kalimat pernyataan formulir yang menyertai pilihan pasien. */
+const AKIBAT: Partial<Record<KeputusanConsent, string>> = {
+  SETUJU: "Saya memahami persetujuan ini dapat saya tarik secara tertulis sebelum tindakan dimulai.",
+  MENOLAK:
+    "Saya memahami akibat penolakan ini menjadi tanggung jawab saya, dan saya tetap dapat kembali berkonsultasi kapan saja.",
 };
 
 type Props = {
@@ -117,18 +124,18 @@ export function LayarPasien({ consent, namaPasien, namaDokter, namaPraktik, zona
             <div className="flex flex-col gap-1">
               <h2 className="text-section font-semibold">Keputusan</h2>
               <p className="text-[18px] leading-[28px]">
-                <span className="text-muted-foreground">Pemberi keputusan </span>
+                <span className="text-muted-foreground">Pasien/Wali </span>
                 <span className="font-medium">{consent.isi.pemberiNama}</span>
                 {consent.isi.pemberiHubungan && (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {LABEL_PEMBERI[consent.isi.pemberiHubungan]}
-                    {consent.isi.pemberiHubungan === "WALI" && consent.isi.waliKeterangan
-                      ? `, ${consent.isi.waliKeterangan}`
-                      : ""}
-                  </span>
+                  <span className="text-muted-foreground"> · {labelHubungan(consent.isi)}</span>
                 )}
               </p>
+              {!penarikan && (
+                <p className="mt-2 text-body text-muted-foreground">
+                  Saya telah menerima penjelasan di atas dengan bahasa yang saya pahami, telah diberi kesempatan
+                  bertanya, dan pertanyaan saya telah dijawab.
+                </p>
+              )}
             </div>
             <RadioCards
               label="Keputusan Anda"
@@ -136,15 +143,20 @@ export function LayarPasien({ consent, namaPasien, namaDokter, namaPraktik, zona
               onValueChange={setPilihan}
               options={opsi.map((k) => ({ value: k, label: PERNYATAAN[k] }))}
             />
+            {pilihan && AKIBAT[pilihan as KeputusanConsent] && (
+              <p className="text-body text-muted-foreground" data-akibat-keputusan>
+                {AKIBAT[pilihan as KeputusanConsent]}
+              </p>
+            )}
             {perluTtd && (
               <div className="flex flex-col gap-3 border-t border-border pt-6">
                 <div className="flex flex-col gap-0.5">
                   <h2 className="text-panel font-semibold">Tanda tangan</h2>
                   <p className="text-body text-muted-foreground">
-                    Ditandatangani oleh {consent.isi.pemberiNama ?? "pemberi keputusan"}
+                    Ditandatangani oleh {consent.isi.pemberiNama ?? "pasien/wali"}
                   </p>
                 </div>
-                <SignaturePad onChange={setTtd} label="Area tanda tangan pemberi keputusan" />
+                <SignaturePad onChange={setTtd} label="Area tanda tangan pasien/wali" />
               </div>
             )}
             {galat && (
