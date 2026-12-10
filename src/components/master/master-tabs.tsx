@@ -11,6 +11,7 @@ import {
   Stethoscope,
   Users,
   type LucideIcon,
+  Save,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
@@ -158,7 +159,7 @@ function DialogForm({
               </Button>
             </DialogClose>
             <Button type="submit" variant="primary" loading={sibuk}>
-              Simpan
+              <Save aria-hidden /> Simpan
             </Button>
           </DialogFooter>
         </form>
@@ -232,7 +233,7 @@ function Ringkasan({ data }: { data: DataMaster }) {
           nilai: hitung(data.kondisi),
           keterangan: `${data.kondisi.length} kondisi tercatat`,
           ikon: Palette,
-          nada: "amber",
+          nada: "teal",
           bagian: { nilai: hitung(data.kondisi), total: data.kondisi.length, label: "Aktif" },
         },
         {
@@ -240,7 +241,7 @@ function Ringkasan({ data }: { data: DataMaster }) {
           nilai: hitung(data.jenisPasien),
           keterangan: `${data.jenisPasien.length} jenis tercatat`,
           ikon: Users,
-          nada: "rose",
+          nada: "teal",
           bagian: { nilai: hitung(data.jenisPasien), total: data.jenisPasien.length, label: "Aktif" },
         },
       ]}
@@ -468,12 +469,13 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
           <Field
             id="nama-sumber-icd"
             label="Nama sumber"
+            required
             error={err.nama}
             hint="Contoh: daftar diagnosis dari penerbit resmi"
           >
             {(a) => <Input {...a} value={nama} maxLength={120} onChange={(e) => setNama(e.target.value)} />}
           </Field>
-          <Field id="versi-sumber-icd" label="Versi" error={err.versi}>
+          <Field id="versi-sumber-icd" label="Versi" required error={err.versi}>
             {(a) => <Input {...a} value={versi} maxLength={60} onChange={(e) => setVersi(e.target.value)} />}
           </Field>
         </div>
@@ -818,7 +820,7 @@ function TabTindakanMaster({ daftar }: { daftar: DataMaster["tindakan"] }) {
             )
           }
         >
-          <Field id="nama-master-tindakan" label="Nama tindakan" error={err.nama}>
+          <Field id="nama-master-tindakan" label="Nama tindakan" required error={err.nama}>
             {(a) => <Input {...a} value={f.nama} maxLength={200} onChange={(e) => ubah({ nama: e.target.value })} />}
           </Field>
           <Field id="kode-master-tindakan" label="Kode tindakan" optional error={err.kodeIcd9cm}>
@@ -891,7 +893,7 @@ function TabKondisi({ daftar }: { daftar: DataMaster["kondisi"] }) {
   return (
     <section className="rounded-panel border border-border bg-surface" aria-labelledby="judul-master-kondisi">
       <div className="flex flex-wrap items-center gap-2 px-5 pt-5 pb-2">
-        <JudulMaster id="judul-master-kondisi" ikon={Palette} nada="amber">
+        <JudulMaster id="judul-master-kondisi" ikon={Palette} nada="teal">
           Kamus kondisi gigi
         </JudulMaster>
         <Button
@@ -988,19 +990,19 @@ function TabKondisi({ daftar }: { daftar: DataMaster["kondisi"] }) {
           }
         >
           <div className="grid gap-4 md:grid-cols-[10rem_1fr]">
-            <Field id="kode-kondisi" label="Kode" error={err.kode}>
+            <Field id="kode-kondisi" label="Kode" required error={err.kode}>
               {(a) => (
                 <Input {...a} value={baru.kode} maxLength={20} onChange={(e) => ubah({ kode: e.target.value })} />
               )}
             </Field>
-            <Field id="nama-kondisi" label="Nama kondisi" error={err.nama}>
+            <Field id="nama-kondisi" label="Nama kondisi" required error={err.nama}>
               {(a) => (
                 <Input {...a} value={baru.nama} maxLength={200} onChange={(e) => ubah({ nama: e.target.value })} />
               )}
             </Field>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            <Field id="cakupan-kondisi" label="Cakupan" error={err.cakupan}>
+            <Field id="cakupan-kondisi" label="Cakupan" required error={err.cakupan}>
               {(a) => (
                 <Select
                   {...a}
@@ -1014,7 +1016,7 @@ function TabKondisi({ daftar }: { daftar: DataMaster["kondisi"] }) {
                 />
               )}
             </Field>
-            <Field id="simbol-kondisi" label="Simbol" error={err.simbol}>
+            <Field id="simbol-kondisi" label="Simbol" required error={err.simbol}>
               {(a) => (
                 <Select
                   {...a}
@@ -1026,7 +1028,7 @@ function TabKondisi({ daftar }: { daftar: DataMaster["kondisi"] }) {
                 />
               )}
             </Field>
-            <Field id="warna-kondisi" label="Warna" error={err.warna}>
+            <Field id="warna-kondisi" label="Warna" required error={err.warna}>
               {(a) => (
                 <Select
                   {...a}
@@ -1040,6 +1042,7 @@ function TabKondisi({ daftar }: { daftar: DataMaster["kondisi"] }) {
             <Field
               id="singkatan-kondisi"
               label="Singkatan"
+              required
               error={err.singkatan}
               hint="1–4 karakter, tampil di diagram"
             >
@@ -1075,7 +1078,7 @@ function TabKondisi({ daftar }: { daftar: DataMaster["kondisi"] }) {
             )
           }
         >
-          <Field id="ubah-nama-kondisi" label="Nama kondisi" error={err.nama}>
+          <Field id="ubah-nama-kondisi" label="Nama kondisi" required error={err.nama}>
             {(a) => (
               <Input
                 {...a}
@@ -1098,7 +1101,7 @@ function TabJenisPasien({ daftar }: { daftar: DataMaster["jenisPasien"] }) {
   return (
     <section className="rounded-panel border border-border bg-surface" aria-labelledby="judul-jenis-pasien">
       <div className="flex flex-wrap items-center gap-2 px-5 pt-5 pb-2">
-        <JudulMaster id="judul-jenis-pasien" ikon={Users} nada="rose">
+        <JudulMaster id="judul-jenis-pasien" ikon={Users} nada="teal">
           Jenis pasien
         </JudulMaster>
         <Button
@@ -1169,7 +1172,7 @@ function TabJenisPasien({ daftar }: { daftar: DataMaster["jenisPasien"] }) {
             )
           }
         >
-          <Field id="nama-jenis-pasien" label="Nama jenis pasien" error={err.nama}>
+          <Field id="nama-jenis-pasien" label="Nama jenis pasien" required error={err.nama}>
             {(a) => (
               <Input
                 {...a}

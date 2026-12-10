@@ -1096,7 +1096,8 @@ try {
   };
 
   const pilihDropdown = async (label, opsi) => {
-    await page.getByLabel(label, { exact: true }).click();
+    // Label wajib diberi tanda * (aria-hidden) yang tetap terbaca sebagai teks label oleh Playwright.
+    await page.getByLabel(new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\*?$`)).click();
     await page.getByRole("option", { name: opsi, exact: true }).click();
   };
 
@@ -1132,11 +1133,11 @@ try {
     await page.getByLabel(/^Tindakan lain/).fill("Tindakan sintetis A (data uji)");
     await page.getByLabel(/^Tindakan lain/).press("Enter");
     await page.getByLabel(/^Diagnosis/).fill("K04.0 Pulpitis sintetis (data uji)");
-    await page.getByLabel("Indikasi", { exact: true }).fill("Indikasi sintetis untuk uji");
+    await page.getByLabel(/^Indikasi\*?$/).fill("Indikasi sintetis untuk uji");
     await page.getByLabel(/^Tata cara/).fill("Dengan anestesi lokal (data uji)");
-    await page.getByLabel("Tujuan", { exact: true }).fill("Tujuan sintetis");
-    await page.getByLabel("Risiko dan komplikasi", { exact: true }).fill("Risiko sintetis");
-    await page.getByLabel("Alternatif dan risikonya", { exact: true }).fill("Alternatif sintetis");
+    await page.getByLabel(/^Tujuan\*?$/).fill("Tujuan sintetis");
+    await page.getByLabel(/^Risiko dan komplikasi\*?$/).fill("Risiko sintetis");
+    await page.getByLabel(/^Alternatif dan risikonya\*?$/).fill("Alternatif sintetis");
     await page.getByLabel(/^Perkiraan biaya/).fill("Rp 350.000 (data uji)");
     // B-06: isian popup consent yang belum tersimpan dijaga saat aplikasi ditutup; pintasan Ctrl+K tidak
     // berpindah halaman selama popup terbuka.
@@ -1159,7 +1160,7 @@ try {
     }));
     assert(jaga.panggilan === 1 && jaga.jendela === 1, `isian consent tidak dijaga: ${JSON.stringify(jaga)}`);
     assert(
-      (await page.getByLabel("Alternatif dan risikonya", { exact: true }).inputValue()) === "Alternatif sintetis",
+      (await page.getByLabel(/^Alternatif dan risikonya\*?$/).inputValue()) === "Alternatif sintetis",
       "isian consent hilang setelah penutupan dibatalkan",
     );
     await app.evaluate(() => {
@@ -1167,7 +1168,7 @@ try {
     });
     await pilihDropdown("Hubungan dengan pasien", "Diri sendiri");
     assert(
-      (await page.getByLabel("Nama pasien/wali").inputValue()) === "Rina Sintetis Uji",
+      (await page.getByLabel(/^Nama pasien\/wali\*?$/).inputValue()) === "Rina Sintetis Uji",
       "nama pasien tidak terisi otomatis",
     );
     await page.getByLabel(/^Saksi/).fill("Perawat Saksi (data uji)");
@@ -1175,7 +1176,7 @@ try {
     // "Risiko bila tidak dilakukan" wajib sebelum consent ditampilkan kepada pasien.
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
     await page.getByText("Isi risiko bila tindakan tidak dilakukan").first().waitFor();
-    await page.getByLabel("Risiko bila tidak dilakukan", { exact: true }).fill("Infeksi meluas (data uji)");
+    await page.getByLabel(/^Risiko bila tidak dilakukan\*?$/).fill("Infeksi meluas (data uji)");
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
     await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     await page.locator("[data-layar-pasien]").waitFor();
@@ -1279,15 +1280,15 @@ try {
     await page.getByRole("button", { name: "Consent baru" }).click();
     await page.getByLabel(/^Tindakan lain/).fill("Tindakan sintetis B (data uji)");
     await page.getByLabel(/^Tindakan lain/).press("Enter");
-    await page.getByLabel("Indikasi", { exact: true }).fill("Indikasi sintetis B");
-    await page.getByLabel("Tujuan", { exact: true }).fill("Tujuan sintetis B");
-    await page.getByLabel("Risiko dan komplikasi", { exact: true }).fill("Risiko sintetis B");
-    await page.getByLabel("Alternatif dan risikonya", { exact: true }).fill("Alternatif sintetis B");
-    await page.getByLabel("Risiko bila tidak dilakukan", { exact: true }).fill("Risiko tidak dilakukan B");
+    await page.getByLabel(/^Indikasi\*?$/).fill("Indikasi sintetis B");
+    await page.getByLabel(/^Tujuan\*?$/).fill("Tujuan sintetis B");
+    await page.getByLabel(/^Risiko dan komplikasi\*?$/).fill("Risiko sintetis B");
+    await page.getByLabel(/^Alternatif dan risikonya\*?$/).fill("Alternatif sintetis B");
+    await page.getByLabel(/^Risiko bila tidak dilakukan\*?$/).fill("Risiko tidak dilakukan B");
     // Hubungan di luar pilihan baku diketik manual.
     await pilihDropdown("Hubungan dengan pasien", "Lainnya");
-    await page.getByLabel("Hubungan lainnya").fill("Paman (data uji)");
-    await page.getByLabel("Nama pasien/wali").fill("Wali Sintetis");
+    await page.getByLabel(/^Hubungan lainnya\*?$/).fill("Paman (data uji)");
+    await page.getByLabel(/^Nama pasien\/wali\*?$/).fill("Wali Sintetis");
     await pilihDropdown("Metode bukti", "Formulir kertas bertanda tangan");
     await page.getByRole("button", { name: "Catat keputusan" }).click();
     const dialog = page.getByRole("dialog").last();
@@ -1386,7 +1387,7 @@ try {
     await dt.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Tambah tindakan manual" }).click();
     dt = page.getByRole("dialog");
-    await dt.getByLabel("Nama tindakan").fill("Tindakan manual uji (data uji)");
+    await dt.getByLabel(/^Nama tindakan\*?$/).fill("Tindakan manual uji (data uji)");
     await dt.getByLabel("Jumlah").fill("0");
     await dt.getByRole("button", { name: "Simpan" }).click();
     await dt.getByText("Jumlah minimal 1").waitFor({ timeout: 15_000 });
@@ -1536,14 +1537,14 @@ try {
     // Satu consent mencakup beberapa tindakan sekaligus.
     await daftarTindakan.filter({ hasText: "Tindakan sintetis A (data uji) (gigi 36, 2×)" }).click();
     await daftarTindakan.filter({ hasText: "Tindakan manual uji (data uji)" }).click();
-    await page.getByLabel("Indikasi", { exact: true }).fill("Indikasi kunjungan kedua");
-    await page.getByLabel("Tujuan", { exact: true }).fill("Tujuan");
-    await page.getByLabel("Risiko dan komplikasi", { exact: true }).fill("Risiko");
-    await page.getByLabel("Alternatif dan risikonya", { exact: true }).fill("Alternatif");
-    await page.getByLabel("Risiko bila tidak dilakukan", { exact: true }).fill("Risiko bila tidak dilakukan");
-    await page.getByLabel("Hubungan dengan pasien", { exact: true }).click();
+    await page.getByLabel(/^Indikasi\*?$/).fill("Indikasi kunjungan kedua");
+    await page.getByLabel(/^Tujuan\*?$/).fill("Tujuan");
+    await page.getByLabel(/^Risiko dan komplikasi\*?$/).fill("Risiko");
+    await page.getByLabel(/^Alternatif dan risikonya\*?$/).fill("Alternatif");
+    await page.getByLabel(/^Risiko bila tidak dilakukan\*?$/).fill("Risiko bila tidak dilakukan");
+    await page.getByLabel(/^Hubungan dengan pasien\*?$/).click();
     await page.getByRole("option", { name: "Diri sendiri" }).click();
-    await page.getByLabel("Metode bukti", { exact: true }).click();
+    await page.getByLabel(/^Metode bukti\*?$/).click();
     await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
     await page.getByRole("button", { name: "Catat keputusan" }).click();
     dialog = page.getByRole("dialog").last();
@@ -2437,7 +2438,7 @@ try {
     await page.goto(`${origin}/master?tab=tindakan`);
     await page.getByRole("button", { name: "Tambah tindakan" }).click();
     let dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Nama tindakan").fill("Tindakan master E2E (data uji)");
+    await dialog.getByLabel(/^Nama tindakan\*?$/).fill("Tindakan master E2E (data uji)");
     await dialog.getByRole("radio", { name: "Tidak perlu consent" }).click();
     await dialog.getByRole("button", { name: "Simpan" }).click();
     await page.locator('[data-master-tindakan="Tindakan master E2E (data uji)"]').waitFor();
@@ -2475,15 +2476,15 @@ try {
     await page.getByRole("tab", { name: "Kondisi gigi" }).click();
     await page.getByRole("button", { name: "Tambah kondisi" }).click();
     dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Kode").fill("SIN-E2E");
-    await dialog.getByLabel("Nama kondisi").fill("Kondisi E2E (data uji)");
-    await dialog.getByLabel("Cakupan").click();
+    await dialog.getByLabel(/^Kode\*?$/).fill("SIN-E2E");
+    await dialog.getByLabel(/^Nama kondisi\*?$/).fill("Kondisi E2E (data uji)");
+    await dialog.getByLabel(/^Cakupan\*?$/).click();
     await page.getByRole("option", { name: "Seluruh gigi" }).click();
-    await dialog.getByLabel("Simbol").click();
+    await dialog.getByLabel(/^Simbol\*?$/).click();
     await page.getByRole("option", { name: "Segitiga" }).click();
-    await dialog.getByLabel("Warna").click();
+    await dialog.getByLabel(/^Warna\*?$/).click();
     await page.getByRole("option", { name: "Biru" }).click();
-    await dialog.getByLabel("Singkatan").fill("E");
+    await dialog.getByLabel(/^Singkatan\*?$/).fill("E");
     await dialog.getByText("Pratinjau simbol").waitFor();
     await dialog.getByRole("button", { name: "Simpan" }).click();
     await page.locator('[data-master-kondisi="SIN-E2E"]').waitFor();
@@ -2500,8 +2501,8 @@ try {
       'SIN.951,Kondisi impor E2E A (data uji),ICD10_UJI\nSIN.952,"Kondisi impor E2E B, berkoma (data uji)",ICD10_UJI\nSIN.953,Kondisi impor E2E C (data uji),ICD10_UJI\n',
     );
     await page.getByLabel("Berkas CSV").setInputFiles(csv);
-    await page.getByLabel("Nama sumber").fill("Sintetis impor E2E (data uji)");
-    await page.getByLabel("Versi").fill("e2e-1");
+    await page.getByLabel(/^Nama sumber\*?$/).fill("Sintetis impor E2E (data uji)");
+    await page.getByLabel(/^Versi\*?$/).fill("e2e-1");
     await page.getByRole("button", { name: "Periksa berkas" }).click();
     await page.locator("[data-pratinjau-icd]").getByText("3 kode").waitFor();
     const pilihKolom = page.locator("[data-pilih-kolom-icd]");

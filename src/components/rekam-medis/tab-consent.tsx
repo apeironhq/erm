@@ -849,7 +849,15 @@ function FormConsent({
                         ["prognosis", "Prognosis", true, 3, 1000, undefined],
                       ] as const
                     ).map(([k, label, opsional, baris, maks, hint]) => (
-                      <Field key={k} id={`${k}-${c.id}`} label={label} optional={opsional} hint={hint} error={err[k]}>
+                      <Field
+                        key={k}
+                        id={`${k}-${c.id}`}
+                        label={label}
+                        required={!opsional}
+                        optional={opsional}
+                        hint={hint}
+                        error={err[k]}
+                      >
                         {(a) => (
                           <Textarea
                             {...a}
@@ -896,7 +904,7 @@ function FormConsent({
               }
             >
               <div className="grid gap-4 md:grid-cols-2">
-                <Field id={`pemberi-${c.id}`} label="Hubungan dengan pasien" error={err.pemberiHubungan}>
+                <Field id={`pemberi-${c.id}`} label="Hubungan dengan pasien" required error={err.pemberiHubungan}>
                   {(a) => (
                     <Select
                       {...a}
@@ -917,7 +925,7 @@ function FormConsent({
                   )}
                 </Field>
                 {form.hubungan === "LAINNYA" ? (
-                  <Field id={`wali-${c.id}`} label="Hubungan lainnya" error={err.waliKeterangan}>
+                  <Field id={`wali-${c.id}`} label="Hubungan lainnya" required error={err.waliKeterangan}>
                     {(a) => (
                       <Input
                         {...a}
@@ -931,7 +939,7 @@ function FormConsent({
                 ) : (
                   <div aria-hidden className="max-md:hidden" />
                 )}
-                <Field id={`nama-pemberi-${c.id}`} label="Nama pasien/wali" error={err.pemberiNama}>
+                <Field id={`nama-pemberi-${c.id}`} label="Nama pasien/wali" required error={err.pemberiNama}>
                   {(a) => (
                     <Input
                       {...a}
@@ -966,7 +974,13 @@ function FormConsent({
                     />
                   )}
                 </Field>
-                <Field id={`metode-${c.id}`} label="Metode bukti" error={err.metodeBukti} hint="Menunggu validasi SOP">
+                <Field
+                  id={`metode-${c.id}`}
+                  label="Metode bukti"
+                  required
+                  error={err.metodeBukti}
+                  hint="Menunggu validasi SOP"
+                >
                   {(a) => (
                     <Select
                       {...a}

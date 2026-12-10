@@ -156,10 +156,10 @@ try {
       ["Alternatif dan risikonya", "Alternatif paket"],
       ["Risiko bila tidak dilakukan", "Risiko bila tidak dilakukan paket"],
     ])
-      await page.getByLabel(label, { exact: true }).fill(nilai);
-    await page.getByLabel("Hubungan dengan pasien", { exact: true }).click();
+      await page.getByLabel(new RegExp(`^${label}\\*?$`)).fill(nilai);
+    await page.getByLabel(/^Hubungan dengan pasien\*?$/).click();
     await page.getByRole("option", { name: "Diri sendiri" }).click();
-    await page.getByLabel("Metode bukti", { exact: true }).click();
+    await page.getByLabel(/^Metode bukti\*?$/).click();
     await page.getByRole("option", { name: "Formulir kertas bertanda tangan" }).click();
     await page.getByRole("button", { name: "Tampilkan ke pasien" }).click();
     await page.waitForURL(/\/layar-pasien\/[0-9a-f-]{36}$/, { timeout: 30_000 });
@@ -198,7 +198,7 @@ try {
     await page.getByRole("tab", { name: "Tindakan" }).click();
     await page.getByRole("button", { name: "Tambah tindakan manual" }).click();
     const dt = page.getByRole("dialog");
-    await dt.getByLabel("Nama tindakan").fill("Tindakan paket");
+    await dt.getByLabel(/^Nama tindakan\*?$/).fill("Tindakan paket");
     await dt.locator("#consent-tindakan").click();
     await page.getByRole("option", { name: "Tidak perlu" }).click();
     await dt.getByRole("button", { name: "Simpan" }).click();
@@ -244,8 +244,8 @@ try {
     await writeFile(csv, "SIN.981;Kondisi paket A (data uji)\nSIN.982;Kondisi paket B (data uji)\n");
     try {
       await page.getByLabel("Berkas CSV").setInputFiles(csv);
-      await page.getByLabel("Nama sumber").fill("Sintetis paket (data uji)");
-      await page.getByLabel("Versi").fill("paket-1");
+      await page.getByLabel(/^Nama sumber\*?$/).fill("Sintetis paket (data uji)");
+      await page.getByLabel(/^Versi\*?$/).fill("paket-1");
       await page.getByRole("button", { name: "Periksa berkas" }).click();
       await page.locator("[data-pratinjau-icd]").getByText("2 kode").waitFor();
       await page.getByRole("button", { name: "Impor sebagai referensi aktif" }).click();

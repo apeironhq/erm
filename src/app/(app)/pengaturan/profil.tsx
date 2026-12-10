@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, Save, X } from "lucide-react";
 import * as React from "react";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
@@ -136,7 +136,7 @@ export function FormProfil({ awal, logoVersi }: { awal: Awal; logoVersi: number 
       </div>
       <div>
         <Button type="submit" variant="primary" loading={pending}>
-          Simpan profil
+          <Save aria-hidden /> Simpan profil
         </Button>
       </div>
     </form>

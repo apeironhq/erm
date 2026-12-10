@@ -480,3 +480,8 @@ g[data-gigi]:focus-visible > .focus-ring-target {
 .tampak {
   animation: tampak 0.35s ease-out both;
 }
+
+/* Kepala dialog diberi garis saat isinya digulir (lihat DialogBody). */
+[role="dialog"]:has([data-slot="dialog-body"][data-tergulir]) [data-slot="dialog-header"] {
+  border-color: var(--border);
+}

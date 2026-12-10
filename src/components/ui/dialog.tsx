@@ -52,7 +52,16 @@ export function DialogContent({ className, size = "sm", dismissible = true, chil
 }
 
 export function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex flex-col gap-1.5 px-6 pt-6 pr-14", className)} {...props} />;
+  return (
+    <div
+      data-slot="dialog-header"
+      className={cn(
+        "flex flex-col gap-1.5 border-b border-transparent px-6 pt-6 pr-14 pb-4 transition-colors duration-150",
+        className,
+      )}
+      {...props}
+    />
+  );
 }
 
 /**
@@ -63,10 +72,22 @@ export function tampakkanFokus(e: React.FocusEvent<HTMLElement>) {
   if (e.target instanceof HTMLElement && e.target !== e.currentTarget) e.target.scrollIntoView({ block: "nearest" });
 }
 
-export function DialogBody({ className, onFocus, ...props }: React.ComponentProps<"div">) {
+/** Garis di bawah kepala dialog muncul saat isi digulir, agar isi tidak tampak terpotong tepat di bawah judul. */
+function tandaiGulir(e: React.UIEvent<HTMLDivElement>) {
+  const el = e.currentTarget;
+  if (el.scrollTop > 0) el.setAttribute("data-tergulir", "");
+  else el.removeAttribute("data-tergulir");
+}
+
+export function DialogBody({ className, onFocus, onScroll, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      className={cn("min-h-0 flex-1 overflow-y-auto px-6 py-5", className)}
+      data-slot="dialog-body"
+      className={cn("min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-5", className)}
+      onScroll={(e) => {
+        onScroll?.(e);
+        tandaiGulir(e);
+      }}
       onFocus={(e) => {
         onFocus?.(e);
         tampakkanFokus(e);
