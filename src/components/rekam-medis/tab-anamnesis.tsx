@@ -1,10 +1,20 @@
 "use client";
 
-import { FlaskConical, PenLine, Plus, Star, Trash2 } from "lucide-react";
+import { FlaskConical, PenLine, Pencil, Plus, Save, Star, Trash2 } from "lucide-react";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Combobox, type ComboboxItem } from "@/components/ui/combobox";
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -51,11 +61,14 @@ function useCariIcd() {
 export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
   const icd = useCariIcd();
 
-  const [manual, setManual] = React.useState<{ kode: string; nama: string; galat: string | null } | null>(null);
+  // Diagnosis manual ditambah dan diubah lewat dialog, sama seperti tindakan. kunci null = tambah baru.
+  const [dialogManual, setDialogManual] = React.useState<{ kunci: string | null } | null>(null);
   const peranBaru = () => (isi.diagnosis.some((d) => d.peran === "UTAMA") ? "SEKUNDER" : "UTAMA");
-  const sudahAda = (d: { icdId: number | null; kode: string | null; nama: string }) => {
+  const sudahAda = (d: { icdId: number | null; kode: string | null; nama: string }, kecuali?: string) => {
     const k = kunciDiagnosis(d);
-    return isi.diagnosis.some((x) => kunciDiagnosis(x) === k || (!!d.kode && x.kode === d.kode));
+    return isi.diagnosis.some(
+      (x) => x.kunci !== kecuali && (kunciDiagnosis(x) === k || (!!d.kode && x.kode === d.kode)),
+    );
   };
 
   const tambah = (value: string | null, item: ComboboxItem | null) => {
@@ -67,18 +80,25 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
     ubah({ diagnosis: [...isi.diagnosis, baru] });
   };
 
-  const tambahManual = () => {
-    if (!manual) return;
-    const nama = manual.nama.trim().replace(/\s+/g, " ");
-    const kode = manual.kode.trim().toUpperCase() || null;
-    if (!nama) return setManual({ ...manual, galat: "Nama diagnosis wajib diisi" });
-    if (kode && !POLA_KODE_DIAGNOSIS.test(kode))
-      return setManual({ ...manual, galat: "Kode hanya huruf, angka, titik, atau tanda hubung" });
-    const baru: DiagnosisItem = { kunci: `manual:${crypto.randomUUID()}`, icdId: null, kode, nama, peran: peranBaru() };
-    if (sudahAda(baru)) return setManual({ ...manual, galat: "Diagnosis ini sudah ada di daftar" });
-    ubah({ diagnosis: [...isi.diagnosis, baru] });
-    setManual(null);
+  /** Mengembalikan pesan galat, atau null bila diagnosis manual berhasil disimpan. */
+  const simpanManual = (kunci: string | null, kode: string | null, nama: string): string | null => {
+    if (sudahAda({ icdId: null, kode, nama }, kunci ?? undefined)) return "Diagnosis ini sudah ada di daftar";
+    if (kunci) {
+      ubah({ diagnosis: isi.diagnosis.map((d) => (d.kunci === kunci ? { ...d, kode, nama } : d)) });
+    } else {
+      const baru: DiagnosisItem = {
+        kunci: `manual:${crypto.randomUUID()}`,
+        icdId: null,
+        kode,
+        nama,
+        peran: peranBaru(),
+      };
+      ubah({ diagnosis: [...isi.diagnosis, baru] });
+    }
+    setDialogManual(null);
+    return null;
   };
+  const sedangDiubah = dialogManual?.kunci ? isi.diagnosis.find((d) => d.kunci === dialogManual.kunci) : undefined;
 
   const jadikanUtama = (kunci: string) =>
     ubah({ diagnosis: isi.diagnosis.map((d) => ({ ...d, peran: d.kunci === kunci ? "UTAMA" : "SEKUNDER" })) });
@@ -135,11 +155,22 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
                 <FlaskConical aria-hidden /> Data sintetis — bukan daftar resmi
               </Badge>
             )}
+            {!readOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="ml-auto"
+                onClick={() => setDialogManual({ kunci: null })}
+              >
+                <PenLine /> Tulis diagnosis manual
+              </Button>
+            )}
           </div>
           {!sumberIcd ? (
             <Alert tone="info" title="Daftar diagnosis belum tersedia">
-              Diagnosis bisa ditulis manual. Impor daftar diagnosis di Data Master → Diagnosis agar kode dan nama bisa
-              dicari.
+              Tulis diagnosis secara manual, atau impor daftar diagnosis di Data Master → Diagnosis agar kode dan nama
+              bisa dicari.
             </Alert>
           ) : (
             !readOnly && (
@@ -157,77 +188,11 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
                   emptyText="Tidak ada kode yang cocok."
                 />
                 <p className="mt-1.5 text-caption text-muted-foreground">
-                  Sumber: {sumberIcd.nama} · versi {sumberIcd.versi}. Diagnosis ditentukan dokter, tidak dipilih
-                  otomatis.
+                  Sumber: {sumberIcd.nama} · versi {sumberIcd.versi}. Tidak ada di daftar? Pilih Tulis diagnosis manual.
                 </p>
               </div>
             )
           )}
-          {!readOnly &&
-            (manual ? (
-              <div
-                className="flex flex-col gap-3 rounded-field border border-border bg-surface-subtle p-4"
-                data-diagnosis-manual
-              >
-                <div className="grid gap-3 sm:grid-cols-[1fr_9rem]">
-                  <Field id="nama-diagnosis-manual" label="Nama diagnosis" error={manual.galat ?? undefined}>
-                    {(a) => (
-                      <Input
-                        {...a}
-                        autoFocus
-                        value={manual.nama}
-                        maxLength={300}
-                        onChange={(e) => setManual({ ...manual, nama: e.target.value, galat: null })}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            tambahManual();
-                          }
-                        }}
-                      />
-                    )}
-                  </Field>
-                  <Field id="kode-diagnosis-manual" label="Kode" optional>
-                    {(a) => (
-                      <Input
-                        {...a}
-                        value={manual.kode}
-                        maxLength={20}
-                        className="font-mono uppercase"
-                        onChange={(e) => setManual({ ...manual, kode: e.target.value, galat: null })}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            tambahManual();
-                          }
-                        }}
-                      />
-                    )}
-                  </Field>
-                </div>
-                <p className="text-caption text-muted-foreground">
-                  Diagnosis manual tersimpan di rekam medis tetapi tidak dikirim ke SATUSEHAT.
-                </p>
-                <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setManual(null)}>
-                    Batal
-                  </Button>
-                  <Button type="button" variant="primary" size="sm" onClick={tambahManual}>
-                    <Plus /> Tambah diagnosis
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                onClick={() => setManual({ kode: "", nama: "", galat: null })}
-              >
-                <PenLine /> {sumberIcd ? "Tidak ada di daftar? Tulis manual" : "Tulis diagnosis manual"}
-              </Button>
-            ))}
           {error?.diagnosis && (
             <p id="diagnosis-error" className="text-caption font-medium text-danger">
               {error.diagnosis}
@@ -245,6 +210,17 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
                   {d.peran === "UTAMA" ? <Badge tone="accent">Utama</Badge> : <Badge>Sekunder</Badge>}
                   {!readOnly && (
                     <span className="flex gap-1">
+                      {d.icdId === null && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Ubah diagnosis ${d.kode ?? d.nama}`}
+                          onClick={() => setDialogManual({ kunci: d.kunci })}
+                        >
+                          <Pencil />
+                        </Button>
+                      )}
                       {d.peran !== "UTAMA" && (
                         <Button type="button" variant="ghost" size="sm" onClick={() => jadikanUtama(d.kunci)}>
                           <Star /> Jadikan utama
@@ -265,6 +241,17 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
               ))}
             </ol>
           )}
+          <Dialog open={!!dialogManual} onOpenChange={(o) => !o && setDialogManual(null)}>
+            <DialogContent size="md">
+              {dialogManual && (
+                <IsiDialogDiagnosisManual
+                  edit={!!dialogManual.kunci}
+                  awal={sedangDiubah ? { kode: sedangDiubah.kode ?? "", nama: sedangDiubah.nama } : undefined}
+                  onSimpan={(kode, nama) => simpanManual(dialogManual.kunci, kode, nama)}
+                />
+              )}
+            </DialogContent>
+          </Dialog>
         </section>
 
         <section className="flex flex-col rounded-panel border border-border bg-surface p-6">
@@ -286,5 +273,90 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
         </section>
       </div>
     </div>
+  );
+}
+
+function IsiDialogDiagnosisManual({
+  edit,
+  awal,
+  onSimpan,
+}: {
+  edit: boolean;
+  awal?: { kode: string; nama: string };
+  onSimpan: (kode: string | null, nama: string) => string | null;
+}) {
+  const [nama, setNama] = React.useState(awal?.nama ?? "");
+  const [kode, setKode] = React.useState(awal?.kode ?? "");
+  const [err, setErr] = React.useState<{ nama?: string; kode?: string }>({});
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = nama.trim().replace(/\s+/g, " ");
+        const k = kode.trim().toUpperCase() || null;
+        if (!n) return setErr({ nama: "Nama diagnosis wajib diisi" });
+        if (k && !POLA_KODE_DIAGNOSIS.test(k))
+          return setErr({ kode: "Kode hanya huruf, angka, titik, atau tanda hubung" });
+        const galat = onSimpan(k, n);
+        if (galat) setErr({ nama: galat });
+      }}
+      className="flex min-h-0 flex-col"
+      data-diagnosis-manual
+    >
+      <DialogHeader className="flex-row items-center gap-4">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-[14px] bg-primary-fill text-primary-on">
+          <PenLine aria-hidden className="size-6" />
+        </span>
+        <div className="flex min-w-0 flex-col gap-1">
+          <DialogTitle className="text-section">
+            {edit ? "Ubah diagnosis manual" : "Tulis diagnosis manual"}
+          </DialogTitle>
+          <DialogDescription>Tersimpan di rekam medis, tetapi tidak dikirim ke SATUSEHAT.</DialogDescription>
+        </div>
+      </DialogHeader>
+      <DialogBody className="flex flex-col gap-4">
+        <Field id="nama-diagnosis-manual" label="Nama diagnosis" required error={err.nama}>
+          {(a) => (
+            <Input
+              {...a}
+              autoFocus
+              value={nama}
+              maxLength={300}
+              onChange={(e) => {
+                setNama(e.target.value);
+                setErr({});
+              }}
+            />
+          )}
+        </Field>
+        <Field id="kode-diagnosis-manual" label="Kode" optional error={err.kode}>
+          {(a) => (
+            <Input
+              {...a}
+              value={kode}
+              maxLength={20}
+              placeholder="—"
+              className="max-w-48 font-mono uppercase"
+              onChange={(e) => {
+                setKode(e.target.value);
+                setErr({});
+              }}
+            />
+          )}
+        </Field>
+      </DialogBody>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" variant="outline">
+            Batal
+          </Button>
+        </DialogClose>
+        <Button type="submit" variant="primary">
+          {edit ? <Save /> : <Plus />} {edit ? "Simpan" : "Tambah diagnosis"}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
