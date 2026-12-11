@@ -92,18 +92,23 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
   const aktif = KATEGORI.some((k) => k.id === diminta) ? diminta! : "profil";
   const profil = await profilPraktik();
   if (!profil) return null;
+  // Hanya bagian yang sedang dibuka yang tampil, jadi hanya datanya yang dimuat. Memuat semua bagian sekaligus
+  // (pemindaian folder backup, hitungan database, antrean SATUSEHAT) membuat setiap klik kategori terasa lambat.
+  const backup = aktif === "backup";
+  const database = aktif === "database";
+  const satusehat = aktif === "satusehat";
   const [pb, statusB, riwayatB, statusDb, ssKonfig, ssAntrean] = await Promise.all([
-    pengaturanBackup(),
-    statusBackup(),
-    riwayatBackup(15),
-    statusDatabase(),
-    konfigurasiSatusehat(),
-    ringkasanOutbox(),
+    backup || database ? pengaturanBackup() : null,
+    backup ? statusBackup() : null,
+    backup ? riwayatBackup(15) : null,
+    database ? statusDatabase() : null,
+    satusehat ? konfigurasiSatusehat() : null,
+    satusehat ? ringkasanOutbox() : null,
   ]);
   const [info, disk, ruang] = await Promise.all([
-    infoBackup(pb.lokasi).catch(() => null),
-    aktif === "database" ? perlindunganDisk().catch(() => null) : null,
-    aktif === "database" ? ruangDiskData().catch(() => null) : null,
+    pb ? infoBackup(pb.lokasi).catch(() => null) : null,
+    database ? perlindunganDisk().catch(() => null) : null,
+    database ? ruangDiskData().catch(() => null) : null,
   ]);
   const zona = isZonaPraktik(profil.zonaWaktu) ? profil.zonaWaktu : ZONA_DEFAULT;
   return (
@@ -190,7 +195,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
               <PanelPrinter />
             </Bagian>
           )}
-          {aktif === "backup" && (
+          {backup && pb && statusB && riwayatB && (
             <Bagian
               id="backup"
               judul="Backup & pemulihan"
@@ -212,7 +217,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
               />
             </Bagian>
           )}
-          {aktif === "satusehat" && (
+          {satusehat && ssAntrean && (
             <Bagian
               id="satusehat"
               judul="Integrasi SATUSEHAT"
@@ -273,7 +278,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
               </div>
             </Bagian>
           )}
-          {aktif === "database" && (
+          {database && statusDb && (
             <Bagian id="database" judul="Status database">
               {statusDb.terhubung ? (
                 <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-status-db>

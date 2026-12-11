@@ -64,6 +64,27 @@ function webglTersedia() {
 
 const berlangganan = () => () => {};
 
+/**
+ * Menunda pemasangan model 3D sampai halaman selesai dilukis. Memuat kode 3D dan membuat konteks WebGL
+ * memakan ±200 ms di thread utama; bila dilakukan saat itu juga, seluruh dashboard baru tampil setelahnya.
+ */
+function useSetelahLukis() {
+  const [siap, setSiap] = React.useState(false);
+  React.useEffect(() => {
+    let idle: number | undefined;
+    const raf = requestAnimationFrame(() => {
+      idle = window.requestIdleCallback
+        ? window.requestIdleCallback(() => setSiap(true), { timeout: 500 })
+        : window.setTimeout(() => setSiap(true), 50);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (idle !== undefined) (window.cancelIdleCallback ?? window.clearTimeout)(idle);
+    };
+  }, []);
+  return siap;
+}
+
 export function KartuModelGigi({
   onTidakTersedia,
   ...props
@@ -71,11 +92,12 @@ export function KartuModelGigi({
   preload(URL_MODEL, { as: "fetch", crossOrigin: "anonymous" });
   const tersedia = React.useSyncExternalStore(berlangganan, webglTersedia, () => null);
   const [hilang, setHilang] = React.useState(false);
+  const siap = useSetelahLukis();
   const gagal = tersedia === false || hilang;
   React.useEffect(() => {
     if (gagal) onTidakTersedia?.();
   }, [gagal, onTidakTersedia]);
-  if (tersedia === null) return <Memuat pesan="Memuat model 3D…" />;
+  if (tersedia === null || (tersedia && !siap)) return <Memuat pesan="Memuat model 3D…" />;
   if (!tersedia || hilang) return <Cadangan pesan="Tampilan 3D tidak tersedia di perangkat ini." />;
   return <ModelGigi3D {...props} onGagal={() => setHilang(true)} />;
 }

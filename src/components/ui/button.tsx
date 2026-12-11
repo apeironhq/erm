@@ -12,7 +12,7 @@ export const buttonVariants = cva(
         primary: "bg-primary-fill text-primary-on hover:bg-primary-hover",
         secondary: "bg-surface-subtle text-foreground hover:bg-surface-hover",
         outline:
-          "border border-field-line bg-field kilau text-foreground backdrop-blur-md hover:border-primary/35 hover:bg-field-hover",
+          "border border-field-line bg-field kilau text-foreground backdrop-blur-md hover:border-primary/35 hover:bg-field-hover focus-visible:border-focus-ring focus-visible:-outline-offset-1",
         ghost: "text-foreground hover:bg-surface-hover",
         destructive: "bg-danger text-white hover:opacity-90 dark:text-[#2a1215]",
       },
