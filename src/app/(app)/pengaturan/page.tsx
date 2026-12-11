@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   CloudUpload,
   Database,
   DatabaseBackup,
@@ -337,6 +338,19 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
                 <Ubin label="Zona waktu praktik">{ZONA_PRAKTIK[profil.zonaWaktu]}</Ubin>
                 <Ubin label="Penyimpanan">Rekam medis tersimpan lokal</Ubin>
               </dl>
+              <div className="sub-kartu flex-row flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <h3 className="text-panel font-semibold">Panduan penggunaan</h3>
+                  <p className="text-body text-muted-foreground">
+                    Penyiapan, pemeriksaan harian, backup, dan langkah bila terjadi masalah.
+                  </p>
+                </div>
+                <Button asChild variant="outline">
+                  <Link href="/panduan">
+                    <BookOpen /> Buka panduan
+                  </Link>
+                </Button>
+              </div>
               <div className="sub-kartu">
                 <h3 className="text-panel font-semibold">Pembaruan aplikasi</h3>
                 <PanelPembaruan />

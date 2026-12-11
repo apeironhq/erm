@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Lock, LogOut, UserRound } from "lucide-react";
+import { BookOpen, ChevronDown, Lock, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { aksiKeluar, aksiKunci } from "@/app/(app)/actions";
@@ -49,6 +49,9 @@ export function ProfileMenu({ nama, praktik, compact }: { nama: string; praktik:
       <PopoverContent side={compact ? "right" : "bottom"} align="end" sideOffset={8} className="w-56">
         <Link href="/pengaturan?bagian=profil" className={item} onClick={() => setOpen(false)}>
           <UserRound aria-hidden /> Profil dokter & praktik
+        </Link>
+        <Link href="/panduan" className={item} onClick={() => setOpen(false)}>
+          <BookOpen aria-hidden /> Panduan
         </Link>
         <button type="button" className={item} disabled={pending} onClick={() => start(() => aksiKunci("manual"))}>
           <Lock aria-hidden /> Kunci sesi

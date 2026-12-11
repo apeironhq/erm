@@ -1,3 +1,5 @@
+import { pesanRuangKurang } from "../../src/lib/backup";
+
 export type StatusPembaruan =
   | { jenis: "idle"; terkonfigurasi: boolean; terakhirDiperiksa: string | null }
   | { jenis: "memeriksa" }
@@ -168,11 +170,16 @@ export class Pembaruan {
     try {
       this.atur({ jenis: "verifikasi", versi: info.versi });
       const perlu = (info.ukuran ?? 200 * MB) * 2 + 300 * MB;
-      if ((await this.d.ruangKosong()) < perlu) {
+      const tersedia = await this.d.ruangKosong();
+      if (tersedia < perlu) {
         this.atur({
           jenis: "gagal",
           versi: info.versi,
-          pesan: "Ruang disk tidak cukup untuk memasang pembaruan. Kosongkan ruang lalu coba lagi.",
+          pesan: pesanRuangKurang(
+            "Ruang disk tidak cukup untuk memasang pembaruan. Kosongkan ruang lalu coba lagi.",
+            perlu,
+            tersedia,
+          ),
         });
         return this.status;
       }

@@ -644,10 +644,14 @@ async function boot() {
       },
       "backup.info": aman(({ folder }) => layanan().info(pathMutlak(folder) ?? undefined)),
       "disk.perlindungan": () => perlindunganDisk(paths.dataRoot),
-      "disk.ruang": async () => ({
-        drive: path.parse(path.resolve(paths.dataRoot)).root.replace(/\\$/, ""),
-        bebas: await ruangKosong(paths.dataRoot),
-      }),
+      "disk.ruang": async () => {
+        // Uji E2E dapat meniru ruang disk sempit; hanya di build pengembangan.
+        const uji = paths.isPackaged ? undefined : (globalThis as { __bdUjiRuangBebas?: number }).__bdUjiRuangBebas;
+        return {
+          drive: path.parse(path.resolve(paths.dataRoot)).root.replace(/\\$/, ""),
+          bebas: typeof uji === "number" ? uji : await ruangKosong(paths.dataRoot),
+        };
+      },
       "backup.buat": aman(({ jenis, folder }) => {
         if (!JENIS_BACKUP.includes(jenis as JenisBackup)) throw new RpcError("VALIDASI", "Jenis backup tidak dikenal.");
         return layanan().buat(jenis as JenisBackup, pathMutlak(folder) ?? undefined);

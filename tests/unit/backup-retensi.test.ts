@@ -6,6 +6,8 @@ import {
   perluBackupHarian,
   pilihPraPembaruanDihapus,
   pilihUntukDihapus,
+  pesanRuangKurang,
+  ruangDiskKritis,
   ruangDiskRendah,
   SIMPAN_PRA_PEMBARUAN,
   type BerkasRetensi,
@@ -67,6 +69,15 @@ describe("jadwal dan peringatan", () => {
     expect(ruangDiskRendah(40 * 1024 ** 3)).toBe(false);
     expect(ruangDiskRendah(null)).toBe(false);
     expect(ruangDiskRendah(Number.NaN)).toBe(false);
+  });
+
+  it("ruang di bawah 2 GB dianggap kritis dan pesan kekurangan menyebut angkanya", () => {
+    expect(ruangDiskKritis(1.5 * 1024 ** 3)).toBe(true);
+    expect(ruangDiskKritis(2.2 * 1024 ** 3)).toBe(false);
+    expect(ruangDiskKritis(null)).toBe(false);
+    expect(pesanRuangKurang("Ruang tidak cukup.", 3 * 1024 ** 3, 512 * 1024 ** 2)).toBe(
+      "Ruang tidak cukup. Perlu sekitar 3 GB, tersedia 512 MB.",
+    );
   });
 
   it("backup harian dijalankan bila belum ada atau sudah lewat 20 jam", () => {

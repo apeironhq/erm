@@ -255,6 +255,28 @@ try {
       `ruang disk ${ruang}, peringatan status bar ${peringatan}`,
     );
     console.log(`  info  ruang disk data: ${ruang}`);
+    // F-11: ruang di bawah 2 GB menampilkan peringatan tegas sekali sehari dan status bar berwarna bahaya.
+    await app.evaluate(() => {
+      globalThis.__bdUjiRuangBebas = 1.5 * 1024 ** 3;
+    });
+    await page.evaluate(() => localStorage.removeItem("bd_peringatan_disk"));
+    await page.goto(`${origin}/pasien`);
+    const kritis = page.locator("[data-peringatan-disk]");
+    await kritis.getByText("hampir habis").waitFor();
+    await kritis.getByText("Tersisa 1,5 GB").waitFor();
+    assert(
+      (await page.locator("[data-disk-rendah]").getAttribute("class")).includes("text-danger"),
+      "status bar tidak menandai ruang kritis",
+    );
+    await kritis.getByRole("button", { name: "Nanti saja" }).click();
+    await kritis.waitFor({ state: "detached" });
+    await page.reload();
+    await page.locator("[data-disk-rendah]").waitFor();
+    await page.waitForTimeout(1500);
+    assert((await kritis.count()) === 0, "peringatan ruang kritis muncul lagi di hari yang sama");
+    await app.evaluate(() => {
+      delete globalThis.__bdUjiRuangBebas;
+    });
     await page.goto(`${origin}/dashboard`);
     await kartu.waitFor();
     await kartu.getByRole("link", { name: /Pilih folder backup di drive lain/ }).click();
@@ -292,6 +314,19 @@ try {
     assert(w === 72, `lebar sidebar ${w}`);
     await page.getByRole("button", { name: "Perluas sidebar" }).click();
     await page.waitForFunction(() => document.querySelector("aside")?.getBoundingClientRect().width === 240);
+  });
+
+  await step("panduan: dibuka dari menu profil dan Pengaturan", async () => {
+    await page.goto(`${origin}/dashboard`);
+    await page.getByRole("button", { name: /^Menu akun/ }).click();
+    await page.getByRole("link", { name: "Panduan" }).click();
+    await page.waitForURL((u) => new URL(u).pathname === "/panduan");
+    await page.getByRole("heading", { name: "Panduan", level: 1 }).waitFor();
+    for (const judul of ["Persyaratan perangkat", "Penyiapan pertama", "Pemeriksaan harian", "Backup dan pemulihan"])
+      await page.getByRole("heading", { name: judul, level: 2 }).waitFor();
+    await page.goto(`${origin}/pengaturan?bagian=tentang`);
+    await page.getByRole("link", { name: "Buka panduan" }).click();
+    await page.waitForURL((u) => new URL(u).pathname === "/panduan");
   });
 
   await step("tema gelap dan terang", async () => {

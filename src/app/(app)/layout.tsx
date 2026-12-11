@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DialogPembaruan } from "@/components/pembaruan/dialog-pembaruan";
+import { PeringatanDiskKritis } from "@/components/shell/peringatan-disk";
 import { SessionGuard } from "@/components/shell/session-guard";
 import { Shortcuts } from "@/components/shell/shortcuts";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -8,7 +9,7 @@ import { StatusBar } from "@/components/shell/status-bar";
 import { TopBar } from "@/components/shell/top-bar";
 import { appVersion, devToolsEnabled } from "@/lib/env";
 import { wajibAktif } from "@/server/auth/guard";
-import { ruangDiskRendah } from "@/lib/backup";
+import { ruangDiskKritis, ruangDiskRendah } from "@/lib/backup";
 import { statusBackup } from "@/server/backup/service";
 import { ruangDiskData } from "@/server/main-bridge";
 import { profilPraktik } from "@/server/profil";
@@ -42,6 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <SessionGuard idleMenit={sesi.idleMenit} />
       <Shortcuts />
       <DialogPembaruan />
+      {disk && ruangDiskKritis(disk.bebas) && <PeringatanDiskKritis drive={disk.drive} bebas={disk.bebas} />}
     </div>
   );
 }

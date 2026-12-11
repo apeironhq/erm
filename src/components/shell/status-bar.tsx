@@ -3,7 +3,7 @@
 import { CircleAlert, Database, DatabaseBackup, HardDrive, Loader2, Wifi, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { formatUkuran } from "@/lib/backup";
+import { formatUkuran, ruangDiskKritis } from "@/lib/backup";
 import { cn } from "@/lib/cn";
 import type { InternetState } from "@/types/brinadental";
 
@@ -95,7 +95,10 @@ export function StatusBar({
       {diskRendah && (
         <Link
           href="/pengaturan?bagian=database"
-          className="flex items-center gap-1.5 font-medium text-warning hover:underline"
+          className={cn(
+            "flex items-center gap-1.5 font-medium hover:underline",
+            ruangDiskKritis(diskRendah.bebas) ? "text-danger" : "text-warning",
+          )}
           title="Backup, pembaruan, dan database memerlukan ruang kosong. Kosongkan ruang di drive ini."
           data-disk-rendah={diskRendah.bebas}
         >

@@ -16,6 +16,7 @@ import {
   type JenisBackup,
   type KdfInfo,
 } from "./bdbak";
+import { pesanRuangKurang } from "../../src/lib/backup";
 import { applyMigrations } from "./migrations";
 
 export const DB_AKTIF = "brinadental";
@@ -177,10 +178,15 @@ export function layananBackup(k: KonteksBackup) {
     });
     await mkdir(folder, { recursive: true });
     const perlu = Math.ceil(data.besar * 0.6) + 50 * MB;
-    if ((await ruangKosong(folder)) < perlu)
+    const tersedia = await ruangKosong(folder);
+    if (tersedia < perlu)
       throw new BackupError(
         "RUANG",
-        "Ruang disk di lokasi backup tidak cukup. Kosongkan ruang atau pilih lokasi lain.",
+        pesanRuangKurang(
+          "Ruang disk di lokasi backup tidak cukup. Kosongkan ruang atau pilih lokasi lain.",
+          perlu,
+          tersedia,
+        ),
       );
     const dek = Buffer.from(k.dpapiDekripsi(data.kunci.dek_dpapi), "base64");
     const header: HeaderBdbak = {
@@ -264,8 +270,17 @@ export function layananBackup(k: KonteksBackup) {
     }
     const tmp = path.join(k.dataRoot, "tmp");
     await mkdir(tmp, { recursive: true });
-    if ((await ruangKosong(tmp)) < infoBerkas.ukuran * 6 + 100 * MB)
-      throw new BackupError("RUANG", "Ruang disk tidak cukup untuk memulihkan backup ini.");
+    const perluPulih = infoBerkas.ukuran * 6 + 100 * MB;
+    const tersediaPulih = await ruangKosong(tmp);
+    if (tersediaPulih < perluPulih)
+      throw new BackupError(
+        "RUANG",
+        pesanRuangKurang(
+          "Ruang disk tidak cukup untuk memulihkan backup ini. Data saat ini tidak diubah.",
+          perluPulih,
+          tersediaPulih,
+        ),
+      );
     const dump = path.join(tmp, `restore-${randomBytes(6).toString("hex")}.dump`);
     try {
       try {

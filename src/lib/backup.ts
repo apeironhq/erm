@@ -66,6 +66,18 @@ export function ruangDiskRendah(bebas: number | null | undefined) {
   return typeof bebas === "number" && Number.isFinite(bebas) && bebas >= 0 && bebas < AMBANG_RUANG_DISK;
 }
 
+/** Di bawah ambang ini backup, pembaruan, dan database dapat gagal; aplikasi memperingatkan lebih tegas. */
+export const AMBANG_RUANG_KRITIS = 2 * 1024 ** 3;
+
+export function ruangDiskKritis(bebas: number | null | undefined) {
+  return ruangDiskRendah(bebas) && (bebas as number) < AMBANG_RUANG_KRITIS;
+}
+
+/** Pesan kekurangan ruang yang menyebut kebutuhan dan sisa, agar pengguna tahu berapa yang perlu dikosongkan. */
+export function pesanRuangKurang(awal: string, perlu: number, tersedia: number) {
+  return `${awal} Perlu sekitar ${formatUkuran(perlu)}, tersedia ${formatUkuran(tersedia)}.`;
+}
+
 export function formatUkuran(byte: number) {
   if (byte < 1024) return `${byte} B`;
   const satuan = ["KB", "MB", "GB", "TB"];
