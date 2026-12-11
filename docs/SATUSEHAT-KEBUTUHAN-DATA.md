@@ -44,7 +44,42 @@ Acuan: playbook Rawat Jalan Gigi (v1.5), playbook Resume Medis Rawat Jalan (v7.0
 5. Pencarian resource berdasarkan identifier (dipakai untuk mencegah data ganda bila respons hilang setelah tersimpan).
 6. Ekstensi Encounter v7.0 (`EncounterToFacility`, `EncounterToSpecialty`, `EncounterToEpisode`) dan atribut wajib lain yang muncul dalam validasi sandbox.
 
-Langkah verifikasi setelah kredensial sandbox tersedia: isi konfigurasi di aplikasi, Tes koneksi, buat pemeriksaan dengan pasien uji sandbox (NIK dari tabel pasien uji resmi), sahkan, Kirim sekarang, lalu periksa resource di sandbox dan catat setiap penolakan sebagai temuan.
+Langkah verifikasi setelah kredensial sandbox tersedia: jalankan uji sandbox otomatis (di bawah), lalu ulangi sekali lewat aplikasi: isi konfigurasi, Tes koneksi, buat pemeriksaan dengan pasien uji sandbox, sahkan, Kirim sekarang. Catat setiap penolakan sebagai temuan.
+
+## Uji sandbox otomatis
+
+`npm run uji:satusehat-sandbox` menjalankan skenario berikut terhadap sandbox resmi (`api-satusehat-stg.dto.kemkes.go.id`), memakai database uji terpisah di komputer pengembang:
+
+1. Tes koneksi dengan kredensial sandbox.
+2. Pasien uji sandbox dicari dari NIK, lalu satu kunjungan dengan dua diagnosis ICD-10 dan satu tindakan ICD-9-CM disahkan. Encounter, Condition, dan Procedure harus diterima, lalu Encounter dibaca ulang dari sandbox (status `finished`, diagnosis lengkap). Butir 1–3 dan 6 di atas terjawab di sini: penolakan sandbox tercatat beserta pesannya.
+3. Kirim ulang tidak membuat resource ganda (butir 5).
+4. Koreksi mengganti diagnosis sekunder: resource yang sama diperbarui dengan PUT, dan diagnosis yang dihapus ditandai perlu tinjauan (butir 4).
+
+Hasilnya, termasuk pesan penolakan dari sandbox, ditulis ke `.devdata/satusehat-sandbox/laporan-<waktu>.md`. Laporan tidak memuat client secret.
+
+Variabel lingkungan yang diisi sendiri oleh pemegang kredensial di terminalnya (jangan disimpan di repo, chat, atau dukungan):
+
+| Variabel | Isi |
+|---|---|
+| `SS_SANDBOX_CLIENT_ID`, `SS_SANDBOX_CLIENT_SECRET` | Kredensial sandbox praktik |
+| `SS_SANDBOX_ORGANIZATION_ID`, `SS_SANDBOX_LOCATION_ID` | ID organisasi dan lokasi sandbox |
+| `SS_SANDBOX_PRACTITIONER_IHS` | IHS number dokter uji sandbox |
+| `SS_SANDBOX_NIK_PASIEN` | NIK salah satu pasien uji dari daftar resmi sandbox |
+| `SS_SANDBOX_ICD10`, `SS_SANDBOX_ICD9CM` (opsional) | Kode pengganti, format `K02.1:Caries of dentine,K04.0:Pulpitis` dan `23.2:Restoration of tooth by filling` |
+
+Contoh di PowerShell (nilai diketik sendiri, client secret tidak tampil di layar, terminal ditutup setelah selesai):
+
+```powershell
+$env:SS_SANDBOX_CLIENT_ID = Read-Host "Client ID"
+$env:SS_SANDBOX_CLIENT_SECRET = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR((Read-Host "Client secret" -AsSecureString)))
+$env:SS_SANDBOX_ORGANIZATION_ID = Read-Host "Organization ID"
+$env:SS_SANDBOX_LOCATION_ID = Read-Host "Location ID"
+$env:SS_SANDBOX_PRACTITIONER_IHS = Read-Host "IHS dokter"
+$env:SS_SANDBOX_NIK_PASIEN = Read-Host "NIK pasien uji sandbox"
+npm run uji:satusehat-sandbox
+```
+
+Tanpa variabel itu, uji dilewati dengan pesan yang menyebut variabel yang kurang. CI menjalankan skenario yang sama terhadap server tiruan (`SS_SANDBOX_TIRUAN=1`) agar alat ini tetap berfungsi; itu bukan bukti kesesuaian dengan sandbox resmi.
 
 ## Gate produksi
 

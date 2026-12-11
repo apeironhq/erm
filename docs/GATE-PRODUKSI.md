@@ -67,7 +67,7 @@ E2E hanya memakai printer virtual. Ulangi langkah ini di printer yang dipakai pr
 
 ## 4. SATUSEHAT sandbox (B-03)
 
-Ikuti `docs/SATUSEHAT-KEBUTUHAN-DATA.md` § "Perlu verifikasi di sandbox". Yang dibutuhkan dari praktik: kredensial sandbox (client ID dan secret), ID organisasi, dan ID lokasi. Data klinis yang masih kosong (Observation odontogram, `dischargeDisposition`, golongan darah/kehamilan, OHIS, Composition resume) perlu dikonfirmasi dokter sebelum mode produksi dibuka. Jangan menyatakan "terintegrasi SATUSEHAT" sebelum pengiriman ke sandbox resmi lolos tanpa penolakan.
+Ikuti `docs/SATUSEHAT-KEBUTUHAN-DATA.md` § "Perlu verifikasi di sandbox", lalu jalankan `npm run uji:satusehat-sandbox` (§ "Uji sandbox otomatis") dan simpan laporannya sebagai bukti. Yang dibutuhkan dari praktik: kredensial sandbox (client ID dan secret), ID organisasi, dan ID lokasi. Data klinis yang masih kosong (Observation odontogram, `dischargeDisposition`, golongan darah/kehamilan, OHIS, Composition resume) perlu dikonfirmasi dokter sebelum mode produksi dibuka. Jangan menyatakan "terintegrasi SATUSEHAT" sebelum pengiriman ke sandbox resmi lolos tanpa penolakan.
 
 ## 5. UAT bersama dokter
 

@@ -28,6 +28,10 @@ jobs:
       - run: npm run format:check
       - run: npm run typecheck
       - run: npm test
+      - name: Alat uji sandbox SATUSEHAT (terhadap server tiruan)
+        run: npm run uji:satusehat-sandbox
+        env:
+          SS_SANDBOX_TIRUAN: "1"
       - run: npm run build:next
       - run: npm run build:electron
       - run: npm run test:e2e

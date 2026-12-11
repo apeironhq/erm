@@ -32,7 +32,8 @@
     "rilis:uji": "node scripts/buat-rilis-uji.mjs",
     "ikon": "electron scripts/buat-ikon.cjs",
     "test:kinerja": "node tests/e2e/kinerja.mjs",
-    "test:e2e:offline": "node tests/e2e/run.mjs --offline"
+    "test:e2e:offline": "node tests/e2e/run.mjs --offline",
+    "uji:satusehat-sandbox": "vitest run -c vitest.sandbox.config.ts"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "5.3.0",
