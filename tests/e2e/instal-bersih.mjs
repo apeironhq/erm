@@ -128,6 +128,7 @@ try {
       .first()
       .click();
     await page.waitForURL(/\/pasien\/[0-9a-f-]{36}$/);
+    await page.getByRole("tab", { name: "Riwayat Pemeriksaan" }).click();
     await page.getByRole("link", { name: "Lanjutkan" }).first().click();
     await page.waitForURL(/\/rekam-medis\/[0-9a-f-]{36}/, { timeout: 30_000 });
     await page.getByRole("tab", { name: "Anamnesis" }).click();
