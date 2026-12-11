@@ -1821,7 +1821,11 @@ try {
     await page.getByText("Pemeriksaan dibatalkan", { exact: true }).first().waitFor();
     const [p] = await sql(app, "SELECT status::text, batal_alasan FROM pemeriksaan WHERE id = $1", [batalId]);
     assert(p.status === "BATAL" && p.batal_alasan === "Pasien tidak jadi diperiksa (data uji)", JSON.stringify(p));
-    assert((await page.getByRole("button", { name: "Finalisasi" }).count()) === 0, "finalisasi tampil pada batal");
+    // Notifikasi muncul sebelum halaman selesai dimuat ulang; tunggu tombol hilang alih-alih menghitung seketika.
+    await page
+      .getByRole("button", { name: "Finalisasi" })
+      .waitFor({ state: "detached", timeout: 15_000 })
+      .catch(() => assert(false, "finalisasi tampil pada batal"));
     await page.getByRole("tab", { name: "Informed Consent" }).click();
     await page.getByText("Draf tidak dilanjutkan").waitFor();
     assert(

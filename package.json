@@ -82,5 +82,10 @@
     "electron-updater": "6.8.11",
     "pdfjs-dist": "6.5.438",
     "three": "0.187.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
   }
 }
