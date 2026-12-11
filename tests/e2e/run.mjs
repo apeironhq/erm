@@ -1975,8 +1975,10 @@ try {
   });
 
   await step("dashboard: model 3D tampil tanpa gambar pengganti lama", async () => {
-    const t0 = Date.now();
     await page.goto(`${origin}/dashboard`);
+    // Model baru dimuat ketika kartunya mendekati layar (PERFORMANCE_AUDIT P4); gulir seperti pengguna.
+    await page.locator('section[aria-labelledby="judul-model"]').scrollIntoViewIfNeeded();
+    const t0 = Date.now();
     let gambarLama = false;
     const kanvas = page.locator("[data-model-gigi-3d] canvas");
     while (Date.now() - t0 < 30_000) {
