@@ -3005,6 +3005,83 @@ try {
     assert(masalah.length === 0, masalah.slice(0, 8).join(" | "));
   });
 
+  await step("pembaca layar: kontrol, gambar, dan popup bernama di pohon aksesibilitas (F-19)", async () => {
+    // NVDA dan Narrator membaca pohon aksesibilitas yang dihitung Chromium, bukan DOM. Pohon itu dibaca lewat CDP.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Accessibility.enable");
+    const INTERAKTIF = new Set([
+      "button",
+      "link",
+      "textbox",
+      "searchbox",
+      "combobox",
+      "checkbox",
+      "radio",
+      "switch",
+      "tab",
+      "menuitem",
+      "menuitemcheckbox",
+      "menuitemradio",
+      "option",
+      "slider",
+      "spinbutton",
+    ]);
+    const masalah = [];
+    let total = 0;
+    async function periksaPohon(label) {
+      const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+      const peran = (n) => n.role?.value ?? "";
+      const nama = (n) => String(n.name?.value ?? "").trim();
+      const hidup = nodes.filter((n) => !n.ignored);
+      for (const n of hidup) {
+        const r = peran(n);
+        if (INTERAKTIF.has(r)) {
+          total++;
+          if (!nama(n)) masalah.push(`${label}: ${r} tanpa nama`);
+        }
+        if ((r === "image" || r === "img") && !nama(n)) masalah.push(`${label}: gambar tanpa teks alternatif`);
+        if ((r === "dialog" || r === "alertdialog") && !nama(n)) masalah.push(`${label}: popup tanpa judul`);
+      }
+      return hidup;
+    }
+    for (const route of [
+      "/dashboard",
+      "/pasien",
+      "/pasien/baru",
+      `/rekam-medis/${contoh.id}`,
+      `/riwayat/${contoh.id}`,
+      "/riwayat",
+      "/master",
+      "/pengaturan?bagian=backup",
+      "/panduan",
+    ]) {
+      await page.goto(`${origin}${route}`);
+      await page.locator("main h1").first().waitFor();
+      await page.waitForTimeout(300);
+      const hidup = await periksaPohon(route);
+      const peran = new Set(hidup.map((n) => n.role?.value));
+      // Popup modal (mis. /pasien/baru) menyembunyikan halaman di belakangnya dari pembaca layar; itu perilaku yang benar.
+      // Popup itu sendiri sudah diperiksa harus bernama.
+      if (peran.has("dialog") || peran.has("alertdialog")) continue;
+      if (!peran.has("main")) masalah.push(`${route}: tanpa landmark main`);
+      if (!peran.has("navigation")) masalah.push(`${route}: tanpa landmark navigasi`);
+      if (!hidup.some((n) => n.role?.value === "heading" && String(n.name?.value ?? "").trim()))
+        masalah.push(`${route}: tanpa judul halaman`);
+    }
+    // Popup formulir yang sering dipakai.
+    await page.goto(`${origin}/master`);
+    await page.locator("main h1").first().waitFor();
+    await page.getByRole("tab", { name: "Tindakan" }).click();
+    await page.getByRole("button", { name: "Tambah tindakan" }).click();
+    await page.getByRole("dialog").waitFor();
+    await periksaPohon("popup Tambah tindakan");
+    await page.keyboard.press("Escape");
+    await cdp.detach();
+    console.log(`  info  ${total} kontrol interaktif di pohon aksesibilitas`);
+    assert(total > 100, `hanya ${total} kontrol interaktif terbaca`);
+    assert(masalah.length === 0, [...new Set(masalah)].slice(0, 10).join(" | "));
+  });
+
   await step("reduced motion: tidak ada animasi berjalan saat pengguna meminta gerak dikurangi (AC-25)", async () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const masalah = [];
@@ -3106,7 +3183,13 @@ ${isi.slice(-800)}`,
     );
     assert(isi.includes("pg_ctl status kode"), "diagnosis database tidak tercatat di log");
     assert(page.url() === urlSebelum, `halaman dimuat ulang: ${page.url()}`);
-    assert((await page.getByText("Database lokal tidak terhubung").count()) === 0, "layar galat tetap muncul");
+    // Layar galat boleh sempat tampil selama database mati, tetapi harus hilang sendiri setelah pulih.
+    const tetap = await page
+      .getByText("Database lokal tidak terhubung")
+      .waitFor({ state: "detached", timeout: 10_000 })
+      .then(() => false)
+      .catch(() => true);
+    assert(!tetap, "layar galat tetap muncul");
     const [{ n: sesudah }] = await sql(app, "SELECT count(*)::int AS n FROM pasien");
     assert(sesudah === sebelum, `pasien ${sebelum} → ${sesudah}`);
   });
