@@ -56,9 +56,11 @@ const TAB: { id: string; label: string; icon: LucideIcon | typeof IkonGigi }[] =
 
 function Info({ label, children, mono }: { label: string; children: React.ReactNode; mono?: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5 border-border @min-[1100px]:border-l @min-[1100px]:px-5 @min-[1100px]:first:border-l-0 @min-[1100px]:first:pl-0">
+    <div className="flex min-w-0 flex-col gap-0.5 border-border pendek:max-w-72 @min-[1100px]:border-l @min-[1100px]:px-5 @min-[1100px]:first:border-l-0 @min-[1100px]:first:pl-0">
       <dt className="text-caption text-muted-foreground">{label}</dt>
-      <dd className={cn("truncate text-panel font-semibold", mono && "font-mono text-body")}>{children}</dd>
+      <dd className={cn("truncate text-panel font-semibold pendek:text-body", mono && "font-mono text-body")}>
+        {children}
+      </dd>
     </div>
   );
 }
@@ -172,17 +174,19 @@ export function Workspace({ data }: { data: DataWorkspace }) {
         </Link>{" "}
         / Pemeriksaan
       </nav>
-      <header className="@container mb-5 flex flex-col gap-4 rounded-panel border border-border bg-surface p-5">
-        <div className="flex flex-wrap items-center gap-4">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-surface-selected text-section font-semibold text-primary-text">
+      <header className="@container mb-5 flex flex-col gap-4 rounded-panel border border-border bg-surface p-5 pendek:mb-3 pendek:gap-3 pendek:p-4">
+        <div className="flex flex-wrap items-center gap-4 pendek:gap-3">
+          <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-surface-selected text-section font-semibold text-primary-text pendek:size-10 pendek:text-body">
             {inisial(pasien.nama)}
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-3">
-              <h1 className="truncate text-[26px] leading-8 font-semibold tracking-[-0.02em]">{pasien.nama}</h1>
+              <h1 className="truncate text-[26px] leading-8 font-semibold tracking-[-0.02em] pendek:text-[20px] pendek:leading-7">
+                {pasien.nama}
+              </h1>
               <StatusPemeriksaanBadge status={data.status} koreksi={koreksi} />
             </div>
-            <p className="mt-1 text-body text-muted-foreground">
+            <p className="mt-1 text-body text-muted-foreground pendek:mt-0 pendek:text-caption">
               Kunjungan ke-{data.nomorKunjungan} · {formatTanggal(new Date(isi.waktuKunjungan), data.zona, "panjang")}{" "}
               {formatJam(new Date(isi.waktuKunjungan), data.zona)} · Dokter pelaksana: {data.dokter.nama}
             </p>
@@ -209,7 +213,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
             </Link>
           </Button>
         </div>
-        <dl className="grid grid-cols-2 gap-x-5 gap-y-3 border-t border-border pt-4 @min-[700px]:grid-cols-3 @min-[1100px]:grid-cols-6 @min-[1100px]:gap-x-0">
+        <dl className="grid grid-cols-2 gap-x-5 gap-y-3 border-t border-border pt-4 pendek:flex pendek:flex-wrap pendek:gap-x-6 pendek:gap-y-2 pendek:pt-3 @min-[700px]:grid-cols-3 @min-[1100px]:grid-cols-6 @min-[1100px]:gap-x-0">
           <Info label="No. RM" mono>
             {pasien.nomorRm}
           </Info>

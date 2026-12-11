@@ -2,6 +2,8 @@
 @import "../styles/tokens.css";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
+/* Layar pendek (jendela kecil atau laptop 768 px dengan skala 125%): ringkaskan kepala halaman. */
+@custom-variant pendek (@media (max-height: 720px));
 
 @font-face {
   font-family: "Plus Jakarta Sans";
