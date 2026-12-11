@@ -204,9 +204,11 @@ jobs:
           `$ErrorActionPreference = "Stop"
           `$env:CI = "true"
           # Start-Process -Credential mewarisi variabel lingkungan akun runner; folder profil diambil ulang dari akun ini.
-          `$env:USERPROFILE = [Environment]::GetFolderPath("UserProfile")
-          `$env:APPDATA = [Environment]::GetFolderPath("ApplicationData")
-          `$env:LOCALAPPDATA = [Environment]::GetFolderPath("LocalApplicationData")
+          `$sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          `$env:USERPROFILE = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\`$sid").ProfileImagePath
+          `$env:APPDATA = "`$env:USERPROFILE\AppData\Roaming"
+          `$env:LOCALAPPDATA = "`$env:USERPROFILE\AppData\Local"
+          New-Item -ItemType Directory -Force `$env:APPDATA, "`$env:LOCALAPPDATA\Temp" | Out-Null
           `$env:TEMP = "`$env:LOCALAPPDATA\Temp"
           `$env:TMP = `$env:TEMP
           "profil: `$env:LOCALAPPDATA"
