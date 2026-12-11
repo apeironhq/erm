@@ -203,6 +203,14 @@ jobs:
           @"
           `$ErrorActionPreference = "Stop"
           `$env:CI = "true"
+          # Start-Process -Credential mewarisi variabel lingkungan akun runner; folder profil diambil ulang dari akun ini.
+          `$env:USERPROFILE = [Environment]::GetFolderPath("UserProfile")
+          `$env:APPDATA = [Environment]::GetFolderPath("ApplicationData")
+          `$env:LOCALAPPDATA = [Environment]::GetFolderPath("LocalApplicationData")
+          `$env:TEMP = "`$env:LOCALAPPDATA\Temp"
+          `$env:TMP = `$env:TEMP
+          "profil: `$env:LOCALAPPDATA"
+          if (`$env:LOCALAPPDATA -notlike "*\bdstandar\*") { throw "Folder profil bukan milik akun standar" }
           `$env:RUNNER_TEMP = "$env:UJI\hasil"
           `$p = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
           "akun: `$([Environment]::UserName); admin: `$(`$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
