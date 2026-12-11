@@ -314,3 +314,78 @@ Waktu database halaman yang memakai daftar pemeriksaan turun 55–65%. Waktu tam
 - Unit dan integrasi: 389/389 lulus. Percobaan pertama gagal 1 tes, tetapi kegagalan itu tidak muncul lagi saat diulang.
 - E2E penuh (`npm run test:e2e`) pada build produksi: "Semua skenario lulus", termasuk skenario dashboard, odontogram, riwayat, keamanan CSP, dan aksesibilitas.
 - Typecheck, ESLint, dan Prettier: bersih.
+
+## 9. Hasil setelah implementasi P3–P6
+
+Diukur dengan build produksi dari kode yang sudah diubah, memakai perangkat dan skrip ukur yang sama. Ukuran jendela disebut di tiap bagian.
+
+### Koreksi atas temuan awal
+
+- **P5 dilebih-lebihkan.** `profilPraktik()` ternyata sudah di-cache per permintaan dengan `cache()` dari React. Rincian query per halaman menunjukkan hanya 3 pembacaan `profil_praktik` per halaman, masing-masing kurang dari 0,03 ms. Angka 305 panggilan di §3.7 adalah total selama seluruh audit, bukan per halaman.
+- **Waktu database pada 30 ribu pasien di §3.2 terlalu tinggi.** Data uji di audit awal baru saja dimasukkan dan belum di-`VACUUM`, sehingga PostgreSQL tidak bisa memakai index-only scan. Di aplikasi yang berjalan, autovacuum melakukan ini sendiri. Setelah `VACUUM ANALYZE`, waktu database Dashboard pada 30 ribu pasien hanya 10–18 ms, bukan 111 ms. Pertumbuhan linear yang disebut di P3 sebagian besar berasal dari kondisi data uji tersebut.
+
+### P3 · Query Dashboard dan Data Pasien
+
+Perubahan:
+- `src/server/dashboard.ts`: jumlah pasien aktif dan pasien baru 30 hari digabung menjadi satu query (`count(*) FILTER`).
+- `src/server/pasien/service.ts` (`statistikPasien`) dan `src/components/pasien/halaman-daftar.tsx`: lima hitungan kartu Data Pasien (aktif, total, ada alergi, alergi belum diketahui, baru bulan ini) digabung menjadi satu query dengan definisi yang sama.
+- Migrasi `20261212100000_indeks_pasien_dibuat`: indeks `pasien(created_at)`. Hanya menambah indeks.
+
+Rincian query per pembukaan halaman (10 ribu pasien, data dan metode sama dengan audit awal):
+
+| Halaman | Sebelum: query / DB | Sesudah: query / DB |
+|---|---|---|
+| Dashboard | 29 / 21,7 ms | 26 / 17,8 ms |
+| Daftar pasien | 15 / 15,5 ms | 10 / 13,1 ms |
+| Riwayat (pembanding) | 16 / 15,7 ms | 14 / 16,1 ms |
+
+Jumlah query juga mencakup `SELECT 1` dari pemeriksaan database proses utama bila kebetulan jatuh di jendela pengukuran, jadi selisih ±1 adalah variasi. Riwayat berkurang 1 karena P5.
+
+Dengan 30 ribu pasien yang tanggal daftarnya tersebar 5 tahun (lebih mirip data nyata), setelah `VACUUM ANALYZE`, diukur di sesi yang sama dengan dan tanpa indeks `created_at`:
+
+| Halaman | Tanpa indeks `created_at`: waktu / DB | Dengan indeks (2 putaran): waktu / DB |
+|---|---|---|
+| Dashboard | 181 ms / 17,9 ms | 168–191 ms / 9,8–14,5 ms |
+| Daftar pasien | 153 ms / 10,5 ms | 153–158 ms / 6,4–6,5 ms |
+
+Seri pasien baru 14 hari sekarang memakai Index Only Scan `pasien_created_at_idx` (1,5 ms). Waktu database turun 20–45%. Waktu tampil halaman tidak berubah secara berarti, karena database ternyata hanya sebagian kecil dari waktu tampil (lihat koreksi di atas).
+
+### P4 · Model 3D dashboard dimuat ketika kartunya mendekati layar (`src/components/dashboard/kartu-model-gigi.tsx`)
+
+Perubahan: selain menunggu halaman selesai dilukis, kode 3D dan konteks WebGL baru dibuat ketika kartu berada dalam 240 px dari layar (`IntersectionObserver`). Di tab Odontogram komponen yang sama tetap langsung dimuat karena kartunya terlihat. Langkah E2E "model 3D tampil" sekarang menggulir ke kartu dulu, seperti pengguna.
+
+Jendela 1366×722 (kartu 3D berada di bawah lipatan layar), 10 ribu pasien, buka Dashboard dari menu:
+
+| Ukuran | Sebelum | Sesudah |
+|---|---|---|
+| Kerja skrip saat membuka Dashboard | 182 ms | 80–100 ms |
+| Konteks WebGL dibuat sebelum kartu terlihat | ya | tidak |
+| Model tampil | 569 ms setelah dashboard dibuka | ±0,9 s setelah kartu digulir ke layar |
+
+Pada jendela yang cukup tinggi (1366×1032), kartu langsung terlihat sehingga model dimuat seperti sebelumnya. Berkas model `.glb` tetap diunduh lebih awal dari server lokal; yang ditunda hanya pemrosesan kode dan WebGL.
+
+Konsekuensinya, pada layar pendek pengguna yang menggulir ke kartu melihat "Memuat model 3D…" sekitar 0,9 detik.
+
+### P5 · Pembacaan profil (`src/server/backup/service.ts`, `src/server/profil.ts`)
+
+`statusBackup()` memakai `profilPraktik()` yang sudah di-cache, tidak lagi membaca `profil_praktik` sendiri. Hasilnya satu query kurang per halaman (±0,02 ms). Dampaknya dapat diabaikan, sesuai koreksi di atas. Pembacaan `idle_menit` di pengecekan sesi tidak diubah karena berada di jalur keamanan dan penghematannya hanya hitungan mikrodetik.
+
+### P6 · Koneksi tetap untuk pemeriksaan database (`electron/main.ts`)
+
+Perubahan: `awasiDatabase()` memakai satu koneksi tetap untuk `SELECT 1`. Koneksi dibuang begitu terjadi galat, sehingga pemeriksaan berikutnya mencoba koneksi baru dan batas gagal beruntun serta pemulihan otomatis tetap sama. Koneksi ditutup saat layanan dihentikan dan sebelum pemulihan. Pemulihan tetap memeriksa dengan koneksi baru.
+
+| Ukuran (30 detik diam di Daftar pasien) | Sebelum | Sesudah |
+|---|---|---|
+| Koneksi baru ke PostgreSQL | 6 (satu setiap 5 detik, sesuai kode lama) | 0 |
+| CPU proses utama | 0,2–1,1% | 0,6% |
+
+Penghematan CPU tidak terlihat jelas di perangkat uji. Manfaat utamanya adalah tidak lagi membuat proses PostgreSQL baru setiap 5 detik. Skenario E2E database mati lalu pulih otomatis (AC-18) dan layar galat dengan "Coba lagi" tetap lulus.
+
+### Verifikasi fungsi
+
+- Unit dan integrasi: 389/389 lulus.
+- E2E penuh (`npm run test:e2e`) pada build produksi: "Semua skenario lulus".
+  - Percobaan pertama gagal di langkah model 3D yang baru disesuaikan: tes menggulir placeholder tepat saat React menggantinya.
+  - Tes diubah agar menggulir wadah kartu yang tidak berubah, lalu seluruh E2E dijalankan ulang dan lulus.
+- `prisma migrate diff` antara database hasil migrasi dan skema: tidak ada selisih.
+- Typecheck, ESLint, dan Prettier: bersih.
