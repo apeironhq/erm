@@ -33,6 +33,8 @@ if (!/^publisherName:/m.test(konfig)) {
 // Di RUNNER_TEMP agar log aplikasi dapat diunggah workflow bila uji gagal.
 const dataDir = await mkdtemp(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "bd-ttd-"));
 const sandi = "Sandi-Tanda-Tangan-Uji-2026";
+// Kata sandi backup wajib berbeda dari kata sandi login.
+const sandiBackup = "Backup-Tanda-Tangan-Uji-2026";
 const hasil = [];
 let gagal = 0;
 
@@ -97,8 +99,8 @@ try {
     await page.getByLabel(/^Username/).fill("dokter.ttd");
     await page.locator("#passwordAkun").fill(sandi);
     await page.locator("#konfirmasiAkun").fill(sandi);
-    await page.locator("#passwordBackup").fill(sandi);
-    await page.locator("#konfirmasiBackup").fill(sandi);
+    await page.locator("#passwordBackup").fill(sandiBackup);
+    await page.locator("#konfirmasiBackup").fill(sandiBackup);
     await lanjut();
     await page.getByRole("checkbox").check();
     await lanjut();
