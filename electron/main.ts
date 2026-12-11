@@ -368,12 +368,46 @@ async function cekDatabase(url: string) {
   }
 }
 
+// Pemeriksaan berkala memakai satu koneksi tetap (PERFORMANCE_AUDIT P6). Membuka koneksi baru setiap 5 detik
+// berarti PostgreSQL membuat proses dan autentikasi baru setiap kali. Koneksi yang gagal langsung dibuang,
+// sehingga pemeriksaan berikutnya mencoba koneksi baru dan deteksi gangguan tetap sama seperti sebelumnya.
+let klienAwas: { url: string; klien: Client; rusak: boolean } | null = null;
+
+function tutupKlienAwas() {
+  const k = klienAwas;
+  klienAwas = null;
+  if (k) void k.klien.end().catch(() => {});
+}
+
+async function cekDatabaseTetap(url: string) {
+  if (klienAwas && (klienAwas.url !== url || klienAwas.rusak)) tutupKlienAwas();
+  try {
+    if (!klienAwas) {
+      const klien = new Client({ connectionString: url, connectionTimeoutMillis: 5000, query_timeout: 5000 });
+      const k = { url, klien, rusak: false };
+      klien.on("error", () => {
+        k.rusak = true;
+      });
+      klien.on("end", () => {
+        k.rusak = true;
+      });
+      klienAwas = k;
+      await klien.connect();
+    }
+    await klienAwas.klien.query("SELECT 1");
+    return true;
+  } catch {
+    tutupKlienAwas();
+    return false;
+  }
+}
+
 async function awasiDatabase() {
   if (!server || !pg || booting || memulihkan || dbGagal || memeriksaDb) return;
   if (Date.now() < awasDijedaSampai) return;
   memeriksaDb = true;
   try {
-    if (await cekDatabase(pg.url("postgres"))) {
+    if (await cekDatabaseTetap(pg.url("postgres"))) {
       if (gagalBeruntun > 0) log("postgres", `database merespons lagi setelah ${gagalBeruntun} pemeriksaan gagal`);
       gagalBeruntun = 0;
       return;
@@ -402,6 +436,7 @@ async function awasiDatabase() {
 async function pulihkanDatabase() {
   if (!pg) return;
   dbGagal = true;
+  tutupKlienAwas();
   const diagnosisAwal = await pg.diagnosis();
   log("postgres", `layanan database tidak merespons saat aplikasi berjalan; ${diagnosisAwal}`);
   // Coba pulihkan diam-diam di port yang sama; halaman yang terbuka tetap tersambung bila berhasil.
@@ -563,6 +598,7 @@ function describe(err: unknown): [string, string] {
 }
 
 async function stopServices() {
+  tutupKlienAwas();
   const s = server;
   server = null;
   if (s) await s.stop();
