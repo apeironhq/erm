@@ -1,0 +1,156 @@
+name: Uji instalasi bersih
+
+# F-04: memasang installer rilis sungguhan di runner Windows baru (tanpa Node, PostgreSQL, atau data BrinaDental
+# sebelumnya di folder data bawaan). Tidak menguji SmartScreen atau antivirus pihak ketiga: keduanya tetap perlu
+# dicoba di komputer praktik.
+
+on:
+  workflow_run:
+    workflows: [Rilis]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      versi:
+        description: "Versi yang diuji, mis. 0.0.16 (kosong = rilis terbaru)"
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+  RILIS_REPO: ${{ vars.RELEASES_OWNER || github.repository_owner }}/${{ vars.RELEASES_REPO || github.event.repository.name }}
+
+jobs:
+  versi:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      baru: ${{ steps.v.outputs.baru }}
+      lama: ${{ steps.v.outputs.lama }}
+    steps:
+      - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINTA: ${{ inputs.versi }}
+        run: |
+          daftar=$(gh release list --repo "$RILIS_REPO" --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName')
+          if [ -n "$MINTA" ]; then baru="v${MINTA#v}"; else baru=$(head -n1 <<<"$daftar"); fi
+          grep -qxF "$baru" <<<"$daftar" || { echo "Rilis $baru tidak ditemukan"; exit 1; }
+          lama=$(awk -v b="$baru" 'ketemu {print; exit} $0 == b {ketemu=1}' <<<"$daftar")
+          echo "baru=${baru#v}" >> "$GITHUB_OUTPUT"
+          echo "lama=${lama#v}" >> "$GITHUB_OUTPUT"
+          echo "Versi diuji: ${baru#v}, versi sebelumnya: ${lama#v}"
+
+  bersih:
+    needs: versi
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Siapkan penggerak uji (Playwright saja, di luar folder proyek)
+        shell: bash
+        run: |
+          versi=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          mkdir -p "$RUNNER_TEMP/uji" && cp tests/e2e/instal-bersih.mjs "$RUNNER_TEMP/uji/"
+          cd "$RUNNER_TEMP/uji" && npm init -y >/dev/null && npm install --ignore-scripts "playwright@$versi"
+      - name: Pastikan runner bersih
+        shell: pwsh
+        run: |
+          if (Test-Path "$env:LOCALAPPDATA\BrinaDental") { throw "Folder data BrinaDental sudah ada di runner" }
+      - name: Unduh dan pasang ${{ needs.versi.outputs.baru }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSI: ${{ needs.versi.outputs.baru }}
+        run: |
+          gh release download "v$env:VERSI" --repo $env:RILIS_REPO --pattern "BrinaDental-Setup-$env:VERSI.exe" --dir "$env:RUNNER_TEMP\setup"
+          $p = Start-Process "$env:RUNNER_TEMP\setup\BrinaDental-Setup-$env:VERSI.exe" -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer keluar dengan kode $($p.ExitCode)" }
+      - name: Setup pertama dan isi data uji
+        shell: pwsh
+        run: node "$env:RUNNER_TEMP\uji\instal-bersih.mjs" siapkan ${{ needs.versi.outputs.baru }}
+      - name: Uninstall, pastikan data praktik tetap ada
+        shell: pwsh
+        run: |
+          $u = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter "Uninstall BrinaDental ERM.exe" | Select-Object -First 1
+          if (-not $u) { throw "Uninstaller tidak ditemukan" }
+          $folder = $u.DirectoryName
+          Start-Process $u.FullName -ArgumentList "/S" -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path "$folder\BrinaDental ERM.exe"); $i++) { Start-Sleep 2 }
+          if (Test-Path "$folder\BrinaDental ERM.exe") { throw "Aplikasi belum terhapus setelah uninstall" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\BrinaDental\pgdata")) { throw "Data praktik ikut terhapus saat uninstall" }
+          Write-Output "Uninstall selesai; folder data praktik tetap ada"
+      - name: Pasang ulang dan periksa data lama
+        shell: pwsh
+        env:
+          VERSI: ${{ needs.versi.outputs.baru }}
+        run: |
+          $p = Start-Process "$env:RUNNER_TEMP\setup\BrinaDental-Setup-$env:VERSI.exe" -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer keluar dengan kode $($p.ExitCode)" }
+          node "$env:RUNNER_TEMP\uji\instal-bersih.mjs" periksa $env:VERSI
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Simpan tangkapan layar dan log kegagalan
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: instal-bersih-gagal
+          path: |
+            ${{ runner.temp }}/bd-instal-gagal
+            ~/AppData/Local/BrinaDental/logs
+          if-no-files-found: ignore
+
+  pembaruan:
+    needs: versi
+    if: needs.versi.outputs.lama != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Siapkan penggerak uji (Playwright saja, di luar folder proyek)
+        shell: bash
+        run: |
+          versi=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          mkdir -p "$RUNNER_TEMP/uji" && cp tests/e2e/instal-bersih.mjs "$RUNNER_TEMP/uji/"
+          cd "$RUNNER_TEMP/uji" && npm init -y >/dev/null && npm install --ignore-scripts "playwright@$versi"
+      - name: Unduh installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LAMA: ${{ needs.versi.outputs.lama }}
+          BARU: ${{ needs.versi.outputs.baru }}
+        run: |
+          foreach ($v in @($env:LAMA, $env:BARU)) {
+            gh release download "v$v" --repo $env:RILIS_REPO --pattern "BrinaDental-Setup-$v.exe" --dir "$env:RUNNER_TEMP\setup"
+          }
+      - name: Pasang ${{ needs.versi.outputs.lama }} dan isi data uji
+        shell: pwsh
+        env:
+          VERSI: ${{ needs.versi.outputs.lama }}
+        run: |
+          $p = Start-Process "$env:RUNNER_TEMP\setup\BrinaDental-Setup-$env:VERSI.exe" -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer keluar dengan kode $($p.ExitCode)" }
+          node "$env:RUNNER_TEMP\uji\instal-bersih.mjs" siapkan $env:VERSI
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Pasang ${{ needs.versi.outputs.baru }} di atasnya dan periksa data
+        shell: pwsh
+        env:
+          VERSI: ${{ needs.versi.outputs.baru }}
+        run: |
+          $p = Start-Process "$env:RUNNER_TEMP\setup\BrinaDental-Setup-$env:VERSI.exe" -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer keluar dengan kode $($p.ExitCode)" }
+          node "$env:RUNNER_TEMP\uji\instal-bersih.mjs" periksa $env:VERSI
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Simpan tangkapan layar dan log kegagalan
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pembaruan-installer-gagal
+          path: |
+            ${{ runner.temp }}/bd-instal-gagal
+            ~/AppData/Local/BrinaDental/logs
+          if-no-files-found: ignore

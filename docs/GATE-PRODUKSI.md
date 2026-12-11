@@ -12,6 +12,7 @@ Status per 2 Desember 2026. Perbarui kolom status setiap kali sebuah gate ditutu
 | ICD-10 resmi terpasang, versi tercatat | Dokter + pengembang | Belum | Nama sumber, versi, lisensi di Data Master › ICD-10 |
 | Status/Jenis pasien dikonfirmasi | Klien | Menunggu (`KEPUTUSAN.md` #17) | Keputusan di `KEPUTUSAN.md` |
 | Installer ditandatangani | Pemilik repo | Belum, repo belum punya secret sertifikat | Tanda tangan valid di Properti › Tanda Tangan Digital installer |
+| Instal bersih, uninstall, instal ulang, dan pembaruan installer-ke-installer | Otomatis di CI | Workflow "Uji instalasi bersih" berjalan setelah setiap rilis | Run workflow yang lulus. SmartScreen dan antivirus tetap perlu dicoba di komputer praktik |
 | Backup terpisah, jadwal, retensi, pemegang sandi; restore diuji | Dokter + pengembang | Sebagian: checklist dashboard sudah mengingatkan | Riwayat backup ke drive lain; catatan uji restore |
 | BitLocker aktif di perangkat praktik | Pemilik perangkat | Perangkat pengembang: drive C: aktif. Perangkat praktik belum diperiksa | Butir "Aktifkan BitLocker" selesai di dashboard |
 | SATUSEHAT terverifikasi | Pengembang + praktik | Belum, kredensial sandbox belum ada | Catatan uji sandbox (lihat bawah) |
@@ -25,9 +26,20 @@ Status per 2 Desember 2026. Perbarui kolom status setiap kali sebuah gate ditutu
    - Secret `WIN_CSC_KEY_PASSWORD`: sandi `.pfx`.
    - Variable `WIN_PUBLISHER_NAME`: nama subjek sertifikat, persis seperti tertulis di sertifikat.
 3. Rilis berikutnya otomatis ditandatangani dan `verifyUpdateCodeSignature` tidak lagi dimatikan (`.github/workflows/rilis.yml`).
-4. Bukti: buka Properti installer › Tanda Tangan Digital, pastikan nama penerbit benar dan tanda tangan valid. Pasang, lalu pastikan SmartScreen tidak menampilkan "penerbit tidak dikenal".
+4. Workflow Rilis kini berhenti bila sertifikat diisi tetapi `WIN_PUBLISHER_NAME` kosong (tanpa nama penerbit, aplikasi klinik akan menolak semua pembaruan), dan memeriksa bahwa `BrinaDental ERM.exe` serta installer bertanda tangan sah atas nama penerbit tersebut sebelum rilis diunggah.
+5. Bukti: buka Properti installer › Tanda Tangan Digital, pastikan nama penerbit benar dan tanda tangan valid. Pasang, lalu pastikan SmartScreen menampilkan nama penerbit. Pada sertifikat OV, SmartScreen dapat tetap memperingatkan sampai installer mengumpulkan reputasi unduhan.
+6. Klinik yang memakai versi tanpa tanda tangan tetap menerima rilis bertanda tangan pertama. Mulai versi itu, pembaruan yang ditandatangani penerbit lain ditolak.
 
 Catatan: sertifikat EV yang berada di token USB atau HSM cloud tidak dapat dipakai lewat `WIN_CSC_LINK`. Untuk jenis itu workflow perlu disesuaikan dengan layanan penandatangan yang dipakai.
+
+## 1a. Uji instalasi bersih (F-04)
+
+Workflow `.github/workflows/instal-bersih.yml` berjalan otomatis setelah workflow Rilis lulus, atau manual lewat Actions › Uji instalasi bersih › Run workflow (isi versi, atau kosongkan untuk rilis terbaru). Setiap job memakai runner Windows baru tanpa data BrinaDental:
+
+- **bersih:** unduh installer rilis, pasang tanpa dialog (`/S`), setup pertama di folder data bawaan, daftarkan pasien sintetis dan draf pemeriksaan, uninstall, pastikan folder data tetap ada, pasang ulang, masuk dengan akun lama, dan pastikan draf utuh.
+- **pembaruan:** pasang rilis sebelumnya, isi data sintetis, pasang rilis baru di atasnya, lalu pastikan versi berganti dan data utuh.
+
+Skrip penggeraknya `tests/e2e/instal-bersih.mjs`. Skrip ini menolak berjalan di luar CI karena menulis ke folder data bawaan; jangan jalankan di komputer praktik. Yang belum tercakup: SmartScreen, antivirus pihak ketiga, akun Windows tanpa hak admin, dan perangkat RAM rendah.
 
 ## 2. BitLocker (B-05)
 

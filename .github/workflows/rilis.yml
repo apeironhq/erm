@@ -58,6 +58,9 @@ jobs:
           # lalu draf diterbitkan setelah semua aset lengkap.
           opsi="-c.publish.provider=github -c.publish.owner=$RELEASES_OWNER -c.publish.repo=$RELEASES_REPO -c.publish.releaseType=draft -c.releaseInfo.releaseNotesFile=docs/rilis/${GITHUB_REF_NAME}.md"
           if [ -n "$WIN_CSC_LINK" ]; then
+            # Tanpa nama penerbit, aplikasi klinik akan menolak setiap pembaruan bertanda tangan.
+            [ -n "$WIN_PUBLISHER_NAME" ] || { echo "::error::Variable WIN_PUBLISHER_NAME wajib diisi bila sertifikat dipakai"; exit 1; }
+            echo "ADA_SERTIFIKAT=ya" >> "$GITHUB_ENV"
             opsi="$opsi -c.win.publisherName=$WIN_PUBLISHER_NAME"
           else
             echo "::warning::Sertifikat code signing belum ada: build tidak ditandatangani dan pengecekan tanda tangan update dimatikan."
@@ -72,6 +75,21 @@ jobs:
         run: |
           [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
           npx electron-builder --win nsis --publish never $OPSI_BUILD
+      - name: Periksa tanda tangan installer
+        if: env.ADA_SERTIFIKAT == 'ya'
+        shell: pwsh
+        env:
+          WIN_PUBLISHER_NAME: ${{ vars.WIN_PUBLISHER_NAME }}
+        run: |
+          $berkas = @("release\win-unpacked\BrinaDental ERM.exe") + (Get-ChildItem release\BrinaDental-Setup-*.exe).FullName
+          foreach ($f in $berkas) {
+            $t = Get-AuthenticodeSignature $f
+            if ($t.Status -ne "Valid") { throw "$f tidak bertanda tangan sah: $($t.Status)" }
+            if ($t.SignerCertificate.Subject -notmatch [regex]::Escape($env:WIN_PUBLISHER_NAME)) {
+              throw "$f ditandatangani '$($t.SignerCertificate.Subject)', bukan $env:WIN_PUBLISHER_NAME"
+            }
+            Write-Output "$f ditandatangani $($t.SignerCertificate.Subject)"
+          }
       - name: Uji build terpasang
         run: npm run test:pkg
       - name: Simpan tangkapan layar kegagalan build terpasang
