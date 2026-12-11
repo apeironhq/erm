@@ -232,10 +232,10 @@ export function TabConsent({
         <p role="note" className="flex min-w-0 flex-1 items-center gap-2 text-body">
           <TriangleAlert aria-hidden className="size-4 shrink-0 text-warning" />
           <span>
-            <span className="font-semibold">Template dan metode bukti menunggu validasi SOP</span>
+            <span className="font-semibold">Isi formulir persetujuan belum disahkan klinik</span>
             <span className="text-muted-foreground">
               {" "}
-              — tanda tangan di layar merekam bukti, bukan tanda tangan elektronik tersertifikasi.
+              — tanda tangan di layar adalah bukti persetujuan, bukan tanda tangan elektronik bersertifikat.
             </span>
           </span>
         </p>
@@ -486,10 +486,10 @@ function SidikIsi({ hash }: { hash: string }) {
   return (
     <span
       className="ml-auto flex items-center gap-1.5 text-caption text-muted-foreground"
-      title={`Sidik isi lengkap: ${hash}`}
+      title={`Kode keaslian lengkap: ${hash}. Kode berubah bila isi persetujuan diubah.`}
     >
       <Fingerprint aria-hidden className="size-3.5" strokeWidth={1.6} />
-      Sidik isi <span className="font-mono tabular">{hash.slice(0, 16)}</span>
+      Kode keaslian <span className="font-mono tabular">{hash.slice(0, 16)}</span>
     </span>
   );
 }
@@ -979,7 +979,7 @@ function FormConsent({
                   label="Metode bukti"
                   required
                   error={err.metodeBukti}
-                  hint="Menunggu validasi SOP"
+                  hint="Cara pasien atau wali menyatakan keputusannya"
                 >
                   {(a) => (
                     <Select

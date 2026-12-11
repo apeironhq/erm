@@ -269,8 +269,8 @@ try {
     await page.goto(`${origin}/pengaturan?bagian=database`);
     await page.locator("[data-status-db]").getByText("Terhubung (lokal)").waitFor();
     await page.goto(`${origin}/pengaturan?bagian=audit`);
-    await page.getByRole("button", { name: "Verifikasi integritas" }).click();
-    await page.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Periksa keutuhan" }).click();
+    await page.getByText("Catatan audit utuh").waitFor({ timeout: 30_000 });
   });
 
   await langkah("build terpasang: katalog komponen tidak tersedia", async () => {

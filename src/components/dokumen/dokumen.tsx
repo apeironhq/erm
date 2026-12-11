@@ -327,7 +327,7 @@ export function DokumenConsent({
                 />
                 {c.hashIsi && (
                   <p className="dk-meta">
-                    Sidik isi (SHA-256): <span className="dk-mono">{c.hashIsi}</span>
+                    Kode keaslian: <span className="dk-mono">{c.hashIsi}</span>
                   </p>
                 )}
               </div>

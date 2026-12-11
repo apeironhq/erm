@@ -1164,7 +1164,7 @@ try {
 
   await step("consent: persetujuan dengan tanda tangan di layar pasien (AC-09)", async () => {
     await page.goto(`${origin}/rekam-medis/${pemeriksaanId}?tab=consent`);
-    await page.getByText("Template dan metode bukti menunggu validasi SOP").waitFor();
+    await page.getByText("Isi formulir persetujuan belum disahkan klinik").waitFor();
     await page.getByText("Belum ada consent").waitFor();
     await page.getByRole("button", { name: "Consent baru" }).click();
     // Kunjungan ini belum punya tindakan: daftar centang kosong, tindakan dicatat sebagai "Tindakan lain".
@@ -2658,8 +2658,8 @@ try {
       aksi.every((a) => /^(backup|restore|audit)\./.test(a)),
       `filter kategori ${aksi.join(", ")}`,
     );
-    await page.getByRole("button", { name: "Verifikasi integritas" }).click();
-    await page.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Periksa keutuhan" }).click();
+    await page.getByText("Catatan audit utuh").waitFor({ timeout: 30_000 });
     await page.screenshot({ path: path.join(evidence, "t9-audit.png") });
   });
 
@@ -3115,8 +3115,8 @@ await step("restore: backup instalasi A dipulihkan ke instalasi baru B dengan ka
     const aksi = (await sql(b.app, "SELECT aksi FROM audit_log WHERE aksi = 'restore.selesai'")).length;
     assert(aksi === 1, "pemulihan tidak tercatat di audit");
     await p.goto(`${new URL(p.url()).origin}/pengaturan?bagian=audit`);
-    await p.getByRole("button", { name: "Verifikasi integritas" }).click();
-    await p.getByText("Rantai audit utuh").waitFor({ timeout: 30_000 });
+    await p.getByRole("button", { name: "Periksa keutuhan" }).click();
+    await p.getByText("Catatan audit utuh").waitFor({ timeout: 30_000 });
     await p.goto(`${new URL(p.url()).origin}/riwayat/${keduaIdGlobal}`);
     await p.getByRole("tab", { name: "Informed Consent" }).click();
     await p.getByText("Setuju", { exact: false }).first().waitFor();

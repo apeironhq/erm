@@ -483,7 +483,7 @@ function TabIcd({ sumber, zona }: { sumber: DataMaster["sumberIcd"]; zona: ZonaP
         {pratinjau && (
           <div className="flex flex-col gap-2 rounded-field bg-surface-subtle p-4 text-body" data-pratinjau-icd>
             <p>
-              <span className="font-medium">{formatAngka(pratinjau.jumlah)} kode</span> siap diimpor · sidik{" "}
+              <span className="font-medium">{formatAngka(pratinjau.jumlah)} kode</span> siap diimpor · kode berkas{" "}
               <span className="font-mono">{pratinjau.checksum.slice(0, 16)}</span>
             </p>
             {pratinjau.kolom.perluDipilih && (

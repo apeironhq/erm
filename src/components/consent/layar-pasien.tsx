@@ -172,14 +172,14 @@ export function LayarPasien({ consent, namaPasien, namaDokter, namaPraktik, zona
           </div>
         )}
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-          <p className="text-caption text-muted-foreground">Format persetujuan masih menunggu validasi SOP praktik</p>
-          {!selesai && (
+        {/* Catatan pengesahan formulir hanya untuk dokter (banner tab Informed Consent), bukan untuk pasien. */}
+        {!selesai && (
+          <footer className="flex justify-end border-t border-border pt-4">
             <Button type="button" variant="ghost" size="sm" onClick={() => setKembali(true)}>
               <ArrowLeft /> Kembalikan ke dokter
             </Button>
-          )}
-        </footer>
+          </footer>
+        )}
       </main>
 
       <Dialog open={konfirmasi} onOpenChange={setKonfirmasi}>

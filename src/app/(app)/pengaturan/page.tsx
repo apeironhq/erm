@@ -252,7 +252,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
             <Bagian
               id="audit"
               judul="Audit"
-              deskripsi="Catatan aktivitas penting yang saling terhubung dengan sidik SHA-256 sehingga perubahan di luar aplikasi dapat terdeteksi."
+              deskripsi="Catatan aktivitas penting yang dikunci berurutan, sehingga perubahan di luar aplikasi dapat terdeteksi."
             >
               <div className="grid items-start gap-5 xl:grid-cols-2">
                 <div className="sub-kartu h-full">
@@ -269,7 +269,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
                   </div>
                 </div>
                 <div className="sub-kartu h-full">
-                  <h3 className="text-panel font-semibold">Integritas rantai audit</h3>
+                  <h3 className="text-panel font-semibold">Keutuhan catatan audit</h3>
                   <p className="text-body text-muted-foreground">
                     Periksa bahwa tidak ada catatan yang diubah atau dihapus di luar aplikasi.
                   </p>
@@ -283,12 +283,12 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
               {statusDb.terhubung ? (
                 <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-status-db>
                   <Ubin label="Koneksi">Terhubung (lokal)</Ubin>
-                  <Ubin label="PostgreSQL" mono>
+                  <Ubin label="Versi mesin database" mono>
                     {statusDb.versiPostgres}
                   </Ubin>
                   <Ubin label="Ukuran data">{formatUkuran(statusDb.ukuran)}</Ubin>
-                  <Ubin label="Versi skema" mono>
-                    {statusDb.versiSkema} ({statusDb.jumlahMigrasi} migrasi)
+                  <Ubin label="Versi struktur data" mono>
+                    {statusDb.versiSkema} ({statusDb.jumlahMigrasi} pembaruan)
                   </Ubin>
                   <Ubin label="Isi">
                     {formatAngka(statusDb.jumlah.pasien)} pasien · {formatAngka(statusDb.jumlah.pemeriksaan)}{" "}

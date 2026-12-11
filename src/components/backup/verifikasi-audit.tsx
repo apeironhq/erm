@@ -28,19 +28,19 @@ export function VerifikasiAudit() {
             })
           }
         >
-          <ShieldCheck /> Verifikasi integritas
+          <ShieldCheck /> Periksa keutuhan
         </Button>
       </div>
       {galat && <Alert tone="danger" title={galat} />}
       {hasil &&
         (hasil.utuh ? (
-          <Alert tone="success" title="Rantai audit utuh">
+          <Alert tone="success" title="Catatan audit utuh">
             {formatAngka(hasil.jumlah)} catatan diperiksa dan tidak ada yang berubah sejak dicatat.
           </Alert>
         ) : (
-          <Alert tone="danger" title="Rantai audit tidak utuh">
-            Catatan nomor {hasil.rusakDiSeq} tidak cocok dengan rantai. Catatan audit telah diubah di luar aplikasi.
-            Simpan kondisi ini dan hubungi bantuan pemulihan.
+          <Alert tone="danger" title="Catatan audit tidak utuh">
+            Catatan nomor {hasil.rusakDiSeq} tidak cocok dengan catatan sebelumnya. Catatan audit telah diubah di luar
+            aplikasi. Simpan kondisi ini dan hubungi bantuan pemulihan.
           </Alert>
         ))}
     </div>

@@ -335,7 +335,7 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
                           )}
                           {c.alasan && <p>Alasan: {c.alasan}</p>}
                           <p className="text-caption text-muted-foreground">
-                            {LABEL_JALUR[c.dicatatMelalui!]} · Sidik isi{" "}
+                            {LABEL_JALUR[c.dicatatMelalui!]} · Kode keaslian{" "}
                             <span className="font-mono">{c.hashIsi?.slice(0, 16)}</span>
                           </p>
                         </li>
