@@ -66,7 +66,7 @@ jobs:
           export CSC_LINK="$RUNNER_TEMP/sertifikat/sah.pfx" CSC_KEY_PASSWORD="$SANDI_PFX"
           npx electron-builder --win nsis --publish never \
             -c.publish.provider=github -c.publish.owner=apeironhq -c.publish.repo=erm \
-            "-c.win.publisherName=$PENERBIT"
+            "-c.win.signtoolOptions.publisherName=$PENERBIT"
           grep -A2 '^publisherName:' release/win-unpacked/resources/app-update.yml
       - name: Periksa tanda tangan installer
         shell: pwsh

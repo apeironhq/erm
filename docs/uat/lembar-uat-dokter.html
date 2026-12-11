@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lembar UAT dan Pengesahan Klinis — BrinaDental ERM</title>
+    <style>
+      @page {
+        size: A4;
+        margin: 16mm 14mm 18mm;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: "Segoe UI", Arial, sans-serif;
+        font-size: 10pt;
+        line-height: 1.45;
+        color: #1d2421;
+        margin: 0;
+      }
+      h1 {
+        font-size: 17pt;
+        font-weight: 600;
+        margin: 0 0 2mm;
+      }
+      h2 {
+        font-size: 12.5pt;
+        font-weight: 600;
+        margin: 8mm 0 2.5mm;
+        padding-bottom: 1.5mm;
+        border-bottom: 1px solid #c9d3cf;
+      }
+      h3 {
+        font-size: 10.5pt;
+        font-weight: 600;
+        margin: 5mm 0 1.5mm;
+      }
+      p {
+        margin: 0 0 2mm;
+      }
+      ul,
+      ol {
+        margin: 0 0 2mm;
+        padding-left: 5mm;
+      }
+      li {
+        margin-bottom: 0.8mm;
+      }
+      .meta {
+        color: #55605c;
+        margin-bottom: 4mm;
+      }
+      .catatan {
+        border-left: 3px solid #0f7c74;
+        background: #f1f6f5;
+        padding: 2.5mm 3.5mm;
+        margin: 3mm 0;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 2mm 0 3mm;
+        page-break-inside: auto;
+      }
+      tr {
+        page-break-inside: avoid;
+      }
+      th,
+      td {
+        border: 1px solid #b9c4c0;
+        padding: 1.6mm 2mm;
+        vertical-align: top;
+        text-align: left;
+      }
+      th {
+        background: #eef2f1;
+        font-weight: 600;
+        font-size: 9pt;
+      }
+      td.no {
+        width: 7mm;
+        text-align: center;
+      }
+      td.hasil {
+        width: 17mm;
+      }
+      td.cat {
+        width: 36mm;
+      }
+      .kotak {
+        display: inline-block;
+        width: 3.2mm;
+        height: 3.2mm;
+        border: 1px solid #55605c;
+        margin-right: 1.5mm;
+        vertical-align: -0.4mm;
+      }
+      .isian {
+        display: inline-block;
+        min-width: 55mm;
+        border-bottom: 1px solid #55605c;
+        height: 5mm;
+      }
+      .ttd {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10mm;
+        margin-top: 6mm;
+      }
+      .ttd div {
+        border-top: 1px solid #55605c;
+        padding-top: 1.5mm;
+        margin-top: 20mm;
+      }
+      .pecah {
+        page-break-before: always;
+      }
+      code {
+        font-family: Consolas, monospace;
+        font-size: 9pt;
+      }
+      .kecil {
+        font-size: 8.5pt;
+        color: #55605c;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Lembar UAT dan Pengesahan Klinis</h1>
+    <p class="meta">
+      BrinaDental ERM versi <span class="isian" style="min-width: 20mm"></span> · Tanggal UAT
+      <span class="isian" style="min-width: 35mm"></span> · Komputer <span class="isian" style="min-width: 45mm"></span>
+    </p>
+
+    <p>
+      Lembar ini dipakai dokter penanggung jawab untuk mencoba aplikasi dalam satu hari praktik simulasi, lalu
+      mengesahkan isi klinis yang dipakai aplikasi. Setiap skenario diisi <b>Lulus</b> atau <b>Gagal</b> beserta
+      catatan. Temuan dicatat di bagian D dan diserahkan ke pengembang.
+    </p>
+
+    <div class="catatan">
+      <b>Aturan data.</b> Gunakan hanya pasien rekaan (misalnya "Pasien Uji Satu") dengan NIK dan tanggal lahir rekaan.
+      Jangan memasukkan data pasien nyata selama UAT.<br />
+      <b>Tempat UAT.</b> Sebaiknya di komputer cadangan, atau di komputer praktik sebelum dipakai untuk pasien nyata.
+      Bila dilakukan di komputer praktik, setelah UAT selesai pilih
+      <b>Pengaturan › Backup &amp; pemulihan › Mulai praktik baru di komputer ini</b>. Data latihan diarsipkan, tidak
+      dihapus, dan tidak tercampur dengan data praktik.
+    </div>
+
+    <h2>A. Persiapan sebelum UAT</h2>
+    <p>Dashboard menampilkan daftar persiapan praktik. Centang bila sudah selesai:</p>
+    <ul style="list-style: none; padding-left: 0">
+      <li>
+        <span class="kotak"></span>Impor daftar diagnosis resmi (Data Master › Diagnosis › Impor CSV). Sumber dan versi:
+        <span class="isian"></span>
+      </li>
+      <li><span class="kotak"></span>Isi kamus kondisi gigi (Data Master › Kondisi gigi › Tambah kondisi)</li>
+      <li><span class="kotak"></span>Isi tarif tindakan (Data Master › Tindakan)</li>
+      <li><span class="kotak"></span>Pilih folder backup di drive lain (Pengaturan › Backup &amp; pemulihan)</li>
+      <li><span class="kotak"></span>Buat backup pertama (Cadangkan sekarang)</li>
+      <li><span class="kotak"></span>Aktifkan BitLocker di drive data</li>
+      <li><span class="kotak"></span>Printer struk dan printer A4 terpasang (Pengaturan › Printer &amp; struk)</li>
+    </ul>
+
+    <h2>B. Skenario UAT</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>No</th>
+          <th>Langkah</th>
+          <th>Hasil yang diharapkan</th>
+          <th>Hasil</th>
+          <th>Catatan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="no">1</td>
+          <td>Pasang aplikasi di komputer yang belum pernah memakainya, lalu ikuti setup sampai dashboard.</td>
+          <td>Setup lima langkah selesai, kode pemulihan diminta disimpan, dashboard menampilkan daftar persiapan.</td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">2</td>
+          <td>Data Pasien › Pasien baru. Daftarkan pasien rekaan dengan alergi. Ulangi dengan nama hampir sama.</td>
+          <td>Nomor RM sesuai format. Nama mirip memunculkan "Kemungkinan pasien yang sama" sebelum disimpan.</td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">3</td>
+          <td>Cari pasien lewat kotak pencarian atas (Ctrl+K) dengan nama, nomor RM, dan NIK.</td>
+          <td>
+            Pasien ditemukan dengan ketiga cara. Daftar pasien tidak menampilkan NIK, alamat, atau rincian alergi.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">4</td>
+          <td>
+            Buka pasien › Pemeriksaan baru › Mulai pemeriksaan. Isi tab Anamnesis (subjektif, objektif, diagnosis lewat
+            Tambah diagnosis), Odontogram, Tindak Lanjut.
+          </td>
+          <td>Isian tersimpan otomatis ("Tersimpan pukul …") dan tetap ada saat pindah tab atau aplikasi ditutup.</td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">5</td>
+          <td>
+            Tab Odontogram: catat beberapa kondisi pada gigi dan permukaan berbeda, baik di diagram 2D maupun model 3D.
+          </td>
+          <td>
+            Nomor FDI, permukaan, dan simbol sesuai kamus kondisi klinik. Kunjungan berikutnya menawarkan odontogram
+            sebelumnya sebagai titik awal.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">6</td>
+          <td>Tab Tindakan: Tambah dari master dan Tambah tindakan manual. Hapus satu tindakan lalu tekan Urungkan.</td>
+          <td>Tarif terisi dari master. Tindakan yang dihapus kembali di posisi semula setelah Urungkan.</td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">7</td>
+          <td>
+            Tab Informed Consent: Consent baru untuk tindakan yang memerlukan consent, isi penjelasan, Tampilkan ke
+            pasien. Pasien rekaan memilih setuju dan menandatangani.
+          </td>
+          <td>
+            Layar pasien memenuhi layar dan tidak menampilkan rekam medis. Keputusan "Setuju" tercatat dengan tanda
+            tangan. Dokter tetap mendampingi.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">8</td>
+          <td>
+            Catat penolakan oleh wali untuk tindakan lain, lalu Catat penarikan untuk consent yang sudah disetujui.
+          </td>
+          <td>Penolakan dan penarikan tercatat berurutan dan tidak dianggap persetujuan.</td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">9</td>
+          <td>Tekan Finalisasi pada pemeriksaan yang belum lengkap, lalu lengkapi dan Finalisasi lagi.</td>
+          <td>
+            Daftar kelengkapan menunjukkan yang kurang (lihat bagian C.4). Setelah final, isi klinis tidak dapat diubah.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">10</td>
+          <td>Pada pemeriksaan final: Buat koreksi dengan alasan, ubah isi, Sahkan koreksi. Buka Riwayat versi.</td>
+          <td>Versi asli tetap ada dan dapat dibandingkan. Dokumen memakai versi yang berlaku.</td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">11</td>
+          <td>Pada pemeriksaan draf lain: Batalkan pemeriksaan dengan alasan.</td>
+          <td>
+            Alasan wajib. Kunjungan tidak dihitung di statistik dan hanya rekam medis bertanda batal yang dapat dibuka.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">12</td>
+          <td>
+            Tagihan: Buat tagihan, Tambah biaya, Tambah pengurangan (dengan alasan), Simpan pembayaran sebagian lalu
+            pelunasan.
+          </td>
+          <td>Total dan status Lunas/Sebagian benar. Perubahan pembayaran setelah final wajib alasan.</td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">13</td>
+          <td>
+            Dokumen: cetak rekam medis, informed consent, resume medis, dan bukti pembayaran (struk dan A4). Simpan satu
+            sebagai PDF.
+          </td>
+          <td>
+            Isi, kop praktik, nama dokter, STR/SIP, dan kode keaslian benar. Struk tercetak rapi di printer struk.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">14</td>
+          <td>
+            Pengaturan › Backup &amp; pemulihan: Cadangkan sekarang. Di komputer lain (atau instalasi baru), pulihkan
+            dengan "Sudah punya backup? Pulihkan data dari backup".
+          </td>
+          <td>
+            Pemulihan meminta kata sandi backup. Data sama dengan asal, dan "Periksa keutuhan" menyatakan catatan audit
+            utuh.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">15</td>
+          <td>
+            Biarkan aplikasi tanpa aktivitas sampai terkunci. Keluar, lalu gunakan "Lupa kata sandi?" dengan kode
+            pemulihan.
+          </td>
+          <td>
+            Sesi terkunci sesuai durasi di Pengaturan › Keamanan. Kode pemulihan hanya berlaku sekali dan kode baru
+            diberikan.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">16</td>
+          <td>Pengaturan › Tentang &amp; pembaruan › Periksa pembaruan (bila ada versi baru).</td>
+          <td>
+            Catatan rilis tampil. Backup sebelum pembaruan dibuat otomatis, dan data tetap utuh setelah pembaruan.
+          </td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+        <tr>
+          <td class="no">17</td>
+          <td>Ganti tema terang dan gelap (Pengaturan › Tampilan), dan perkecil jendela aplikasi.</td>
+          <td>Semua layar tetap terbaca. Tab dan tombol penting tetap terjangkau di jendela kecil.</td>
+          <td class="hasil"></td>
+          <td class="cat"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 class="pecah">C. Keputusan dan pengesahan klinis</h2>
+    <p>Bagian ini menetapkan isi klinis yang dipakai aplikasi. Pilih salah satu dan tuliskan perubahan bila ada.</p>
+
+    <h3>C.1 Formulir informed consent</h3>
+    <p>
+      Kalimat pernyataan persetujuan, penolakan, dan penarikan; butir penjelasan (diagnosis, indikasi, tindakan dan tata
+      cara, tujuan, risiko dan komplikasi, alternatif dan risikonya, risiko bila tidak dilakukan, prognosis, perkiraan
+      biaya). Tinjau di formulir cetak consent dari skenario 7–8.
+    </p>
+    <p>
+      <span class="kotak"></span>Disetujui tanpa perubahan, dan disahkan di aplikasi lewat Pengaturan › Formulir consent
+      pada tanggal <span class="isian" style="min-width: 35mm"></span>
+    </p>
+    <p><span class="kotak"></span>Perlu perubahan (tuliskan): <span class="isian" style="min-width: 110mm"></span></p>
+
+    <h3>C.2 Metode bukti keputusan consent</h3>
+    <p>
+      Pilihan di aplikasi: tanda tangan di layar, formulir kertas bertanda tangan, lainnya. Tanda tangan di layar adalah
+      bukti persetujuan, bukan tanda tangan elektronik bersertifikat.
+    </p>
+    <p>
+      <span class="kotak"></span>Ketiga metode boleh dipakai &nbsp; <span class="kotak"></span>Hanya:
+      <span class="isian"></span>
+    </p>
+
+    <h3>C.3 Kamus kondisi gigi</h3>
+    <p>
+      Daftar kondisi, singkatan, simbol, warna, dan cakupan (gigi/permukaan) di Data Master › Kondisi gigi. Lampirkan
+      cetakan atau tangkapan layar daftarnya.
+    </p>
+    <p>
+      <span class="kotak"></span>Disetujui &nbsp; <span class="kotak"></span>Perlu perubahan:
+      <span class="isian" style="min-width: 100mm"></span>
+    </p>
+
+    <h3>C.4 Syarat finalisasi pemeriksaan</h3>
+    <p>Aplikasi menolak finalisasi bila salah satu belum terpenuhi:</p>
+    <ol>
+      <li>Riwayat alergi dan penyakit telah ditinjau</li>
+      <li>Subjektif atau objektif terisi</li>
+      <li>Minimal satu diagnosis</li>
+      <li>Tindak lanjut diisi atau dinyatakan tidak ada</li>
+      <li>Kebutuhan consent setiap tindakan sudah ditentukan</li>
+      <li>Tindakan yang memerlukan consent memiliki persetujuan yang berlaku</li>
+      <li>Draf consent sudah diputuskan atau dihapus</li>
+    </ol>
+    <p>
+      <span class="kotak"></span>Disetujui &nbsp; <span class="kotak"></span>Perlu perubahan:
+      <span class="isian" style="min-width: 100mm"></span>
+    </p>
+
+    <h3>C.5 Daftar tindakan dan kebutuhan consent</h3>
+    <p>Daftar tindakan, kode ICD-9-CM, tarif, dan tanda "perlu consent" di Data Master › Tindakan.</p>
+    <p>
+      <span class="kotak"></span>Disetujui &nbsp; <span class="kotak"></span>Perlu perubahan:
+      <span class="isian" style="min-width: 100mm"></span>
+    </p>
+
+    <h3>C.6 Layar pasien</h3>
+    <p>
+      Saat consent ditampilkan ke pasien, tombol "Kembalikan ke dokter" membuka kembali rekam medis tanpa kata sandi.
+    </p>
+    <p>
+      <span class="kotak"></span>Diterima: dokter atau petugas selalu mendampingi pasien dan tidak meninggalkan
+      perangkat (SOP klinik) &nbsp; <span class="kotak"></span>Perlu kata sandi
+    </p>
+
+    <h3>C.7 SATUSEHAT</h3>
+    <p>
+      <span class="kotak"></span>Belum dipakai saat ini &nbsp; <span class="kotak"></span>Akan dipakai: kredensial
+      sandbox diserahkan langsung oleh klinik ke aplikasi, dan uji sandbox dijadwalkan pada
+      <span class="isian" style="min-width: 35mm"></span>
+    </p>
+
+    <h2>D. Temuan UAT</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 8mm">No</th>
+          <th style="width: 16mm">Skenario</th>
+          <th>Uraian temuan</th>
+          <th style="width: 24mm">Tingkat<br /><span class="kecil">berat/sedang/ringan</span></th>
+          <th style="width: 30mm">Tindak lanjut</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="height: 11mm"></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td style="height: 11mm"></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td style="height: 11mm"></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td style="height: 11mm"></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td style="height: 11mm"></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+        <tr>
+          <td style="height: 11mm"></td>
+          <td></td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>E. Persetujuan</h2>
+    <p>
+      <span class="kotak"></span>Aplikasi dapat dipakai untuk pasien nyata. &nbsp; <span class="kotak"></span>Dapat
+      dipakai setelah temuan berat di bagian D diperbaiki. &nbsp; <span class="kotak"></span>Belum dapat dipakai.
+    </p>
+    <div class="ttd">
+      <div>Dokter penanggung jawab<br />Nama, STR:</div>
+      <div>Pengembang<br />Nama:</div>
+    </div>
+    <p class="kecil" style="margin-top: 6mm">
+      Simpan lembar yang sudah ditandatangani sebagai bukti gate produksi (docs/GATE-PRODUKSI.md bagian 5).
+    </p>
+  </body>
+</html>

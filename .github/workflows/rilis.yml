@@ -61,7 +61,8 @@ jobs:
             # Tanpa nama penerbit, aplikasi klinik akan menolak setiap pembaruan bertanda tangan.
             [ -n "$WIN_PUBLISHER_NAME" ] || { echo "::error::Variable WIN_PUBLISHER_NAME wajib diisi bila sertifikat dipakai"; exit 1; }
             echo "ADA_SERTIFIKAT=ya" >> "$GITHUB_ENV"
-            opsi="$opsi -c.win.publisherName=$WIN_PUBLISHER_NAME"
+            # Nama penerbit dapat berisi spasi, jadi tidak masuk OPSI_BUILD (dipecah per kata); dioper utuh di langkah build.
+            echo "PENERBIT_RILIS=$WIN_PUBLISHER_NAME" >> "$GITHUB_ENV"
           else
             echo "::warning::Sertifikat code signing belum ada: build tidak ditandatangani dan pengecekan tanda tangan update dimatikan."
             opsi="$opsi -c.win.verifyUpdateCodeSignature=false"
@@ -74,7 +75,9 @@ jobs:
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
           [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
-          npx electron-builder --win nsis --publish never $OPSI_BUILD
+          penerbit=()
+          [ -z "$PENERBIT_RILIS" ] || penerbit=("-c.win.signtoolOptions.publisherName=$PENERBIT_RILIS")
+          npx electron-builder --win nsis --publish never $OPSI_BUILD "${penerbit[@]}"
       - name: Periksa tanda tangan installer
         if: env.ADA_SERTIFIKAT == 'ya'
         shell: pwsh
@@ -131,7 +134,9 @@ jobs:
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: |
           [ -n "$CSC_LINK" ] || unset CSC_LINK CSC_KEY_PASSWORD
-          npx electron-builder --win nsis --prepackaged release/win-unpacked --publish always $OPSI_BUILD
+          penerbit=()
+          [ -z "$PENERBIT_RILIS" ] || penerbit=("-c.win.signtoolOptions.publisherName=$PENERBIT_RILIS")
+          npx electron-builder --win nsis --prepackaged release/win-unpacked --publish always $OPSI_BUILD "${penerbit[@]}"
       - name: Terbitkan rilis
         shell: bash
         env:

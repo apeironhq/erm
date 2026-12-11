@@ -75,6 +75,8 @@ Ikuti `docs/SATUSEHAT-KEBUTUHAN-DATA.md` § "Perlu verifikasi di sandbox", lalu 
 
 Gunakan data sintetis atau pasien uji, jangan data pasien nyata. Setiap baris diisi Lulus/Gagal dan catatan.
 
+Versi siap cetak dengan langkah per menu, keputusan pengesahan klinis (formulir consent, metode bukti, kamus kondisi gigi, syarat finalisasi, daftar tindakan, layar pasien, SATUSEHAT), tabel temuan, dan lembar persetujuan ada di `docs/uat/lembar-uat-dokter.html`. Buka di browser lalu cetak ke A4. Lembar yang sudah ditandatangani adalah bukti gate ini.
+
 | No | Skenario | Hasil yang diharapkan | Lulus/Gagal | Catatan |
 |---|---|---|---|---|
 | 1 | Instalasi baru dan setup awal | Wizard selesai, kode pemulihan tersimpan, dashboard menampilkan checklist persiapan | | |
