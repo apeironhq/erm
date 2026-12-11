@@ -1,8 +1,8 @@
 name: Uji instalasi bersih
 
 # F-04: memasang installer rilis sungguhan di runner Windows baru (tanpa Node, PostgreSQL, atau data BrinaDental
-# sebelumnya di folder data bawaan). Tidak menguji SmartScreen atau antivirus pihak ketiga: keduanya tetap perlu
-# dicoba di komputer praktik.
+# sebelumnya di folder data bawaan), termasuk di akun Windows standar tanpa hak admin. Tidak menguji SmartScreen
+# atau antivirus pihak ketiga: keduanya tetap perlu dicoba di komputer praktik.
 
 on:
   workflow_run:
@@ -149,4 +149,96 @@ jobs:
         with:
           name: pembaruan-installer-gagal
           path: ${{ runner.temp }}/bd-instal-gagal
+          if-no-files-found: ignore
+
+  non-admin:
+    # Akun Windows standar tanpa hak admin, seperti akun dokter di banyak komputer praktik. Installer per pengguna
+    # harus terpasang tanpa elevasi, lalu setup, data, dan buka ulang aplikasi berjalan di akun itu.
+    needs: versi
+    runs-on: windows-latest
+    env:
+      UJI: C:\uji-non-admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Siapkan penggerak uji di folder yang dapat dibaca akun standar
+        shell: pwsh
+        run: |
+          $versi = node -p "require('./package-lock.json').packages['node_modules/playwright'].version"
+          New-Item -ItemType Directory -Force "$env:UJI\hasil" | Out-Null
+          Copy-Item tests\e2e\instal-bersih.mjs $env:UJI
+          Push-Location $env:UJI
+          npm init -y | Out-Null
+          npm install --ignore-scripts "playwright@$versi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          icacls $env:UJI /grant "*S-1-5-32-545:(OI)(CI)M" /T /Q | Out-Null
+      - name: Unduh installer ${{ needs.versi.outputs.baru }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSI: ${{ needs.versi.outputs.baru }}
+        run: gh release download "v$env:VERSI" --repo $env:RILIS_REPO --pattern "BrinaDental-Setup-$env:VERSI.exe" --dir $env:UJI
+      - name: Buat akun Windows standar (hanya di runner ini)
+        shell: pwsh
+        run: |
+          $sandi = "Bd-" + [guid]::NewGuid().ToString("N") + "!a1"
+          Write-Output "::add-mask::$sandi"
+          "SANDI_AKUN=$sandi" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          net user bdstandar $sandi /add /y | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Akun standar gagal dibuat" }
+          $admin = Get-LocalGroupMember -SID S-1-5-32-544 | Where-Object { $_.Name -like "*\bdstandar" }
+          if ($admin) { throw "Akun uji ternyata anggota Administrators" }
+          Set-Service seclogon -StartupType Manual
+          Start-Service seclogon
+      - name: Pasang, setup, dan buka ulang di akun standar
+        shell: pwsh
+        env:
+          VERSI: ${{ needs.versi.outputs.baru }}
+        run: |
+          $node = (Get-Command node).Source
+          # Proses di akun lain tidak mewarisi variabel lingkungan runner, jadi semuanya ditulis di skrip ini.
+          @"
+          `$ErrorActionPreference = "Stop"
+          `$env:CI = "true"
+          `$env:RUNNER_TEMP = "$env:UJI\hasil"
+          `$p = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+          "akun: `$([Environment]::UserName); admin: `$(`$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))"
+          if (`$p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Proses uji berjalan dengan hak admin" }
+          `$i = Start-Process "$env:UJI\BrinaDental-Setup-$env:VERSI.exe" -ArgumentList "/S" -Wait -PassThru
+          if (`$i.ExitCode -ne 0) { throw "Installer keluar dengan kode `$(`$i.ExitCode)" }
+          `$exe = Get-ChildItem "`$env:LOCALAPPDATA\Programs" -Recurse -Filter "BrinaDental ERM.exe" | Select-Object -First 1
+          if (-not `$exe) { throw "Aplikasi tidak terpasang di folder akun standar" }
+          "terpasang: `$(`$exe.FullName)"
+          & "$node" "$env:UJI\instal-bersih.mjs" siapkan $env:VERSI
+          if (`$LASTEXITCODE -ne 0) { throw "siapkan gagal" }
+          & "$node" "$env:UJI\instal-bersih.mjs" periksa $env:VERSI
+          if (`$LASTEXITCODE -ne 0) { throw "periksa gagal" }
+          if (-not (Test-Path "`$env:LOCALAPPDATA\BrinaDental\pgdata")) { throw "Folder data tidak berada di akun standar" }
+          "data: `$env:LOCALAPPDATA\BrinaDental"
+          "SELESAI"
+          "@ | Out-File -Encoding utf8 "$env:UJI\jalankan.ps1"
+          $kred = New-Object pscredential("bdstandar", (ConvertTo-SecureString $env:SANDI_AKUN -AsPlainText -Force))
+          $p = Start-Process powershell -Credential $kred -LoadUserProfile -WorkingDirectory $env:UJI -Wait -PassThru `
+            -RedirectStandardOutput "$env:UJI\hasil\keluaran.txt" -RedirectStandardError "$env:UJI\hasil\galat.txt" `
+            -ArgumentList "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "$env:UJI\jalankan.ps1"
+          Get-Content "$env:UJI\hasil\keluaran.txt", "$env:UJI\hasil\galat.txt" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Quiet -SimpleMatch "SELESAI" "$env:UJI\hasil\keluaran.txt")) {
+            throw "Uji akun standar gagal (kode $($p.ExitCode))"
+          }
+      - name: Kumpulkan log kegagalan
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\bd-non-admin" | Out-Null
+          Copy-Item "$env:UJI\hasil\*" "$env:RUNNER_TEMP\bd-non-admin" -Recurse -ErrorAction SilentlyContinue
+          Copy-Item "C:\Users\bdstandar\AppData\Local\BrinaDental\logs" "$env:RUNNER_TEMP\bd-non-admin\log-aplikasi" -Recurse -ErrorAction SilentlyContinue
+      - name: Simpan log kegagalan
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: non-admin-gagal
+          path: ${{ runner.temp }}/bd-non-admin
           if-no-files-found: ignore
