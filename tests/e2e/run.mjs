@@ -1436,6 +1436,53 @@ try {
       )
     )[0].isi;
 
+  await step("consent: formulir disahkan dari Pengaturan, banner mengikuti, dan dapat dicabut (F-02)", async () => {
+    await page.goto(`${origin}/rekam-medis/${pemeriksaanId}?tab=consent`);
+    await page.locator('[data-status-template="BELUM"]').waitFor();
+    await page.getByRole("link", { name: "Sahkan di Pengaturan" }).click();
+    await page.waitForURL((u) => new URL(u).search.includes("bagian=consent"));
+    const form = page.locator("[data-form-sahkan-consent]");
+    await form.getByRole("button", { name: "Sahkan formulir" }).click();
+    await form.getByText("Centang bila isi formulir sudah ditinjau").waitFor();
+    await form.getByText("Wajib diisi").waitFor();
+    await form.getByRole("checkbox").check();
+    await form.getByLabel("Kata sandi login").fill("bukan-sandi-yang-benar");
+    await form.getByRole("button", { name: "Sahkan formulir" }).click();
+    await form.getByText("Kata sandi tidak sesuai").waitFor();
+    assert(
+      (await form.getByLabel("Disahkan oleh").inputValue()).startsWith("drg."),
+      "nama pengesah tidak terisi dari profil dokter",
+    );
+    await form.getByLabel("Kata sandi login").fill(rahasia.loginBaru);
+    await form.getByRole("button", { name: "Sahkan formulir" }).click();
+    await page.locator('[data-template-consent="SAH"]').waitFor();
+    await page.getByText(/^Disahkan oleh drg\./).waitFor();
+
+    await page.goto(`${origin}/rekam-medis/${pemeriksaanId}?tab=consent`);
+    await page
+      .locator('[data-status-template="SAH"]')
+      .getByText(/^Isi formulir disahkan drg\./)
+      .waitFor();
+    assert(
+      (await page.getByRole("link", { name: "Sahkan di Pengaturan" }).count()) === 0,
+      "tautan pengesahan masih tampil setelah disahkan",
+    );
+
+    await page.goto(`${origin}/pengaturan?bagian=consent`);
+    await page.getByRole("button", { name: "Cabut pengesahan" }).click();
+    await page.getByLabel("Kata sandi login").fill(rahasia.loginBaru);
+    await page.getByRole("button", { name: "Cabut pengesahan" }).last().click();
+    await page.locator('[data-template-consent="BELUM"]').waitFor();
+    const aksi = (await sql(app, "SELECT aksi FROM audit_log WHERE aksi LIKE 'consent.template%' ORDER BY seq")).map(
+      (r) => r.aksi,
+    );
+    assert(
+      JSON.stringify(aksi) ===
+        JSON.stringify(["consent.template_autentikasi_gagal", "consent.template_disahkan", "consent.template_dicabut"]),
+      `audit pengesahan: ${aksi.join(", ")}`,
+    );
+  });
+
   await step("tindakan: dari master dan manual tersimpan tanpa tertukar (AC-11)", async () => {
     const url = await app.evaluate(() => globalThis.__bd?.databaseUrl);
     const c = new pg.Client({ connectionString: url });

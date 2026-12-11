@@ -14,12 +14,14 @@ import {
   Save,
   Stethoscope,
   Trash2,
+  ShieldCheck,
   TriangleAlert,
   Undo2,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
@@ -66,6 +68,7 @@ import {
   type IsiConsent,
   type KeputusanConsent,
   type MetodeBukti,
+  type StatusTemplateConsent,
 } from "@/lib/consent";
 import { DateInput } from "@/components/ui/date-input";
 import { cn } from "@/lib/cn";
@@ -89,6 +92,8 @@ type Props = {
   onDaftar?: (daftar: DataConsent[]) => void;
   /** Diagnosis dari tab Anamnesis, untuk mengisi otomatis butir diagnosis consent baru. */
   diagnosisKunjungan?: string;
+  /** Status pengesahan isi formulir consent oleh klinik (Pengaturan › Formulir consent). */
+  template?: StatusTemplateConsent;
 };
 
 export type TindakanKunjungan = {
@@ -188,6 +193,7 @@ export function TabConsent({
   simpanTindakan,
   onDaftar,
   diagnosisKunjungan = "",
+  template = { status: "BELUM" },
 }: Props) {
   const [daftar, setDaftar] = React.useState(awal);
   const [sibuk, mulai] = React.useTransition();
@@ -229,14 +235,36 @@ export function TabConsent({
             <Plus /> Consent baru
           </Button>
         )}
-        <p role="note" className="flex min-w-0 flex-1 items-center gap-2 text-body">
-          <TriangleAlert aria-hidden className="size-4 shrink-0 text-warning" />
+        <p
+          role="note"
+          className="flex min-w-0 flex-1 items-center gap-2 text-body"
+          data-status-template={template.status}
+        >
+          {template.status === "SAH" ? (
+            <ShieldCheck aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          ) : (
+            <TriangleAlert aria-hidden className="size-4 shrink-0 text-warning" />
+          )}
           <span>
-            <span className="font-semibold">Isi formulir persetujuan belum disahkan klinik</span>
+            <span className="font-semibold">
+              {template.status === "SAH"
+                ? `Isi formulir disahkan ${template.oleh}`
+                : template.status === "BERUBAH"
+                  ? "Isi formulir persetujuan berubah sejak disahkan"
+                  : "Isi formulir persetujuan belum disahkan klinik"}
+            </span>
             <span className="text-muted-foreground">
               {" "}
               — tanda tangan di layar adalah bukti persetujuan, bukan tanda tangan elektronik bersertifikat.
             </span>
+            {template.status !== "SAH" && (
+              <>
+                {" "}
+                <Link href="/pengaturan?bagian=consent" className="font-medium text-primary-text hover:underline">
+                  {template.status === "BERUBAH" ? "Sahkan ulang" : "Sahkan di Pengaturan"}
+                </Link>
+              </>
+            )}
           </span>
         </p>
       </div>

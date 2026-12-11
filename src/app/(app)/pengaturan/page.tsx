@@ -4,6 +4,7 @@ import {
   CloudUpload,
   Database,
   DatabaseBackup,
+  FileSignature,
   Info,
   KeyRound,
   Palette,
@@ -13,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { pengesahanTemplateConsent } from "@/server/consent/template";
 import { PanelBackup } from "@/components/backup/panel-backup";
 import { VerifikasiAudit } from "@/components/backup/verifikasi-audit";
 import { PanelPembaruan } from "@/components/pembaruan/panel-pembaruan";
@@ -32,6 +34,7 @@ import { isZonaPraktik, ZONA_DEFAULT, ZONA_PRAKTIK } from "@/lib/time";
 import { profilPraktik } from "@/server/profil";
 import { konfigurasiSatusehat, ringkasanOutbox } from "@/server/satusehat/service";
 import { FormKeamanan } from "./keamanan";
+import { TemplateConsent } from "./template-consent";
 import { FormProfil } from "./profil";
 import { PengaturanTampilan } from "./tampilan";
 
@@ -42,6 +45,7 @@ const KATEGORI: { id: string; label: string; grup: string; ikon: LucideIcon }[] 
   { id: "tampilan", label: "Tampilan", grup: "Praktik", ikon: Palette },
   { id: "keamanan", label: "Keamanan", grup: "Praktik", ikon: KeyRound },
   { id: "printer", label: "Printer & struk", grup: "Praktik", ikon: Printer },
+  { id: "consent", label: "Formulir consent", grup: "Praktik", ikon: FileSignature },
   { id: "backup", label: "Backup & pemulihan", grup: "Data", ikon: DatabaseBackup },
   { id: "database", label: "Status database", grup: "Data", ikon: Database },
   { id: "audit", label: "Audit", grup: "Data", ikon: ScrollText },
@@ -95,6 +99,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
   if (!profil) return null;
   // Hanya bagian yang sedang dibuka yang tampil, jadi hanya datanya yang dimuat. Memuat semua bagian sekaligus
   // (pemindaian folder backup, hitungan database, antrean SATUSEHAT) membuat setiap klik kategori terasa lambat.
+  const templateConsent = aktif === "consent" ? await pengesahanTemplateConsent() : null;
   const backup = aktif === "backup";
   const database = aktif === "database";
   const satusehat = aktif === "satusehat";
@@ -194,6 +199,15 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
               deskripsi="Printer, ukuran kertas, dan jumlah salinan untuk bukti pembayaran. Pengaturan ini berlaku untuk komputer ini."
             >
               <PanelPrinter />
+            </Bagian>
+          )}
+          {templateConsent && (
+            <Bagian
+              id="consent"
+              judul="Formulir consent"
+              deskripsi="Pengesahan isi formulir persetujuan tindakan oleh dokter penanggung jawab klinik."
+            >
+              <TemplateConsent status={templateConsent} namaDokter={profil.namaDokter} />
             </Bagian>
           )}
           {backup && pb && statusB && riwayatB && (

@@ -3,9 +3,11 @@ import {
   disetujui,
   labelHubungan,
   periksaKeputusan,
+  statusTemplateConsent,
   susunRantai,
   syaratLayarPasien,
   type IsiConsent,
+  VERSI_TEMPLATE_CONSENT,
 } from "@/lib/consent";
 import { drafConsentSchema, keputusanSchema, tandaTanganSchema } from "@/lib/schemas/consent";
 
@@ -171,5 +173,33 @@ describe("skema consent", () => {
     expect(tandaTanganSchema.safeParse({ ...ok, png: "data:image/jpeg;base64,AAAA" }).success).toBe(false);
     expect(tandaTanganSchema.safeParse({ ...ok, strokes: [] }).success).toBe(false);
     expect(tandaTanganSchema.safeParse({ ...ok, lebar: 200 }).success).toBe(false);
+  });
+});
+
+describe("pengesahan formulir consent (F-02)", () => {
+  const at = new Date("2026-12-11T02:00:00Z");
+  it("belum disahkan bila salah satu kolom kosong", () => {
+    expect(
+      statusTemplateConsent({ consentDisahkanOleh: null, consentDisahkanAt: null, consentDisahkanVersi: null }),
+    ).toEqual({ status: "BELUM" });
+    expect(
+      statusTemplateConsent({ consentDisahkanOleh: "drg. Uji", consentDisahkanAt: at, consentDisahkanVersi: null })
+        .status,
+    ).toBe("BELUM");
+  });
+  it("sah hanya untuk versi template yang sedang dipakai", () => {
+    const sah = statusTemplateConsent({
+      consentDisahkanOleh: "drg. Uji",
+      consentDisahkanAt: at,
+      consentDisahkanVersi: VERSI_TEMPLATE_CONSENT,
+    });
+    expect(sah).toEqual({ status: "SAH", oleh: "drg. Uji", at: at.toISOString(), versi: VERSI_TEMPLATE_CONSENT });
+    expect(
+      statusTemplateConsent({
+        consentDisahkanOleh: "drg. Uji",
+        consentDisahkanAt: at,
+        consentDisahkanVersi: "2000-01-01",
+      }).status,
+    ).toBe("BERUBAH");
   });
 });

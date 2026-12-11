@@ -1,3 +1,26 @@
+/**
+ * Versi isi formulir consent: kalimat pernyataan persetujuan, penolakan, dan penarikan, butir penjelasan, dan
+ * metode bukti. Naikkan setiap kali salah satunya berubah, agar klinik mengesahkan ulang isi yang baru (F-02).
+ */
+export const VERSI_TEMPLATE_CONSENT = "2026-12-10";
+
+export type StatusTemplateConsent =
+  { status: "BELUM" } | { status: "SAH" | "BERUBAH"; oleh: string; at: string; versi: string };
+
+export function statusTemplateConsent(p: {
+  consentDisahkanOleh: string | null;
+  consentDisahkanAt: Date | null;
+  consentDisahkanVersi: string | null;
+}): StatusTemplateConsent {
+  if (!p.consentDisahkanOleh || !p.consentDisahkanAt || !p.consentDisahkanVersi) return { status: "BELUM" };
+  return {
+    status: p.consentDisahkanVersi === VERSI_TEMPLATE_CONSENT ? "SAH" : "BERUBAH",
+    oleh: p.consentDisahkanOleh,
+    at: p.consentDisahkanAt.toISOString(),
+    versi: p.consentDisahkanVersi,
+  };
+}
+
 export type KeputusanConsent = "SETUJU" | "MENOLAK" | "DITARIK" | "TIDAK_DIPERLUKAN";
 export type PemberiConsent = "PASIEN" | "WALI";
 export type MetodeBukti = "TANDA_TANGAN_LAYAR" | "FORMULIR_KERTAS" | "LAINNYA";

@@ -5,6 +5,7 @@ import { ZONA_DEFAULT } from "@/lib/time";
 import { db } from "@/server/db";
 import { ambilWorkspace, catatBukaPemeriksaan, sumberIcdAktif } from "@/server/pemeriksaan/service";
 import { daftarConsent } from "@/server/consent/service";
+import { pengesahanTemplateConsent } from "@/server/consent/template";
 import { ambilOdontogram, kamusKondisi, riwayatOdontogram } from "@/server/pemeriksaan/odontogram";
 import { daftarMasterTindakan } from "@/server/master/tindakan";
 import { ambilPembayaran } from "@/server/pembayaran/service";
@@ -26,16 +27,18 @@ export default async function WorkspacePage({
   const w = await ambilWorkspace(id);
   if (!w) notFound();
   const v = w.versiTampil;
-  const [profil, sumber, odontogram, kamus, odontogramLalu, consent, masterTindakan, bayar] = await Promise.all([
-    profilPraktik(),
-    sumberIcdAktif(),
-    ambilOdontogram(v.id),
-    kamusKondisi(),
-    riwayatOdontogram(w.pasien.id, w.id),
-    daftarConsent(w.id),
-    daftarMasterTindakan(),
-    ambilPembayaran(w.id),
-  ]);
+  const [profil, sumber, odontogram, kamus, odontogramLalu, consent, masterTindakan, bayar, templateConsent] =
+    await Promise.all([
+      profilPraktik(),
+      sumberIcdAktif(),
+      ambilOdontogram(v.id),
+      kamusKondisi(),
+      riwayatOdontogram(w.pasien.id, w.id),
+      daftarConsent(w.id),
+      daftarMasterTindakan(),
+      ambilPembayaran(w.id),
+      pengesahanTemplateConsent(),
+    ]);
   await catatBukaPemeriksaan(w.id);
   const infoVersi = (x: (typeof w.versi)[number]) => ({
     id: x.id,
@@ -106,6 +109,7 @@ export default async function WorkspacePage({
     },
     dokter: { nama: profil?.namaDokter ?? "—", str: profil?.str ?? null, sip: profil?.sip ?? null },
     zona: profil?.zonaWaktu ?? ZONA_DEFAULT,
+    templateConsent,
     sumberIcd: sumber ? { nama: sumber.nama, versi: sumber.versi, sintetis: sumber.sintetis } : null,
     tindakLanjutSebelumnya: w.tindakLanjutSebelumnya.map((t) => ({
       ...t,

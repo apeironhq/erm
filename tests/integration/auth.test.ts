@@ -133,6 +133,34 @@ describe("pemulihan akses", () => {
   });
 });
 
+describe("pengesahan formulir consent (F-02)", () => {
+  it("menolak kata sandi salah, mencatat versi, lalu dapat dicabut dengan jejak audit", async () => {
+    const t = await import("@/server/consent/template");
+    const { VERSI_TEMPLATE_CONSENT } = await import("@/lib/consent");
+    await expect(t.sahkanTemplateConsent("drg. Dokter Sintetis", "sandi-salah")).rejects.toThrow("Kata sandi");
+    await t.sahkanTemplateConsent("drg. Dokter Sintetis", "sandi-login-uji");
+    const [p] = await sql<{ oleh: string; versi: string; at: Date | null }>(
+      'SELECT consent_disahkan_oleh oleh, consent_disahkan_versi versi, consent_disahkan_at "at" FROM profil_praktik',
+    );
+    expect(p.oleh).toBe("drg. Dokter Sintetis");
+    expect(p.versi).toBe(VERSI_TEMPLATE_CONSENT);
+    expect(p.at).toBeInstanceOf(Date);
+    expect((await t.pengesahanTemplateConsent()).status).toBe("SAH");
+    await t.cabutPengesahanTemplateConsent("sandi-login-uji");
+    const [q] = await sql<{ oleh: string | null }>("SELECT consent_disahkan_oleh oleh FROM profil_praktik");
+    expect(q.oleh).toBeNull();
+    await expect(t.cabutPengesahanTemplateConsent("sandi-login-uji")).rejects.toThrow("belum disahkan");
+    const aksi = (
+      await sql<{ aksi: string }>("SELECT aksi FROM audit_log WHERE aksi LIKE 'consent.template%' ORDER BY seq")
+    ).map((r) => r.aksi);
+    expect(aksi).toEqual([
+      "consent.template_autentikasi_gagal",
+      "consent.template_disahkan",
+      "consent.template_dicabut",
+    ]);
+  });
+});
+
 describe("pembatasan percobaan", () => {
   it("membatasi setelah lima kegagalan dan tetap berlaku walau sandi benar", async () => {
     for (let i = 0; i < 5; i++) await expect(svc.masuk("dokter", `salah-${i}-sandi`)).rejects.toThrow(/tidak sesuai/);

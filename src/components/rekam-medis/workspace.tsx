@@ -299,6 +299,7 @@ export function Workspace({ data }: { data: DataWorkspace }) {
               pemeriksaanId={data.id}
               awal={consent}
               onDaftar={setConsent}
+              template={data.templateConsent}
               statusPemeriksaan={data.status}
               koreksi={koreksi}
               namaPasien={pasien.nama}

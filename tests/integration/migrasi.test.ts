@@ -57,6 +57,9 @@ const KOLOM_ASLI: Record<string, string> = {
   consent:
     "id, pemeriksaan_id, tindakan_terkait, indikasi, manfaat, risiko, alternatif, pemberi_hubungan, pemberi_nama, wali_keterangan, metode_bukti, bukti_keterangan, keputusan, alasan, dokter_penjelas, diputuskan_at, dicatat_melalui, tanda_tangan_png, tanda_tangan_strokes, hash_isi, consent_sebelumnya_id, revisi, dibuat_at, diubah_at",
   pembayaran: "id, pemeriksaan_id, nominal, tanggal_bayar, catatan, revisi, dibuat_at, diubah_at",
+  // Kolom pengesahan formulir consent (20261211090000) ditambahkan kosong.
+  profil_praktik:
+    "id, nama_dokter, str, sip, nama_praktik, alamat_praktik, telepon_praktik, logo, logo_mime, zona_waktu, idle_menit, created_at, updated_at",
   tindakan:
     "id, versi_id, urutan, master_tindakan_id, nama, kode_icd9cm, jumlah, gigi_fdi, memerlukan_consent, created_at",
 };
@@ -226,6 +229,12 @@ describe("pembaruan struktur data", () => {
     const sebelum = await sidik(DB);
     expect(await applyMigrations(url, lengkap, () => {})).toEqual(baru);
     expect(await sidik(DB)).toEqual(sebelum);
+    expect(
+      await sql<{ n: number }>(
+        DB,
+        "SELECT count(*)::int AS n FROM profil_praktik WHERE consent_disahkan_oleh IS NULL AND consent_disahkan_at IS NULL AND consent_disahkan_versi IS NULL",
+      ),
+    ).toEqual([{ n: 1 }]);
     expect((await statusMigrasi(url, lengkap)).tertunda).toEqual([]);
     const { verifikasiRantaiAudit } = await import("@/server/audit");
     expect((await verifikasiRantaiAudit()).utuh).toBe(true);

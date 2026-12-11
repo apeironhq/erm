@@ -1,3 +1,4 @@
+import type { StatusTemplateConsent } from "@/lib/consent";
 import type { StatusInfo } from "@/lib/schemas/pasien";
 import type { DrafInput, StatusPemeriksaan } from "@/lib/schemas/pemeriksaan";
 import type { ZonaPraktik } from "@/lib/time";
@@ -73,6 +74,7 @@ export type DataWorkspace = {
   pasien: PasienWorkspace;
   dokter: { nama: string; str: string | null; sip: string | null };
   zona: ZonaPraktik;
+  templateConsent: StatusTemplateConsent;
   sumberIcd: { nama: string; versi: string; sintetis: boolean } | null;
   tindakLanjutSebelumnya: TindakLanjutLalu[];
   odontogram: DataOdontogram;
