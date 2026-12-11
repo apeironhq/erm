@@ -243,7 +243,9 @@ export function DialogPembaruan() {
         nada: "berhasil",
         badan: status.catatan ? (
           <details>
-            <summary className="cursor-pointer text-body font-medium text-primary-text">Lihat perubahan</summary>
+            <summary className="-mx-2 w-fit cursor-pointer rounded-field px-2 py-0.5 text-body font-medium text-primary-text">
+              Lihat perubahan
+            </summary>
             <div className="mt-2">
               <Catatan teks={status.catatan} />
             </div>
@@ -273,7 +275,17 @@ export function DialogPembaruan() {
   const Ikon = isi.ikon;
   return (
     <Dialog open={buka} onOpenChange={(o) => !o && !terkunci && tutup()}>
-      <DialogContent size="md" dismissible={!terkunci} data-dialog-pembaruan={status.jenis}>
+      <DialogContent
+        size="md"
+        dismissible={!terkunci}
+        data-dialog-pembaruan={status.jenis}
+        // Dialog ini muncul sendiri, bukan dari klik. Fokus awal di kotak dialog (judul tetap dibacakan pembaca layar)
+        // agar cincin fokus tidak langsung tampil di "Lihat perubahan" atau tombol pertama.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).focus();
+        }}
+      >
         <DialogHeader className={cn("flex-row items-center gap-4", !isi.badan && "pb-6")}>
           <span
             className={cn("flex size-12 shrink-0 items-center justify-center rounded-[14px]", WARNA_NADA[isi.nada])}
