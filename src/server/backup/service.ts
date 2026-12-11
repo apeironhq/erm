@@ -12,6 +12,7 @@ import { DomainError } from "@/lib/errors";
 import { tulisAudit, verifikasiRantaiAudit } from "../audit";
 import { db } from "../db";
 import { buatBackupMain, hapusBerkasBackup, MainRpcError, type HasilBackupMain } from "../main-bridge";
+import { profilPraktik } from "../profil";
 
 export async function pengaturanBackup() {
   return (
@@ -73,7 +74,8 @@ export async function backupBerhasilTerakhir() {
 export async function statusBackup(sekarang = new Date()) {
   const [terakhir, profil] = await Promise.all([
     backupBerhasilTerakhir(),
-    db.profilPraktik.findUnique({ where: { id: 1 }, select: { createdAt: true } }),
+    // Profil dibaca sekali per permintaan (cache React); sebelumnya dibaca ulang hanya untuk createdAt.
+    profilPraktik(),
   ]);
   return {
     terakhir: terakhir?.selesaiAt.toISOString() ?? null,

@@ -55,6 +55,7 @@ export const profilPraktik = cache(async () => {
       zonaWaktu: true,
       idleMenit: true,
       logoMime: true,
+      createdAt: true,
       updatedAt: true,
     },
   });
