@@ -40,8 +40,9 @@ Workflow `.github/workflows/instal-bersih.yml` berjalan otomatis setelah workflo
 
 - **bersih:** unduh installer rilis, pasang tanpa dialog (`/S`), setup pertama di folder data bawaan, daftarkan pasien sintetis dan draf pemeriksaan, uninstall, pastikan folder data tetap ada, pasang ulang, masuk dengan akun lama, dan pastikan draf utuh.
 - **pembaruan:** pasang rilis sebelumnya, isi data sintetis, pasang rilis baru di atasnya, lalu pastikan versi berganti dan data utuh.
+- **non-admin:** buat akun Windows standar di runner, lalu sebagai akun itu (dipastikan tanpa hak admin) pasang installer tanpa elevasi, setup, isi data sintetis, buka ulang aplikasi, masuk, dan pastikan aplikasi serta data berada di folder akun tersebut.
 
-Skrip penggeraknya `tests/e2e/instal-bersih.mjs`. Skrip ini menolak berjalan di luar CI karena menulis ke folder data bawaan; jangan jalankan di komputer praktik. Yang belum tercakup: SmartScreen, antivirus pihak ketiga, akun Windows tanpa hak admin, dan perangkat RAM rendah.
+Skrip penggeraknya `tests/e2e/instal-bersih.mjs`. Skrip ini menolak berjalan di luar CI karena menulis ke folder data bawaan; jangan jalankan di komputer praktik. Yang belum tercakup: SmartScreen, antivirus pihak ketiga, dan perangkat RAM rendah.
 
 ## 2. BitLocker (B-05)
 
