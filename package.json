@@ -5,6 +5,7 @@
   "private": true,
   "description": "BrinaDental ERM",
   "author": "BrinaDental",
+  "license": "UNLICENSED",
   "main": "dist-electron/main.js",
   "engines": {
     "node": ">=24"
