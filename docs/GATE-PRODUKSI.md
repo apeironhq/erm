@@ -30,6 +30,8 @@ Status per 2 Desember 2026. Perbarui kolom status setiap kali sebuah gate ditutu
 5. Bukti: buka Properti installer › Tanda Tangan Digital, pastikan nama penerbit benar dan tanda tangan valid. Pasang, lalu pastikan SmartScreen menampilkan nama penerbit. Pada sertifikat OV, SmartScreen dapat tetap memperingatkan sampai installer mengumpulkan reputasi unduhan.
 6. Klinik yang memakai versi tanpa tanda tangan tetap menerima rilis bertanda tangan pertama. Mulai versi itu, pembaruan yang ditandatangani penerbit lain ditolak.
 
+Sebelum sertifikat asli ada, workflow `Uji tanda tangan` (`.github/workflows/uji-tanda-tangan.yml`) membuktikan alurnya dengan dua sertifikat uji self-signed yang hanya dipercaya di runner CI: build ditandatangani "penerbit uji" dengan opsi yang sama seperti workflow Rilis, lalu aplikasi harus menolak pembaruan yang ditandatangani penerbit lain dan menerima pembaruan dari penerbit yang sama. Ini tidak menggantikan sertifikat asli: SmartScreen dan kepercayaan Windows di komputer praktik tetap memerlukan sertifikat dari penerbit tepercaya.
+
 Catatan: sertifikat EV yang berada di token USB atau HSM cloud tidak dapat dipakai lewat `WIN_CSC_LINK`. Untuk jenis itu workflow perlu disesuaikan dengan layanan penandatangan yang dipakai.
 
 ## 1a. Uji instalasi bersih (F-04)

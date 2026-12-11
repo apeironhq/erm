@@ -12,7 +12,7 @@ import {
   type WebContents,
 } from "electron";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { autoUpdater, type ProgressInfo } from "electron-updater";
@@ -80,6 +80,20 @@ function urlUpdateUji() {
   return u && /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(u) ? u : null;
 }
 
+/**
+ * Nama penerbit dari app-update.yml build ini. Feed uji tetap memeriksa tanda tangan seperti produksi; tanpa nama
+ * penerbit, electron-updater melewati pemeriksaan tanda tangan.
+ */
+function penerbitTerpasang() {
+  try {
+    const teks = readFileSync(path.join(process.resourcesPath, "app-update.yml"), "utf8");
+    const m = teks.match(/^publisherName:\r?\n(?:[ \t]+-[^\r\n]*\r?\n?)+/m);
+    return m ? `${m[0].trimEnd()}\n` : "";
+  } catch {
+    return "";
+  }
+}
+
 function updaterTerkonfigurasi() {
   if (!app.isPackaged) return false;
   return feedUji || existsSync(path.join(process.resourcesPath, "app-update.yml"));
@@ -119,7 +133,10 @@ function siapkanPembaruan() {
   if (uji && app.isPackaged) {
     const konfig = path.join(paths.config, "app-update-uji.yml");
     mkdirSync(paths.config, { recursive: true });
-    writeFileSync(konfig, `provider: generic\nurl: ${uji}\nupdaterCacheDirName: brinadental-updater\n`);
+    writeFileSync(
+      konfig,
+      `provider: generic\nurl: ${uji}\nupdaterCacheDirName: brinadental-updater\n${penerbitTerpasang()}`,
+    );
     autoUpdater.updateConfigPath = konfig;
     autoUpdater.setFeedURL({ provider: "generic", url: uji });
     feedUji = true;

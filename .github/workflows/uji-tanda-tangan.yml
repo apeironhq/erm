@@ -1,0 +1,98 @@
+name: Uji tanda tangan
+
+# F-01: membuktikan alur tanda tangan kode tanpa sertifikat asli. Dua sertifikat uji self-signed dibuat dan dipercaya
+# hanya di runner ini: "BrinaDental Uji Penerbit" (pengganti sertifikat praktik) dan "Penerbit Lain Uji".
+# Build terpasang ditandatangani penerbit uji; aplikasi harus menolak pembaruan dari penerbit lain dan menerima
+# pembaruan dari penerbit yang sama. Ini tidak menggantikan sertifikat asli: SmartScreen tetap memerlukan sertifikat
+# dari penerbit tepercaya.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - electron/**
+      - electron-builder.yml
+      - package.json
+      - package-lock.json
+      - scripts/buat-rilis-uji.mjs
+      - tests/e2e/tanda-tangan.mjs
+      - .github/workflows/uji-tanda-tangan.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tanda-tangan:
+    runs-on: windows-latest
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+      PENERBIT: BrinaDental Uji Penerbit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - uses: actions/cache@v4
+        with:
+          path: vendor/pgsql
+          key: pgsql-${{ hashFiles('scripts/postgres.lock.json', 'scripts/fetch-postgres.mjs') }}
+      - run: npm run pg:fetch
+      - run: npm run build:next
+      - run: npm run build:electron
+      - name: Buat dan percayai sertifikat uji (hanya di runner ini)
+        shell: pwsh
+        run: |
+          $sandi = [guid]::NewGuid().ToString("N")
+          Write-Output "::add-mask::$sandi"
+          "SANDI_PFX=$sandi" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          $folder = Join-Path $env:RUNNER_TEMP "sertifikat"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          $aman = ConvertTo-SecureString $sandi -AsPlainText -Force
+          foreach ($p in @(@{ Nama = "sah"; Subjek = "CN=$env:PENERBIT" }, @{ Nama = "lain"; Subjek = "CN=Penerbit Lain Uji" })) {
+            $c = New-SelfSignedCertificate -Type CodeSigningCert -Subject $p.Subjek -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(2)
+            Export-PfxCertificate -Cert $c -FilePath "$folder\$($p.Nama).pfx" -Password $aman | Out-Null
+            Export-Certificate -Cert $c -FilePath "$folder\$($p.Nama).cer" | Out-Null
+            Import-Certificate -FilePath "$folder\$($p.Nama).cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+            Import-Certificate -FilePath "$folder\$($p.Nama).cer" -CertStoreLocation Cert:\LocalMachine\TrustedPublisher | Out-Null
+          }
+      - name: Build bertanda tangan penerbit uji (opsi sama dengan workflow Rilis)
+        shell: bash
+        run: |
+          export CSC_LINK="$RUNNER_TEMP/sertifikat/sah.pfx" CSC_KEY_PASSWORD="$SANDI_PFX"
+          npx electron-builder --win nsis --publish never \
+            -c.publish.provider=github -c.publish.owner=apeironhq -c.publish.repo=erm \
+            "-c.win.publisherName=$PENERBIT"
+          grep -A2 '^publisherName:' release/win-unpacked/resources/app-update.yml
+      - name: Periksa tanda tangan installer
+        shell: pwsh
+        run: |
+          $berkas = @("release\win-unpacked\BrinaDental ERM.exe") + (Get-ChildItem release\BrinaDental-Setup-*.exe).FullName
+          foreach ($f in $berkas) {
+            $t = Get-AuthenticodeSignature $f
+            if ($t.Status -ne "Valid") { throw "$f tidak bertanda tangan sah: $($t.Status)" }
+            if ($t.SignerCertificate.Subject -notmatch [regex]::Escape($env:PENERBIT)) { throw "$f ditandatangani $($t.SignerCertificate.Subject)" }
+            Write-Output "$f ditandatangani $($t.SignerCertificate.Subject)"
+          }
+      - name: Buat rilis uji dari penerbit lain dan dari penerbit yang sama
+        shell: bash
+        run: |
+          versi=$(node -p "require('./package.json').version")
+          IFS=. read -r ma mi pa <<<"$versi"
+          CSC_LINK="$RUNNER_TEMP/sertifikat/lain.pfx" CSC_KEY_PASSWORD="$SANDI_PFX" \
+            node scripts/buat-rilis-uji.mjs "$ma.$mi.$((pa + 2))" release-uji-lain
+          CSC_LINK="$RUNNER_TEMP/sertifikat/sah.pfx" CSC_KEY_PASSWORD="$SANDI_PFX" \
+            node scripts/buat-rilis-uji.mjs "$ma.$mi.$((pa + 1))" release-uji
+      - name: Aplikasi menolak penerbit lain dan menerima penerbit yang sama
+        run: node tests/e2e/tanda-tangan.mjs
+      - name: Simpan log kegagalan
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tanda-tangan-gagal
+          path: ${{ runner.temp }}/bd-ttd-*/logs
+          if-no-files-found: ignore

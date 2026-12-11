@@ -10,7 +10,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const versiPaket = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
 const [ma, mi, pa] = versiPaket.split(".").map(Number);
 const versi = process.argv[2] ?? `${ma}.${mi}.${pa + 1}`;
-const keluar = path.join(root, "release-uji");
+// Argumen kedua (opsional) menentukan folder keluaran; uji tanda tangan memakai dua rilis uji sekaligus.
+const keluar = path.resolve(root, process.argv[3] ?? "release-uji");
 const unpacked = path.join(root, "release", "win-unpacked");
 
 if (!existsSync(unpacked)) {

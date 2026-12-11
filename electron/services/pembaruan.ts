@@ -148,9 +148,11 @@ export class Pembaruan {
         versi: info.versi,
         pesan: /sha512|checksum|mismatch/i.test(pesan)
           ? "Paket pembaruan rusak atau tidak sah. Unduhan dibuang."
-          : POLA_OFFLINE.test(pesan)
-            ? "Koneksi terputus saat mengunduh."
-            : "Unduhan belum selesai.",
+          : /not signed by the application owner|publisherNames/i.test(pesan)
+            ? "Paket pembaruan tidak ditandatangani oleh penerbit BrinaDental dan tidak dipasang. Unduhan dibuang."
+            : POLA_OFFLINE.test(pesan)
+              ? "Koneksi terputus saat mengunduh."
+              : "Unduhan belum selesai.",
       });
     } finally {
       this.sibuk = false;

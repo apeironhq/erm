@@ -123,6 +123,24 @@ describe("alur pembaruan", () => {
     expect(await unduhRusak.p.siapkan()).toMatchObject({ jenis: "unduh-gagal" });
   });
 
+  it("paket dari penerbit lain ditolak dan tidak dinyatakan siap (F-01)", async () => {
+    const lain = buat({
+      unduh: async () => {
+        // Pesan asli electron-updater saat tanda tangan tidak cocok dengan publisherName aplikasi.
+        throw new Error(
+          "New version 0.0.2 is not signed by the application owner: publisherNames: BrinaDental, raw info: {}",
+        );
+      },
+    });
+    await lain.p.periksa(true);
+    expect(await lain.p.unduh()).toMatchObject({
+      jenis: "unduh-gagal",
+      pesan: expect.stringMatching(/tidak ditandatangani oleh penerbit BrinaDental/),
+    });
+    expect(await lain.p.siapkan()).toMatchObject({ jenis: "unduh-gagal" });
+    expect(lain.panggilan).toMatchObject({ backup: 0, pasang: 0 });
+  });
+
   it("backup gagal atau ruang disk kurang menunda instalasi (AC-22)", async () => {
     const gagal = buat({
       backupPraUpdate: async () => {
