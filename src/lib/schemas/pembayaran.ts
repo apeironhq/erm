@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseRupiah } from "../format";
+import { formatRupiah, parseRupiah } from "../format";
 import { JENIS_ITEM, METODE_BAYAR } from "../tagihan";
 import { isTanggalValid } from "../time";
 
@@ -76,6 +76,15 @@ export const pembayaranSchema = z
         ctx.addIssue({ code: "custom", path: ["potongan", "alasan"], message: "Alasan pengurangan wajib diisi" });
       potongan = { jenis: d.potongan.jenis, nilai, alasan: d.potongan.alasan };
     }
+    // Batas per tarif saja belum cukup: 100 rincian × 999 × tarif maksimal melampaui bilangan bulat aman JavaScript,
+    // sehingga total kehilangan presisi. Subtotal dihitung dengan BigInt dan dibatasi sama dengan nominal lain.
+    const subtotal = d.item.reduce((n, i) => n + BigInt(i.jumlah) * BigInt(i.tarif), 0n);
+    if (subtotal > BigInt(NOMINAL_MAKS))
+      ctx.addIssue({
+        code: "custom",
+        path: ["item"],
+        message: `Total rincian melebihi ${formatRupiah(NOMINAL_MAKS)}. Periksa jumlah dan tarif`,
+      });
     if (d.metode === "LAINNYA" && !d.metodeKeterangan)
       ctx.addIssue({ code: "custom", path: ["metodeKeterangan"], message: "Sebutkan metode pembayarannya" });
     return { ...d, potongan };

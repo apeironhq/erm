@@ -138,4 +138,31 @@ describe("skema tindakan dan pembayaran", () => {
     expect(p("1,5").success).toBe(false);
     expect(formatRupiah(0)).toBe("Rp0");
   });
+
+  it("total rincian dibatasi agar tidak kehilangan presisi (R-08)", () => {
+    const p = (jumlahItem: number, jumlah: string, tarif: string) =>
+      pembayaranSchema.safeParse({
+        item: Array.from({ length: jumlahItem }, (_, i) => ({
+          jenis: "LAINNYA",
+          masterTindakanId: null,
+          nama: `Biaya uji ${i + 1}`,
+          jumlah,
+          tarif,
+        })),
+        potongan: null,
+        metode: "TUNAI",
+        metodeKeterangan: "",
+        uangDiterima: "0",
+        tanggalBayar: "2026-11-29",
+        catatan: "",
+      });
+    // Kasus audit: 100 × 999 × Rp999.999.999.999 dulu menghasilkan subtotal yang meleset.
+    const ekstrem = p(100, "999", "999999999999");
+    expect(ekstrem.success).toBe(false);
+    expect(ekstrem.error?.issues.map((i) => i.path.join("."))).toContain("item");
+    // Tepat di batas masih sah; satu rupiah di atasnya ditolak.
+    expect(p(1, "1", "999999999999").success).toBe(true);
+    expect(p(3, "1", "333333333333").success).toBe(true);
+    expect(p(2, "1", "500000000000").success).toBe(false);
+  });
 });
