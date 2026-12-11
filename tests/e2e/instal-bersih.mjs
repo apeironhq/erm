@@ -5,7 +5,7 @@
 //   node tests/e2e/instal-bersih.mjs siapkan <versi>   setup, daftarkan pasien, buat draf pemeriksaan
 //   node tests/e2e/instal-bersih.mjs periksa <versi>   masuk, pastikan versi dan data dari langkah siapkan utuh
 import { existsSync } from "node:fs";
-import { mkdir, readdir } from "node:fs/promises";
+import { cp, mkdir, readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { _electron as electron } from "playwright";
@@ -34,6 +34,29 @@ async function cariExe() {
     if (existsSync(exe)) return exe;
   }
   throw new Error(`BrinaDental ERM.exe tidak ditemukan di ${akar}`);
+}
+
+// Dialog yang muncul sendiri (catatan pembaruan setelah update, peringatan ruang disk) menutupi halaman.
+// Judulnya dicatat agar terlihat di log, lalu ditutup.
+async function tutupDialog(page) {
+  await page.waitForTimeout(2500);
+  for (let i = 0; i < 3; i++) {
+    const d = page.getByRole("dialog");
+    if (!(await d.count())) return;
+    const judul =
+      (await d
+        .first()
+        .getByRole("heading")
+        .first()
+        .textContent()
+        .catch(() => null)) ?? "(tanpa judul)";
+    console.log(`  info  menutup dialog: ${judul.trim()}`);
+    await page.keyboard.press("Escape");
+    await d
+      .first()
+      .waitFor({ state: "detached", timeout: 5_000 })
+      .catch(() => {});
+  }
 }
 
 const exe = await cariExe();
@@ -71,6 +94,7 @@ try {
     await page.getByRole("button", { name: "Selesaikan setup" }).click();
     await page.waitForURL(/\/dashboard$/, { timeout: 60_000 });
     console.log("  ok    setup di folder data bawaan");
+    await tutupDialog(page);
 
     await page.goto(`${origin}/pasien/baru`);
     await page.getByLabel(/Nama lengkap/).fill(PASIEN);
@@ -97,8 +121,12 @@ try {
     await page.getByRole("button", { name: "Masuk" }).click();
     await page.waitForURL(/\/dashboard$/, { timeout: 60_000 });
     console.log("  ok    masuk dengan akun dari instalasi sebelumnya");
-    await page.goto(`${origin}/pasien?q=${encodeURIComponent("Instal Bersih")}`);
-    await page.locator("tbody tr", { hasText: PASIEN }).first().getByRole("link").first().click();
+    await tutupDialog(page);
+    await page.goto(`${origin}/pasien?q=instal`);
+    await page
+      .getByRole("link", { name: `Lihat ${PASIEN}` })
+      .first()
+      .click();
     await page.waitForURL(/\/pasien\/[0-9a-f-]{36}$/);
     await page.getByRole("link", { name: "Lanjutkan" }).first().click();
     await page.waitForURL(/\/rekam-medis\/[0-9a-f-]{36}/, { timeout: 30_000 });
@@ -112,6 +140,10 @@ try {
   console.error(`  GAGAL ${mode} ${versi}: ${err instanceof Error ? err.message.split("\n")[0] : err}`);
   await mkdir(folderGagal, { recursive: true });
   await page.screenshot({ path: path.join(folderGagal, `${mode}-${versi}.png`) }).catch(() => {});
+  // Log aplikasi hanya berisi data uji sintetis dari runner ini.
+  const log = path.join(process.env.LOCALAPPDATA ?? "", "BrinaDental", "logs");
+  if (existsSync(log))
+    await cp(log, path.join(folderGagal, `log-${mode}-${versi}`), { recursive: true }).catch(() => {});
 } finally {
   await app.close();
 }

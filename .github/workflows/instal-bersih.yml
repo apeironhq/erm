@@ -97,9 +97,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: instal-bersih-gagal
-          path: |
-            ${{ runner.temp }}/bd-instal-gagal
-            ~/AppData/Local/BrinaDental/logs
+          path: ${{ runner.temp }}/bd-instal-gagal
           if-no-files-found: ignore
 
   pembaruan:
@@ -150,7 +148,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pembaruan-installer-gagal
-          path: |
-            ${{ runner.temp }}/bd-instal-gagal
-            ~/AppData/Local/BrinaDental/logs
+          path: ${{ runner.temp }}/bd-instal-gagal
           if-no-files-found: ignore
