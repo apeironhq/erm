@@ -18,13 +18,15 @@ import {
 import { Alert } from "@/components/ui/feedback";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useJagaIsian } from "@/components/ui/jaga-isian";
+import { toast } from "@/components/ui/toast";
 import { kunciDiagnosis, POLA_KODE_DIAGNOSIS } from "@/lib/schemas/pemeriksaan";
 import { Textarea } from "@/components/ui/textarea";
 import type { DataWorkspace, DiagnosisItem, IsiWorkspace } from "./tipe";
 
 type Props = {
   isi: IsiWorkspace;
-  ubah: (patch: Partial<IsiWorkspace>) => void;
+  ubah: (patch: Partial<IsiWorkspace> | ((lama: IsiWorkspace) => Partial<IsiWorkspace>)) => void;
   sumberIcd: DataWorkspace["sumberIcd"];
   readOnly: boolean;
   error?: Record<string, string>;
@@ -104,10 +106,33 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
     ubah({ diagnosis: isi.diagnosis.map((d) => ({ ...d, peran: d.kunci === kunci ? "UTAMA" : "SEKUNDER" })) });
 
   const hapus = (kunci: string) => {
-    const sisa = isi.diagnosis.filter((d) => d.kunci !== kunci);
-    if (sisa.length && !sisa.some((d) => d.peran === "UTAMA")) sisa[0] = { ...sisa[0], peran: "UTAMA" };
-    ubah({ diagnosis: sisa });
+    const posisi = isi.diagnosis.findIndex((d) => d.kunci === kunci);
+    if (posisi < 0) return;
+    const dihapus = isi.diagnosis[posisi];
+    ubah((lama) => {
+      const sisa = lama.diagnosis.filter((d) => d.kunci !== kunci);
+      if (sisa.length && !sisa.some((d) => d.peran === "UTAMA")) sisa[0] = { ...sisa[0], peran: "UTAMA" };
+      return { diagnosis: sisa };
+    });
+    toast(`Diagnosis ${dihapus.kode ?? dihapus.nama} dihapus`, {
+      duration: 8000,
+      action: {
+        label: "Urungkan",
+        onClick: () =>
+          ubah((lama) => {
+            if (lama.diagnosis.some((d) => d.kunci === kunci)) return {};
+            // Diagnosis utama yang dikembalikan menjadi utama lagi; yang lain kembali sekunder.
+            const d = lama.diagnosis.map((x) => (dihapus.peran === "UTAMA" ? { ...x, peran: "SEKUNDER" as const } : x));
+            d.splice(Math.min(posisi, d.length), 0, dihapus);
+            return { diagnosis: d };
+          }),
+      },
+    });
   };
+  const jagaManual = useJagaIsian(
+    () => setDialogManual(null),
+    "Isian diagnosis akan hilang jika popup ditutup sekarang.",
+  );
 
   return (
     <div className="bertahap flex flex-col gap-5">
@@ -201,7 +226,10 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
           {isi.diagnosis.length === 0 ? (
             <p className="text-body text-muted-foreground">Belum ada diagnosis.</p>
           ) : (
-            <ol className="flex flex-col divide-y divide-border rounded-panel border border-border bg-surface">
+            <ol
+              data-daftar-diagnosis
+              className="flex flex-col divide-y divide-border rounded-panel border border-border bg-surface"
+            >
               {isi.diagnosis.map((d) => (
                 <li key={d.kunci} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
                   <span className="w-20 font-mono font-medium">{d.kode ?? "—"}</span>
@@ -241,17 +269,19 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
               ))}
             </ol>
           )}
-          <Dialog open={!!dialogManual} onOpenChange={(o) => !o && setDialogManual(null)}>
+          <Dialog open={!!dialogManual} onOpenChange={(o) => !o && jagaManual.mintaTutup()}>
             <DialogContent size="md">
               {dialogManual && (
                 <IsiDialogDiagnosisManual
                   edit={!!dialogManual.kunci}
                   awal={sedangDiubah ? { kode: sedangDiubah.kode ?? "", nama: sedangDiubah.nama } : undefined}
                   onSimpan={(kode, nama) => simpanManual(dialogManual.kunci, kode, nama)}
+                  onKotor={jagaManual.tandaiKotor}
                 />
               )}
             </DialogContent>
           </Dialog>
+          {jagaManual.konfirmasi}
         </section>
 
         <section className="flex flex-col rounded-panel border border-border bg-surface p-6">
@@ -280,13 +310,20 @@ function IsiDialogDiagnosisManual({
   edit,
   awal,
   onSimpan,
+  onKotor,
 }: {
   edit: boolean;
   awal?: { kode: string; nama: string };
   onSimpan: (kode: string | null, nama: string) => string | null;
+  onKotor: (kotor: boolean) => void;
 }) {
-  const [nama, setNama] = React.useState(awal?.nama ?? "");
-  const [kode, setKode] = React.useState(awal?.kode ?? "");
+  const [mula] = React.useState(() => ({ nama: awal?.nama ?? "", kode: awal?.kode ?? "" }));
+  const [nama, setNama] = React.useState(mula.nama);
+  const [kode, setKode] = React.useState(mula.kode);
+  React.useEffect(() => {
+    onKotor(nama !== mula.nama || kode !== mula.kode);
+    return () => onKotor(false);
+  }, [nama, kode, mula, onKotor]);
   const [err, setErr] = React.useState<{ nama?: string; kode?: string }>({});
 
   return (

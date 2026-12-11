@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { Client } from "pg";
 import { freePort, sleep } from "./net";
+import { putarLog } from "./putar-log";
 
 export const DB_USER = "brinadental";
 const MAKS_PERCOBAAN_START = 3;
@@ -160,6 +161,8 @@ export class PostgresService {
   private async startSekali(port?: number): Promise<{ code: number; output: string }> {
     // Pemulihan memakai port yang sama agar koneksi aplikasi yang sudah terbuka tersambung kembali.
     this.port = port ?? (await freePort());
+    // Server belum berjalan, jadi berkas log PostgreSQL belum dipegang dan aman diputar.
+    putarLog(this.opts.logFile);
     const keluaran = path.join(path.dirname(this.opts.logFile), "pg_ctl-start.log");
     const fd = openSync(keluaran, "w");
     try {

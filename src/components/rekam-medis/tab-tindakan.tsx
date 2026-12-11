@@ -17,8 +17,10 @@ import {
 } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useJagaIsian } from "@/components/ui/jaga-isian";
 import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { toast } from "@/components/ui/toast";
 import { formatRupiah } from "@/lib/format";
 import { isFdiValid } from "@/lib/odontogram";
 import type { MasterTindakanItem } from "@/server/master/tindakan";
@@ -63,12 +65,18 @@ function DialogTindakan({
   awal: FormTindakan | null;
   onSimpan: (f: FormTindakan) => void;
 }) {
+  const jaga = useJagaIsian(onTutup, "Isian tindakan akan hilang jika popup ditutup sekarang.");
   return (
-    <Dialog open={!!buka} onOpenChange={(o) => !o && onTutup()}>
-      <DialogContent size="md">
-        {buka && <IsiDialogTindakan buka={buka} master={master} awal={awal} onSimpan={onSimpan} />}
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={!!buka} onOpenChange={(o) => !o && jaga.mintaTutup()}>
+        <DialogContent size="md">
+          {buka && (
+            <IsiDialogTindakan buka={buka} master={master} awal={awal} onSimpan={onSimpan} onKotor={jaga.tandaiKotor} />
+          )}
+        </DialogContent>
+      </Dialog>
+      {jaga.konfirmasi}
+    </>
   );
 }
 
@@ -77,15 +85,23 @@ function IsiDialogTindakan({
   master,
   awal,
   onSimpan,
+  onKotor,
 }: {
   buka: ModeDialog;
   master: MasterTindakanItem[];
   awal: FormTindakan | null;
   onSimpan: (f: FormTindakan) => void;
+  onKotor: (kotor: boolean) => void;
 }) {
-  const [f, setF] = React.useState<FormTindakan>(
-    awal ?? { masterTindakanId: null, nama: "", jumlah: "1", gigiFdi: "", memerlukanConsent: null },
+  const [mula] = React.useState<FormTindakan>(
+    () => awal ?? { masterTindakanId: null, nama: "", jumlah: "1", gigiFdi: "", memerlukanConsent: null },
   );
+  const [f, setF] = React.useState<FormTindakan>(mula);
+  React.useEffect(() => {
+    const k = Object.keys(mula) as (keyof FormTindakan)[];
+    onKotor(k.some((x) => f[x] !== mula[x]));
+    return () => onKotor(false);
+  }, [f, mula, onKotor]);
   const [err, setErr] = React.useState<Record<string, string>>({});
   const edit = buka.kunci !== null;
   const set = (patch: Partial<FormTindakan>) => setF((v) => ({ ...v, ...patch }));
@@ -222,7 +238,7 @@ export function TabTindakan({
   error,
 }: {
   isi: IsiWorkspace;
-  ubah: (patch: Partial<IsiWorkspace>) => void;
+  ubah: (patch: Partial<IsiWorkspace> | ((lama: IsiWorkspace) => Partial<IsiWorkspace>)) => void;
   master: MasterTindakanItem[];
   readOnly: boolean;
   error?: Record<string, string>;
@@ -238,6 +254,26 @@ export function TabTindakan({
       ubah({ tindakan: [...daftar, { ...f, kunci: kunciBaru() }] });
     }
     setBuka(null);
+  };
+
+  const hapus = (kunci: string) => {
+    const posisi = daftar.findIndex((t) => t.kunci === kunci);
+    if (posisi < 0) return;
+    const dihapus = daftar[posisi];
+    ubah((lama) => ({ tindakan: lama.tindakan.filter((t) => t.kunci !== kunci) }));
+    toast(`${dihapus.nama || "Tindakan"} dihapus`, {
+      duration: 8000,
+      action: {
+        label: "Urungkan",
+        onClick: () =>
+          ubah((lama) => {
+            if (lama.tindakan.some((t) => t.kunci === kunci)) return {};
+            const t = [...lama.tindakan];
+            t.splice(Math.min(posisi, t.length), 0, dihapus);
+            return { tindakan: t };
+          }),
+      },
+    });
   };
 
   return (
@@ -316,7 +352,7 @@ export function TabTindakan({
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`Hapus ${label}`}
-                          onClick={() => ubah({ tindakan: daftar.filter((x) => x.kunci !== t.kunci) })}
+                          onClick={() => hapus(t.kunci)}
                         >
                           <Trash2 />
                         </Button>

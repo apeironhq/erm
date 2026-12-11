@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { paths } from "./paths";
+import { putarLog } from "./services/putar-log";
 
 let ready = false;
 let galatTercatat = false;
@@ -26,6 +27,7 @@ export function log(scope: string, message: string) {
   try {
     if (!ready) {
       mkdirSync(paths.logs, { recursive: true });
+      putarLog(file);
       ready = true;
     }
     appendFileSync(file, line);

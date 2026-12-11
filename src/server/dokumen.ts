@@ -2,8 +2,10 @@ import "server-only";
 import { susunRantai } from "@/lib/consent";
 import { JENIS_DOKUMEN, namaBerkasDokumen, type JenisDokumen } from "@/lib/dokumen";
 import { daftarDokumenPemeriksaan } from "@/lib/menu-dokumen";
+import { tanggalKey } from "@/lib/time";
 import { tulisAudit } from "./audit";
 import { catatLaporan, infoLaporan } from "./ekspor/laporan";
+import { zonaPraktik } from "./ekspor/service";
 import { tandaTanganConsent } from "./consent/service";
 import { db } from "./db";
 import { dariTanggal } from "./pasien/service";
@@ -222,8 +224,10 @@ export async function infoPratinjau(
 ): Promise<InfoPratinjau | null> {
   const judul = JENIS_DOKUMEN[jenis].judul;
   const cakupan = JENIS_DOKUMEN[jenis].cakupan;
-  const hariIni = new Date().toISOString().slice(0, 10);
   if (cakupan === "laporan") return infoLaporan(id);
+  // Tanggal di nama berkas mengikuti zona praktik, bukan UTC, agar dokumen pagi hari tidak bertanggal kemarin.
+  const zona = await zonaPraktik();
+  const hariIni = tanggalKey(new Date(), zona);
   if (cakupan === "pasien") {
     const p = await db.pasien.findUnique({ where: { id }, select: { nama: true, nomorRm: true } });
     if (!p) return null;
@@ -252,7 +256,7 @@ export async function infoPratinjau(
     },
   });
   if (!p) return null;
-  const tanggal = p.waktuKunjungan.toISOString().slice(0, 10);
+  const tanggal = tanggalKey(p.waktuKunjungan, zona);
   const kosongBayar = jenis === "pembayaran" && !p.pembayaran;
   const batalTertutup = p.status === "BATAL" && jenis !== "rekam-medis" && jenis !== "consent";
   return {

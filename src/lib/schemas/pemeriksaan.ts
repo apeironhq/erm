@@ -96,6 +96,17 @@ export const drafSchema = z
     if (v.diagnosis.filter((d) => d.peran === "UTAMA").length > 1) {
       ctx.addIssue({ code: "custom", path: ["diagnosis"], message: "Hanya satu diagnosis utama" });
     }
+    // Dibandingkan dengan tanggal UTC kunjungan: untuk zona Indonesia (UTC+7 s.d. +9) tanggal itu tidak pernah
+    // lebih lambat dari tanggal lokal, jadi kontrol pada hari kunjungan tidak pernah ditolak.
+    const kontrol = v.tindakLanjut.tanggalKontrol;
+    const kunjungan = Date.parse(v.waktuKunjungan);
+    if (kontrol && !Number.isNaN(kunjungan) && kontrol < new Date(kunjungan).toISOString().slice(0, 10)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["tindakLanjut", "tanggalKontrol"],
+        message: "Tanggal kontrol tidak boleh sebelum tanggal kunjungan",
+      });
+    }
   });
 
 export type DrafInput = z.input<typeof drafSchema>;

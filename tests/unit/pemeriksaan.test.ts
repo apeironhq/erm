@@ -81,6 +81,25 @@ describe("skema draf pemeriksaan", () => {
         .success,
     ).toBe(false);
   });
+
+  it("tanggal kontrol tidak boleh sebelum tanggal kunjungan", () => {
+    const dengan = (tanggalKontrol: string) =>
+      drafSchema.safeParse({ ...draf, tindakLanjut: { tidakAda: false, instruksi: "", tanggalKontrol } });
+    const r = dengan("2026-11-28");
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.path).toEqual(["tindakLanjut", "tanggalKontrol"]);
+    // Kunjungan 2026-11-29 09.30 WIB: kontrol pada hari yang sama dan sesudahnya diterima.
+    expect(dengan("2026-11-29").success).toBe(true);
+    expect(dengan("2026-12-06").success).toBe(true);
+    // Kunjungan dini hari WIB (masih tanggal sebelumnya di UTC) tidak menolak kontrol hari itu.
+    expect(
+      drafSchema.safeParse({
+        ...draf,
+        waktuKunjungan: "2026-11-29T18:30:00.000Z",
+        tindakLanjut: { tidakAda: false, instruksi: "", tanggalKontrol: "2026-11-30" },
+      }).success,
+    ).toBe(true);
+  });
 });
 
 describe("importer ICD-10", () => {

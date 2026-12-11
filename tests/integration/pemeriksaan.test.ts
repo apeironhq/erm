@@ -30,7 +30,7 @@ function draf(patch: Partial<DrafInput> = {}) {
     rencanaPerawatan: "Rencana sintetis",
     riwayatDikonfirmasi: true,
     diagnosis: [],
-    tindakLanjut: { tidakAda: false, instruksi: "Instruksi sintetis", tanggalKontrol: "2026-12-10" },
+    tindakLanjut: { tidakAda: false, instruksi: "Instruksi sintetis", tanggalKontrol: "2099-12-10" },
     tindakan: [],
     ...patch,
   });
@@ -126,7 +126,7 @@ describe("menyimpan draf", () => {
       [icd[0].kode, "UTAMA"],
       [icd[1].kode, "SEKUNDER"],
     ]);
-    expect(w?.versiTampil.tindakLanjut?.tanggalKontrol).toBe("2026-12-10");
+    expect(w?.versiTampil.tindakLanjut?.tanggalKontrol).toBe("2099-12-10");
     expect(w?.versiTampil.riwayatDikonfirmasiAt).toBeTruthy();
     await expect(svc.simpanDraf(id, 1, draf())).rejects.toThrow(/diubah di tempat lain/);
     const r2 = await svc.simpanDraf(

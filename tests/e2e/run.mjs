@@ -736,8 +736,11 @@ try {
     await dm.getByLabel("Nama diagnosis").fill("Diagnosis manual sintetis");
     await dm.getByRole("button", { name: "Simpan" }).click();
     await dm.waitFor({ state: "detached" });
-    assert((await page.locator("ol li").count()) === 1, "mengubah diagnosis manual menambah baris baru");
-    const baris = page.locator("ol li", { hasText: "Diagnosis manual sintetis" });
+    assert(
+      (await page.locator("[data-daftar-diagnosis] > li").count()) === 1,
+      "mengubah diagnosis manual menambah baris baru",
+    );
+    const baris = page.locator("[data-daftar-diagnosis] > li", { hasText: "Diagnosis manual sintetis" });
     await baris.getByText("Manual", { exact: true }).waitFor();
     // Simpan otomatis menulis diagnosis manual tanpa sumber referensi dan dengan kode huruf besar.
     const jumlahManual = async () =>
@@ -750,8 +753,41 @@ try {
     for (let i = 0; i < 60 && (await jumlahManual()) !== 1; i++) await page.waitForTimeout(250);
     assert((await jumlahManual()) === 1, "diagnosis manual tidak tersimpan ke database");
     assert((await baris.getByText("Z99.9").count()) === 1, "kode diagnosis manual tidak tampil dalam huruf besar");
+    // Isian popup yang sudah diketik tidak hilang karena Escape; konfirmasi muncul lebih dulu.
+    await page.getByRole("button", { name: "Tulis diagnosis manual" }).click();
+    dm = page.locator("[data-diagnosis-manual]");
+    await dm.getByLabel("Nama diagnosis").fill("Diagnosis belum disimpan");
+    await page.keyboard.press("Escape");
+    const tanya = page.locator("[data-konfirmasi-buang]");
+    await tanya.getByRole("heading", { name: "Perubahan belum disimpan" }).waitFor();
+    await tanya.getByRole("button", { name: "Lanjutkan mengisi" }).click();
+    await tanya.waitFor({ state: "detached" });
+    assert(
+      (await dm.getByLabel("Nama diagnosis").inputValue()) === "Diagnosis belum disimpan",
+      "isian diagnosis hilang setelah memilih lanjutkan mengisi",
+    );
+    await page.keyboard.press("Escape");
+    await tanya.getByRole("button", { name: "Tutup tanpa menyimpan" }).click();
+    await dm.waitFor({ state: "detached" });
+    assert(
+      (await page.locator("[data-daftar-diagnosis] > li").count()) === 1,
+      "menutup tanpa menyimpan menambah diagnosis",
+    );
+    // Popup tanpa perubahan tetap langsung tertutup.
+    await page.getByRole("button", { name: "Tulis diagnosis manual" }).click();
+    await dm.waitFor();
+    await page.keyboard.press("Escape");
+    await dm.waitFor({ state: "detached" });
+    assert((await tanya.count()) === 0, "konfirmasi muncul padahal isian tidak berubah");
+    // Hapus bisa diurungkan dari notifikasi.
     await page.getByRole("button", { name: "Hapus diagnosis Z99.9" }).click();
-    assert((await page.locator("ol li").count()) === 0, "diagnosis manual tidak terhapus");
+    assert((await page.locator("[data-daftar-diagnosis] > li").count()) === 0, "diagnosis manual tidak terhapus");
+    await page.getByRole("button", { name: "Urungkan" }).click();
+    await baris.waitFor();
+    for (let i = 0; i < 60 && (await jumlahManual()) !== 1; i++) await page.waitForTimeout(250);
+    assert((await jumlahManual()) === 1, "urungkan hapus diagnosis tidak tersimpan");
+    await page.getByRole("button", { name: "Hapus diagnosis Z99.9" }).click();
+    assert((await page.locator("[data-daftar-diagnosis] > li").count()) === 0, "diagnosis manual tidak terhapus");
     // Tunggu simpan otomatis agar langkah berikutnya tidak memuat ulang di tengah penyimpanan.
     for (let i = 0; i < 60 && (await jumlahManual()) !== 0; i++) await page.waitForTimeout(250);
     assert((await jumlahManual()) === 0, "penghapusan diagnosis manual tidak tersimpan");
@@ -783,7 +819,7 @@ try {
       await page.getByRole("option").first().waitFor();
       await page.getByRole("option").first().click();
     }
-    const daftar = page.locator("ol li");
+    const daftar = page.locator("[data-daftar-diagnosis] > li");
     assert((await daftar.count()) === 2, `${await daftar.count()} diagnosis tampil`);
     await page.getByRole("button", { name: "Jadikan utama" }).click();
     await page.getByLabel("Rencana perawatan").fill("Rencana sintetis: evaluasi ulang");
@@ -804,13 +840,16 @@ try {
   await step("pemeriksaan: tindak lanjut dan Ctrl+S", async () => {
     await page.getByRole("tab", { name: "Tindak Lanjut" }).click();
     await page.getByLabel("Instruksi dan rekomendasi").fill("Kontrol tambalan sintetis");
-    await page.locator("#tanggalKontrol").fill("10/12/2026");
+    await page.locator("#tanggalKontrol").fill("01/01/2020");
+    await page.locator("#tanggalKontrol").press("Tab");
+    await page.getByText("Tanggal kontrol tidak boleh sebelum tanggal kunjungan").waitFor();
+    await page.locator("#tanggalKontrol").fill("10/12/2099");
     await page.locator("#tanggalKontrol").press("Tab");
     await page.keyboard.press("Control+S");
     await tunggaTersimpan();
     const v = await versiAktif();
     assert(
-      v.instruksi === "Kontrol tambalan sintetis" && v.tanggal_kontrol === "2026-12-10",
+      v.instruksi === "Kontrol tambalan sintetis" && v.tanggal_kontrol === "2099-12-10",
       `tindak lanjut ${JSON.stringify(v)}`,
     );
   });
@@ -849,7 +888,7 @@ try {
     );
     await page.getByRole("tab", { name: "Tindak Lanjut" }).click();
     await page.getByText("Kontrol tambalan sintetis").waitFor();
-    await page.getByText("Kontrol: 10 Desember 2026").waitFor();
+    await page.getByText("Kontrol: 10 Desember 2099").waitFor();
     await page.screenshot({ path: path.join(evidence, "t4-tindak-lanjut.png") });
   });
 
@@ -1396,6 +1435,16 @@ try {
     await page.getByRole("option", { name: "Tidak perlu" }).click();
     await dt.getByRole("button", { name: "Simpan" }).click();
     await dt.waitFor({ state: "detached" });
+    // Tindakan yang terhapus tanpa sengaja kembali ke posisi semula lewat Urungkan.
+    const barisTindakan = page.locator("[data-tindakan]");
+    await page.getByRole("button", { name: "Hapus Tindakan sintetis A (data uji)" }).click();
+    assert((await barisTindakan.count()) === 1, "tindakan tidak terhapus");
+    await page.getByRole("button", { name: "Urungkan" }).click();
+    await barisTindakan.nth(1).waitFor();
+    assert(
+      (await barisTindakan.first().textContent()).includes("Tindakan sintetis A"),
+      "urungkan tidak mengembalikan tindakan ke posisi semula",
+    );
     await page.getByRole("button", { name: "Simpan draf" }).click();
     await tunggaTersimpan();
     const rows = await sql(
@@ -2946,7 +2995,7 @@ try {
       (await page.getByLabel("Objektif").inputValue()) === "Temuan terakhir sebelum mati paksa (sintetis)",
       "isian terakhir hilang setelah mati paksa",
     );
-    assert((await page.locator("ol li").count()) === 2, "diagnosis hilang setelah mulai ulang");
+    assert((await page.locator("[data-daftar-diagnosis] > li").count()) === 2, "diagnosis hilang setelah mulai ulang");
     await tunggaTersimpan();
   });
   const pgCtl = (args) =>

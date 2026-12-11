@@ -138,9 +138,9 @@ export function Workspace({ data }: { data: DataWorkspace }) {
   }, [daftarkan, data.isi]);
 
   const ubah = React.useCallback(
-    (patch: Partial<IsiWorkspace>) => {
+    (patch: Partial<IsiWorkspace> | ((lama: IsiWorkspace) => Partial<IsiWorkspace>)) => {
       setIsi((lama) => {
-        const baru = { ...lama, ...patch };
+        const baru = { ...lama, ...(typeof patch === "function" ? patch(lama) : patch) };
         kirim(baru);
         return baru;
       });
