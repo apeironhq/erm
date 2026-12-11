@@ -231,6 +231,7 @@ model Pemeriksaan {
   @@unique([pasienId, nomorKunjungan])
   @@index([status, waktuKunjungan])
   @@index([pasienId, waktuKunjungan])
+  @@index([waktuKunjungan(sort: Desc)])
   @@map("pemeriksaan")
 }
 
