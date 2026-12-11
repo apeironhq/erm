@@ -9,12 +9,11 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/feedback";
 import { KepalaTabel, SelPasien } from "@/components/ui/identitas";
 import { BarisRingkasan } from "@/components/ui/ringkasan";
-import { db } from "@/server/db";
 import { seriPasienBaru } from "@/server/statistik";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { JENIS_KELAMIN } from "@/lib/schemas/pasien";
 import { formatUmur, hitungUmur, ZONA_DEFAULT } from "@/lib/time";
-import { cariPasien, jumlahPasien } from "@/server/pasien/service";
+import { cariPasien, statistikPasien } from "@/server/pasien/service";
 import { profilPraktik } from "@/server/profil";
 
 export type ParamDaftarPasien = { q?: string; status?: string; setelah?: string; cari?: string };
@@ -35,15 +34,13 @@ export async function HalamanDaftarPasien({ sp }: { sp: ParamDaftarPasien }) {
   const awalBulan = new Date();
   awalBulan.setDate(1);
   awalBulan.setHours(0, 0, 0, 0);
-  const [hasil, jumlah, profil, alergi, belumTahu, baru, seriBaru] = await Promise.all([
+  const [hasil, jumlah, profil, seriBaru] = await Promise.all([
     cariPasien({ q, status, cursor }),
-    jumlahPasien(),
+    statistikPasien(awalBulan),
     profilPraktik(),
-    db.pasien.count({ where: { aktif: true, alergiStatus: "ADA" } }),
-    db.pasien.count({ where: { aktif: true, alergiStatus: "BELUM_DIKETAHUI" } }),
-    db.pasien.count({ where: { createdAt: { gte: awalBulan } } }),
     seriPasienBaru(),
   ]);
+  const { alergi, belumTahu, baru } = jumlah;
   const zona = profil?.zonaWaktu ?? ZONA_DEFAULT;
   const sekarang = new Date();
   const tautanBerikutnya = (id: string) => {

@@ -333,7 +333,18 @@ export async function daftarJenisPasien() {
   return db.masterJenisPasien.findMany({ where: { aktif: true }, orderBy: [{ urutan: "asc" }, { nama: "asc" }] });
 }
 
-export async function jumlahPasien() {
-  const [aktif, total] = await Promise.all([db.pasien.count({ where: { aktif: true } }), db.pasien.count()]);
-  return { aktif, total };
+/**
+ * Semua hitungan kartu Data Pasien dalam satu kali baca tabel (PERFORMANCE_AUDIT P3); sebelumnya lima COUNT
+ * terpisah yang masing-masing membaca seluruh tabel pasien. Definisinya sama: alergi dan "belum diketahui"
+ * hanya dari pasien aktif, "baru" dihitung dari semua pasien sejak `sejak`.
+ */
+export async function statistikPasien(sejak: Date) {
+  const [r] = await db.$queryRaw<{ aktif: number; total: number; alergi: number; belumTahu: number; baru: number }[]>`
+    SELECT count(*) FILTER (WHERE aktif)::int AS aktif,
+      count(*)::int AS total,
+      count(*) FILTER (WHERE aktif AND alergi_status = 'ADA')::int AS alergi,
+      count(*) FILTER (WHERE aktif AND alergi_status = 'BELUM_DIKETAHUI')::int AS "belumTahu",
+      count(*) FILTER (WHERE created_at >= ${sejak})::int AS baru
+    FROM pasien`;
+  return r!;
 }

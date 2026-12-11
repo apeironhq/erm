@@ -142,6 +142,7 @@ model Pasien {
 
   @@index([aktif, nama])
   @@index([tanggalLahir])
+  @@index([createdAt])
   @@map("pasien")
 }
 
