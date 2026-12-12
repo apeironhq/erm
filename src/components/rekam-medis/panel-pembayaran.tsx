@@ -1433,9 +1433,11 @@ export async function cetakOtomatis(pemeriksaanId: string) {
       await aksiCatatDokumen("pembayaran", pemeriksaanId, "cetak", null);
       toast.success(`Struk dicetak ke ${r.perangkat ?? "printer bawaan"}`);
     } else {
-      toast.error(`Struk belum tercetak${r.alasan ? `: ${r.alasan}` : ""}. Cetak ulang dari tombol Cetak struk.`);
+      toast.error(
+        `Struk belum tercetak${r.alasan ? `: ${r.alasan}` : ""}. Cetak ulang dari tombol Lihat & cetak struk.`,
+      );
     }
   } catch {
-    toast.error("Struk belum tercetak. Cetak ulang dari tombol Cetak struk.");
+    toast.error("Struk belum tercetak. Cetak ulang dari tombol Lihat & cetak struk.");
   }
 }
