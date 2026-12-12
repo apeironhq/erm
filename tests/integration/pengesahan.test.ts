@@ -8,6 +8,10 @@ import { drafConsentSchema } from "@/lib/schemas/consent";
 import { pembayaranSchema } from "@/lib/schemas/pembayaran";
 import { pasienSchema } from "@/lib/schemas/pasien";
 import { drafSchema, type DrafInput } from "@/lib/schemas/pemeriksaan";
+import { tanggalKey, ZONA_DEFAULT } from "@/lib/time";
+
+// Tanggal kontrol relatif terhadap hari ini agar uji tidak kedaluwarsa (tanggal tetap gagal setelah lewat).
+const KONTROL = tanggalKey(new Date(Date.now() + 14 * 86_400_000), ZONA_DEFAULT);
 
 let url: string;
 let pem: typeof import("@/server/pemeriksaan/service");
@@ -286,7 +290,7 @@ describe("koreksi (AC-14)", () => {
     const { id, revisi } = await periksa({
       subjektif: "Subjektif asli",
       tindakan: [{ masterTindakanId: null, nama: "Tindakan K", jumlah: "1", gigiFdi: "", memerlukanConsent: false }],
-      tindakLanjut: { tidakAda: false, instruksi: "Kontrol", tanggalKontrol: "2026-12-20" },
+      tindakLanjut: { tidakAda: false, instruksi: "Kontrol", tanggalKontrol: KONTROL },
     });
     await odo.pilihDentisi(id, "PERMANEN");
     await odo.tambahTemuan(id, { fdi: 36, permukaan: "O_I", kondisiId: kondisi, catatan: null });
@@ -300,7 +304,7 @@ describe("koreksi (AC-14)", () => {
     const w = await pem.ambilWorkspace(id);
     expect(w?.versiTampil.id).toBe(k.id);
     expect(w?.versiTampil.tindakan.map((t) => t.nama)).toEqual(["Tindakan K"]);
-    expect(w?.versiTampil.tindakLanjut?.tanggalKontrol).toBe("2026-12-20");
+    expect(w?.versiTampil.tindakLanjut?.tanggalKontrol).toBe(KONTROL);
     expect((await odo.ambilOdontogram(k.id)).temuan).toHaveLength(1);
     expect((await aktif(id)).v).toBe(v1);
 
@@ -318,7 +322,7 @@ describe("koreksi (AC-14)", () => {
         subjektif: "Subjektif koreksi",
         waktuKunjungan: w0!.waktuKunjungan.toISOString(),
         tindakan: [{ masterTindakanId: null, nama: "Tindakan K", jumlah: "1", gigiFdi: "", memerlukanConsent: false }],
-        tindakLanjut: { tidakAda: false, instruksi: "Kontrol", tanggalKontrol: "2026-12-20" },
+        tindakLanjut: { tidakAda: false, instruksi: "Kontrol", tanggalKontrol: KONTROL },
       }),
     );
     expect((await sah.perbandinganKoreksi(id))?.map((p) => p.bagian)).toEqual(["Subjektif"]);

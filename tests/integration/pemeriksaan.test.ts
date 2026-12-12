@@ -4,6 +4,7 @@ import { entriSintetis, importIcd10 } from "../../scripts/icd10.mjs";
 import { siapkanDatabase } from "../support/db";
 import { pasienSchema } from "@/lib/schemas/pasien";
 import { drafSchema, type DrafInput } from "@/lib/schemas/pemeriksaan";
+import { tanggalKey, ZONA_DEFAULT } from "@/lib/time";
 
 let url: string;
 type Svc = typeof import("@/server/pemeriksaan/service");
@@ -211,19 +212,21 @@ describe("menyimpan draf", () => {
   });
 
   it("tindak lanjut sebelumnya tampil pada kunjungan berikutnya", async () => {
+    // Relatif terhadap hari ini: tanggal tetap membuat uji gagal begitu kunjungan "10 hari lalu" melewatinya.
+    const kontrolLama = tanggalKey(new Date(Date.now() - 3 * 86_400_000), ZONA_DEFAULT);
     const lama = await svc.buatPemeriksaan(pasienId, "permintaan-uji-0020");
     await svc.simpanDraf(
       lama.id,
       1,
       draf({
         waktuKunjungan: new Date(Date.now() - 10 * 86_400_000).toISOString(),
-        tindakLanjut: { tidakAda: false, instruksi: "Kontrol tambalan", tanggalKontrol: "2026-12-01" },
+        tindakLanjut: { tidakAda: false, instruksi: "Kontrol tambalan", tanggalKontrol: kontrolLama },
       }),
     );
     const baru = await svc.buatPemeriksaan(pasienId, "permintaan-uji-0021");
     const w = await svc.ambilWorkspace(baru.id);
     expect(
-      w?.tindakLanjutSebelumnya.some((t) => t.instruksi === "Kontrol tambalan" && t.tanggalKontrol === "2026-12-01"),
+      w?.tindakLanjutSebelumnya.some((t) => t.instruksi === "Kontrol tambalan" && t.tanggalKontrol === kontrolLama),
     ).toBe(true);
   });
 });
