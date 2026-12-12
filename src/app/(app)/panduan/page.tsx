@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
+import { cn } from "@/lib/cn";
 
 type Bagian = { id: string; judul: string; ikon: LucideIcon; isi: React.ReactNode };
 
@@ -214,43 +215,52 @@ const BAGIAN: Bagian[] = [
   },
 ];
 
-export default function PanduanPage() {
+export default async function PanduanPage({ searchParams }: { searchParams: Promise<{ bagian?: string }> }) {
+  const { bagian: diminta } = await searchParams;
+  // Seperti Pengaturan: satu bagian per tampilan, dipilih dari daftar di samping lewat ?bagian=.
+  const b = BAGIAN.find((x) => x.id === diminta) ?? BAGIAN[0];
   return (
     <>
       <PageHeader
         title="Panduan"
         description="Ringkasan cara memakai BrinaDental ERM, dari penyiapan sampai pemulihan data."
       />
-      <div className="grid items-start gap-6 xl:grid-cols-[220px_minmax(0,1fr)]">
-        <nav aria-label="Isi panduan" className="flex flex-col gap-1 xl:sticky xl:top-0">
-          {BAGIAN.map((b) => (
-            <a
-              key={b.id}
-              href={`#${b.id}`}
-              className="flex items-center gap-2.5 rounded-field px-3 py-2 text-body text-muted-foreground transition-colors duration-150 hover:bg-surface-hover hover:text-foreground"
-            >
-              <b.ikon aria-hidden className="size-4 shrink-0" />
-              {b.judul}
-            </a>
-          ))}
+      <div className="grid gap-6 md:grid-cols-[248px_minmax(0,1fr)]">
+        <nav
+          aria-label="Isi panduan"
+          className="flex flex-wrap gap-1 rounded-panel border border-border bg-surface p-3 md:sticky md:top-0 md:flex-col md:self-start"
+        >
+          {BAGIAN.map((x) => {
+            const pilih = x.id === b.id;
+            return (
+              <Link
+                key={x.id}
+                href={`/panduan?bagian=${x.id}`}
+                aria-current={pilih ? "page" : undefined}
+                className={cn(
+                  "flex min-h-11 items-center gap-3 rounded-full px-3.5 py-2 text-body font-medium transition-colors",
+                  pilih
+                    ? "bg-primary-fill text-primary-on"
+                    : "text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                )}
+              >
+                <x.ikon aria-hidden className="size-[18px] shrink-0" />
+                {x.judul}
+              </Link>
+            );
+          })}
         </nav>
-        <div className="flex max-w-3xl flex-col gap-5">
-          {BAGIAN.map((b) => (
-            <section
-              key={b.id}
-              id={b.id}
-              aria-labelledby={`judul-${b.id}`}
-              className="scroll-mt-6 rounded-panel border border-border bg-surface p-6"
-            >
-              <h2 id={`judul-${b.id}`} className="mb-4 flex items-center gap-3 text-panel font-semibold">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-[12px] bg-surface-selected text-primary-text">
-                  <b.ikon aria-hidden className="size-4" />
-                </span>
-                {b.judul}
-              </h2>
-              <div className="flex flex-col gap-3 text-body leading-relaxed">{b.isi}</div>
-            </section>
-          ))}
+        <div className="flex min-w-0 flex-col gap-5">
+          <section
+            aria-labelledby={`judul-${b.id}`}
+            className="flex flex-col gap-6 rounded-panel border border-border bg-surface p-6 lg:p-7"
+          >
+            <h2 id={`judul-${b.id}`} className="text-section font-semibold tracking-[-0.01em]">
+              {b.judul}
+            </h2>
+            {/* Lebar baris dibatasi agar teks panjang tetap nyaman dibaca, sementara kartu mengisi lebar seperti Pengaturan. */}
+            <div className="flex max-w-[75ch] flex-col gap-3 text-body leading-relaxed">{b.isi}</div>
+          </section>
           <p className="flex items-center gap-2 text-caption text-muted-foreground">
             <BookOpen aria-hidden className="size-3.5" /> Panduan ini mengikuti versi aplikasi yang terpasang.
           </p>

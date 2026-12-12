@@ -322,8 +322,22 @@ try {
     await page.getByRole("link", { name: "Panduan" }).click();
     await page.waitForURL((u) => new URL(u).pathname === "/panduan");
     await page.getByRole("heading", { name: "Panduan", level: 1 }).waitFor();
-    for (const judul of ["Persyaratan perangkat", "Penyiapan pertama", "Pemeriksaan harian", "Backup dan pemulihan"])
+    // Satu bagian per tampilan seperti Pengaturan: bagian pertama terbuka, bagian lain dipilih dari daftar isi.
+    await page.getByRole("heading", { name: "Persyaratan perangkat", level: 2 }).waitFor();
+    const isi = page.getByRole("navigation", { name: "Isi panduan" });
+    for (const judul of ["Penyiapan pertama", "Pemeriksaan harian", "Backup dan pemulihan"]) {
+      await isi.getByRole("link", { name: judul }).click();
+      await page.waitForURL((u) => new URL(u).searchParams.get("bagian") !== null);
       await page.getByRole("heading", { name: judul, level: 2 }).waitFor();
+      assert(
+        (await page.locator("main").getByRole("heading", { level: 2 }).count()) === 1,
+        `lebih dari satu bagian tampil di ${judul}`,
+      );
+      assert(
+        (await isi.getByRole("link", { name: judul }).getAttribute("aria-current")) === "page",
+        `${judul} tidak ditandai aktif`,
+      );
+    }
     await page.goto(`${origin}/pengaturan?bagian=tentang`);
     await page.getByRole("link", { name: "Buka panduan" }).click();
     await page.waitForURL((u) => new URL(u).pathname === "/panduan");
