@@ -6,6 +6,7 @@ import { tanggalKey, ZONA_DEFAULT } from "@/lib/time";
 import { tulisAudit } from "../audit";
 import { db } from "../db";
 import { profilPraktik } from "../profil";
+import { polaLiteral } from "@/lib/cari";
 
 type Tx = Prisma.TransactionClient;
 
@@ -279,7 +280,11 @@ export function wherePasien(f: Pick<FilterPasien, "q" | "status">) {
     where.nik = q;
     cocokNik = true;
   } else if (q) {
-    where.OR = [{ nama: { contains: q, mode: "insensitive" } }, { nomorRm: { startsWith: q, mode: "insensitive" } }];
+    const pola = polaLiteral(q);
+    where.OR = [
+      { nama: { contains: pola, mode: "insensitive" } },
+      { nomorRm: { startsWith: pola, mode: "insensitive" } },
+    ];
   }
   return { where, cocokNik };
 }

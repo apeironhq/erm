@@ -8,6 +8,7 @@ import { dariTanggal } from "./pasien/service";
 import { ambilPembayaran } from "./pembayaran/service";
 import { ambilOdontogram } from "./pemeriksaan/odontogram";
 import { profilPraktik } from "./profil";
+import { polaLiteral } from "@/lib/cari";
 
 export type StatusRiwayat = "FINAL" | "BATAL" | "DRAF" | "histori" | "semua";
 
@@ -57,8 +58,9 @@ export async function whereRiwayat(
   if (waktu) where.waktuKunjungan = waktu;
   const q = f.q?.trim();
   if (q) {
+    const pola = polaLiteral(q);
     where.pasien = {
-      OR: [{ nama: { contains: q, mode: "insensitive" } }, { nomorRm: { startsWith: q, mode: "insensitive" } }],
+      OR: [{ nama: { contains: pola, mode: "insensitive" } }, { nomorRm: { startsWith: pola, mode: "insensitive" } }],
     };
   }
   return where;

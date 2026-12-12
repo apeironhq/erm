@@ -8,6 +8,7 @@ import { db } from "../db";
 import { dariTanggal, keTanggal } from "../pasien/service";
 import { waktuPeriode } from "../riwayat";
 import { versiKerja } from "./versi";
+import { polaLiteral } from "@/lib/cari";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -290,8 +291,9 @@ export async function cariPemeriksaan(f: FilterPemeriksaan) {
   if (waktu) where.waktuKunjungan = waktu;
   const q = f.q.trim();
   if (q) {
+    const pola = polaLiteral(q);
     where.pasien = {
-      OR: [{ nama: { contains: q, mode: "insensitive" } }, { nomorRm: { startsWith: q, mode: "insensitive" } }],
+      OR: [{ nama: { contains: pola, mode: "insensitive" } }, { nomorRm: { startsWith: pola, mode: "insensitive" } }],
     };
   }
   const rows = await db.pemeriksaan.findMany({
@@ -323,7 +325,7 @@ export async function sumberIcdAktif() {
 }
 
 export async function cariIcd10(q: string) {
-  const s = q.trim().slice(0, 60);
+  const s = polaLiteral(q.trim().slice(0, 60));
   const sumber = await sumberIcdAktif();
   if (!s || !sumber) return [];
   return db.$queryRaw<{ id: number; kode: string; nama: string }[]>`

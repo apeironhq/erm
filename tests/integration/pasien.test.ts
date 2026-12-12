@@ -225,6 +225,19 @@ describe("pencarian", () => {
     expect(nik.data.map((d) => d.nama)).toEqual(["Pemilik NIK"]);
   });
 
+  it("persen, garis bawah, dan garis miring terbalik dicari sebagai teks biasa", async () => {
+    await svc.buatPasien(input({ nama: "Diskon_50% Sintetis", tanggalLahir: "1975-03-03" }), {
+      konfirmasiDuplikat: false,
+    });
+    const cari = async (q: string) =>
+      (await svc.cariPasien({ q, status: "semua", cursor: null })).data.map((d) => d.nama);
+    expect(await cari("%")).toEqual(["Diskon_50% Sintetis"]);
+    expect(await cari("_")).toEqual(["Diskon_50% Sintetis"]);
+    expect(await cari("n_50%")).toEqual(["Diskon_50% Sintetis"]);
+    expect(await cari("s_ti")).toEqual([]);
+    expect(await cari("\\")).toEqual([]);
+  });
+
   it("paginasi keyset tanpa duplikat", async () => {
     const semua: string[] = [];
     let cursor: string | null = null;
