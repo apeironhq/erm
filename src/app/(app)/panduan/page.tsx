@@ -1,5 +1,4 @@
 import {
-  BookOpen,
   ClipboardList,
   DatabaseBackup,
   HardDrive,
@@ -261,9 +260,6 @@ export default async function PanduanPage({ searchParams }: { searchParams: Prom
             {/* Lebar baris dibatasi agar teks panjang tetap nyaman dibaca, sementara kartu mengisi lebar seperti Pengaturan. */}
             <div className="flex max-w-[75ch] flex-col gap-3 text-body leading-relaxed">{b.isi}</div>
           </section>
-          <p className="flex items-center gap-2 text-caption text-muted-foreground">
-            <BookOpen aria-hidden className="size-3.5" /> Panduan ini mengikuti versi aplikasi yang terpasang.
-          </p>
         </div>
       </div>
     </>
