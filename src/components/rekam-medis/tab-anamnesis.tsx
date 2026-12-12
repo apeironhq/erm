@@ -135,7 +135,7 @@ export function TabAnamnesis({ isi, ubah, sumberIcd, readOnly, error }: Props) {
   );
 
   return (
-    <div className="bertahap flex flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <section aria-labelledby="judul-catatan-klinis" className="rounded-panel border border-border bg-surface p-6">
         <h3 id="judul-catatan-klinis" className="mb-4 text-panel font-semibold">
           Catatan klinis

@@ -21,7 +21,7 @@ export function TabTindakLanjut({ isi, ubah, sebelumnya, zona, readOnly, error }
   const set = (patch: Partial<IsiWorkspace["tindakLanjut"]>) => ubah({ tindakLanjut: { ...tl, ...patch } });
 
   return (
-    <div className="bertahap grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
       <section
         aria-label="Tindak lanjut kunjungan ini"
         className="flex flex-col gap-5 rounded-panel border border-border bg-surface p-6"

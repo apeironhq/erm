@@ -79,7 +79,7 @@ function Bagian({
     <section
       id={id}
       aria-labelledby={`judul-${id}`}
-      className="muncul flex flex-col gap-6 rounded-panel border border-border bg-surface p-6 lg:p-7"
+      className="flex flex-col gap-6 rounded-panel border border-border bg-surface p-6 lg:p-7"
     >
       <div>
         <h2 id={`judul-${id}`} className="text-section font-semibold tracking-[-0.01em]">

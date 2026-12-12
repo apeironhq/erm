@@ -236,7 +236,7 @@ export function TabOdontogram({ pemeriksaanId, awal, kamus, riwayat, umur, zona,
   }
 
   return (
-    <div className="bertahap @container flex flex-col gap-5">
+    <div className="@container flex flex-col gap-5">
       <div className="overflow-hidden rounded-panel border border-border bg-surface">
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           {!readOnly && (

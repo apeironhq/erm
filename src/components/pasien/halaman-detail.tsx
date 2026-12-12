@@ -329,7 +329,7 @@ export async function HalamanDetailPasien({ id }: { id: string }) {
           <TabsTrigger value="perubahan">Riwayat perubahan</TabsTrigger>
         </TabsList>
         <TabsContent value="identitas">
-          <div className="bertahap grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="grid items-stretch gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
             <section aria-labelledby="judul-identitas" className="rounded-panel border border-border bg-surface p-6">
               <JudulKartu ikon={IdCard} nada="teal" id="judul-identitas">
                 Identitas

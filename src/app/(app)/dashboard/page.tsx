@@ -121,7 +121,7 @@ export default async function DashboardPage() {
       <KartuKesiapan item={kesiapan} />
 
       <section aria-label="Ringkasan" className="mb-5">
-        <dl className="bertahap grid gap-4 sm:grid-cols-3">
+        <dl className="grid gap-4 sm:grid-cols-3">
           <KartuStat
             id="pasien"
             nada="teal"
@@ -169,7 +169,7 @@ export default async function DashboardPage() {
         </dl>
       </section>
 
-      <div className="bertahap mb-5 grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(380px,1fr)]">
+      <div className="mb-5 grid gap-5 xl:grid-cols-[minmax(0,1.45fr)_minmax(380px,1fr)]">
         <section
           aria-labelledby="judul-model"
           className="glass glass-edge flex min-h-[560px] min-w-0 flex-col rounded-panel border-[1.5px] p-6 xl:min-h-[calc(100dvh-330px)]"
@@ -310,10 +310,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <section
-        aria-labelledby="judul-terbaru"
-        className="muncul rounded-panel border border-border bg-surface p-6 [animation-delay:240ms]"
-      >
+      <section aria-labelledby="judul-terbaru" className="rounded-panel border border-border bg-surface p-6">
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 id="judul-terbaru" className="flex items-center gap-3 text-section font-semibold tracking-[-0.01em]">
             <span className={cn("flex size-9 items-center justify-center rounded-[10px]", KELAS_NADA["amber"])}>

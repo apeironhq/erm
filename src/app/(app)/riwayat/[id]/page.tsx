@@ -151,7 +151,7 @@ export default async function DetailRiwayatPage({
         </dl>
       </section>
 
-      <div className="bertahap mb-5 grid items-stretch gap-5 xl:grid-cols-2">
+      <div className="mb-5 grid items-stretch gap-5 xl:grid-cols-2">
         <section className="flex flex-col gap-4 rounded-panel border border-border bg-surface p-5">
           <div className="flex items-center gap-3">
             <span

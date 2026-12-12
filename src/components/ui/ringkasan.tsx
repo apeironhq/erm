@@ -197,7 +197,7 @@ export type ItemRingkasan = PropsKartuStat;
 
 export function BarisRingkasan({ item, kolom = 4 }: { item: ItemRingkasan[]; kolom?: 3 | 4 }) {
   return (
-    <dl className={cn("bertahap mb-5 grid gap-4 sm:grid-cols-2", kolom === 4 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
+    <dl className={cn("mb-5 grid gap-4 sm:grid-cols-2", kolom === 4 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
       {item.map((i) => (
         <KartuStat key={i.label} {...i} />
       ))}

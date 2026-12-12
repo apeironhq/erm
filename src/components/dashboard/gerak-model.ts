@@ -107,7 +107,9 @@ export function mulaiGerak({ grup, objek, materi, kanvas, invalidate, ayun, terp
   // Aktivitas pengguna di jendela memperpanjang ayun; tanpa aktivitas ayun mereda.
   const aktif = () => {
     aktifSampai = performance.now() + AYUN_AKTIF;
-    bangun();
+    // Hanya memulai loop yang berhenti. Jadwal frame yang sedang berjalan (termasuk jeda 30 fps) tidak diganggu,
+    // agar gerakan mouse tidak membuat model digambar ulang mengikuti laju event mouse.
+    if (!id && !jeda) id = requestAnimationFrame(bingkai);
   };
   const terlihat = () => {
     if (!document.hidden) aktif();

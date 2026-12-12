@@ -1,32 +1,14 @@
-"use client";
-
-import * as React from "react";
 import { formatAngka, formatRupiah } from "@/lib/format";
 
-const DURASI = 900;
-
+/**
+ * Angka ringkasan. Dulu dihitung naik dari 0 selama 0,9 detik setiap kali halaman dibuka, dengan render ulang React
+ * di setiap frame; akibatnya data baru terbaca ±1 detik setelah halaman sebenarnya sudah siap (FINAL_OPTIMIZATION_REPORT).
+ * Kini nilai akhir langsung tampil. Atribut data-selesai dipertahankan untuk pengujian.
+ */
 export function AngkaBerjalan({ nilai, rupiah }: { nilai: number; rupiah?: boolean }) {
-  const [tampil, setTampil] = React.useState(0);
-  const [selesai, setSelesai] = React.useState(false);
-
-  React.useEffect(() => {
-    const reduksi = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let id = 0;
-    const mulai = performance.now();
-    const langkah = (t: number) => {
-      const k = reduksi ? 1 : Math.min(1, (t - mulai) / DURASI);
-      const e = 1 - Math.pow(1 - k, 3);
-      setTampil(Math.round(nilai * e));
-      if (k < 1) id = requestAnimationFrame(langkah);
-      else setSelesai(true);
-    };
-    id = requestAnimationFrame(langkah);
-    return () => cancelAnimationFrame(id);
-  }, [nilai]);
-
   return (
-    <span data-nilai data-selesai={selesai || undefined}>
-      {rupiah ? formatRupiah(tampil) : formatAngka(tampil)}
+    <span data-nilai data-selesai>
+      {rupiah ? formatRupiah(nilai) : formatAngka(nilai)}
     </span>
   );
 }
