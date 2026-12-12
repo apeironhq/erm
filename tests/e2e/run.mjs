@@ -3171,6 +3171,101 @@ try {
     assert(masalah.length === 0, masalah.join(" | "));
   });
 
+  await step("alur sederhana: pasien baru, tindakan, bayar, struk, dan PDF tanpa finalisasi", async () => {
+    // Pasien baru lewat popup di Data Pasien, hanya isian wajib.
+    await page.goto(`${origin}/pasien`);
+    await page.getByRole("button", { name: "Tambah pasien", exact: true }).first().click();
+    const dlg = page.getByRole("dialog", { name: "Tambah pasien" });
+    await dlg.getByLabel(/Nama lengkap/).fill("Alur Sederhana Sintetis");
+    await dlg.locator("#tanggalLahir").fill("02/03/1985");
+    await dlg.locator("#tanggalLahir").press("Tab");
+    await dlg.getByRole("button", { name: "Simpan pasien" }).dblclick();
+    await page.waitForURL(/\/pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    const [{ n: nPasien }] = await sql(
+      app,
+      "SELECT count(*)::int AS n FROM pasien WHERE nama = 'Alur Sederhana Sintetis'",
+    );
+    assert(nPasien === 1, `klik ganda Simpan pasien membuat ${nPasien} pasien`);
+    // Kunjungan langsung ke tindakan, tanpa anamnesis, diagnosis, atau odontogram.
+    await page.getByRole("link", { name: "Pemeriksaan baru" }).click();
+    await page.waitForURL(/\/rekam-medis\/baru\?pasien=/);
+    await page.getByRole("button", { name: "Mulai pemeriksaan" }).click();
+    await page.waitForURL(/\/rekam-medis\/[0-9a-f-]{36}$/, { timeout: 20_000 });
+    const idPeriksa = pathnameOf(page).split("/").pop();
+    await page.getByRole("tab", { name: "Tindakan" }).click();
+    await page.getByRole("button", { name: "Tambah tindakan manual" }).click();
+    const dt = page.getByRole("dialog");
+    await dt.getByLabel(/^Nama tindakan\*?$/).fill("Scaling sederhana (data uji)");
+    await dt.locator("#consent-tindakan").click();
+    await page.getByRole("option", { name: "Tidak perlu" }).click();
+    await dt.getByRole("button", { name: "Simpan" }).click();
+    await dt.waitFor({ state: "detached" });
+    // Tindakan baru tersimpan otomatis ±1,5 detik kemudian; sebelum itu penjaga perubahan memang menahan perpindahan.
+    await tunggaTersimpan();
+    // Tagihan dan pembayaran tunai.
+    const panel = page.locator("[data-pembayaran]");
+    await panel.getByRole("button", { name: "Buat tagihan" }).click();
+    const editor = page.locator("[data-editor-tagihan]");
+    await editor.getByLabel("Tarif Scaling sederhana (data uji)").fill("150000");
+    await editor.locator("[data-total]").getByText("Rp150.000").waitFor();
+    await editor.getByLabel("Uang diterima").fill("200000");
+    await editor.locator("[data-kembalian]").getByText("Rp50.000").waitFor();
+    await editor.getByRole("button", { name: "Simpan pembayaran" }).dblclick();
+    await panel.locator('[data-status-bayar="LUNAS"]').waitFor();
+    const bayar = await sql(
+      app,
+      `SELECT b.nominal::int, p.status::text AS status FROM pembayaran b JOIN pemeriksaan p ON p.id = b.pemeriksaan_id
+        WHERE b.pemeriksaan_id = $1`,
+      [idPeriksa],
+    );
+    assert(
+      bayar.length === 1 && bayar[0].nominal === 150000 && bayar[0].status === "DRAF",
+      `pembayaran ${JSON.stringify(bayar)}`,
+    );
+    // Struk dibuka dari tombol di panel pembayaran, dicetak dan disimpan sebagai PDF selagi pemeriksaan masih draf.
+    await app.evaluate(({ webContents }) => {
+      const proto = Object.getPrototypeOf(webContents.getAllWebContents()[0]);
+      globalThis.__cetakAsliSederhana = proto.print;
+      globalThis.__cetakSederhana = [];
+      proto.print = function (opsi, cb) {
+        globalThis.__cetakSederhana.push(opsi);
+        cb?.(true, "");
+      };
+    });
+    const berkas = path.join(os.tmpdir(), `bd-e2e-struk-${Date.now()}.pdf`);
+    try {
+      await panel.getByRole("link", { name: "Lihat & cetak struk" }).click();
+      await page.waitForURL(/\/cetak\?/);
+      await page.locator('canvas[data-halaman="1"][data-siap="1"]').waitFor({ timeout: 30_000 });
+      await page.getByText(/1 halaman Thermal 80 mm/).waitFor();
+      await page.getByRole("button", { name: "Cetak", exact: true }).click();
+      await page.locator("[data-panel-cetak]").getByRole("button", { name: "Cetak sekarang" }).click();
+      await page.getByText("Dokumen dikirim ke printer").first().waitFor();
+      const c = await app.evaluate(() => globalThis.__cetakSederhana.at(-1));
+      assert(c?.silent === true && c.pageSize?.width === 72000, `cetak struk ${JSON.stringify(c)}`);
+      await app.evaluate(({ dialog }, f) => {
+        dialog.showSaveDialog = async () => ({ canceled: false, filePath: f });
+      }, berkas);
+      await page.getByRole("button", { name: "Simpan PDF" }).click();
+      await page.getByText("PDF tersimpan").first().waitFor();
+      const buf = await readFile(berkas);
+      assert(buf.subarray(0, 5).toString() === "%PDF-", "struk PDF bukan PDF");
+    } finally {
+      await rm(berkas, { force: true });
+      await app.evaluate(({ webContents }) => {
+        Object.getPrototypeOf(webContents.getAllWebContents()[0]).print = globalThis.__cetakAsliSederhana;
+      });
+    }
+    const [{ status }] = await sql(app, "SELECT status::text AS status FROM pemeriksaan WHERE id = $1", [idPeriksa]);
+    assert(status === "DRAF", `status pemeriksaan berubah menjadi ${status} karena struk`);
+    const aksi = (
+      await sql(app, "SELECT aksi FROM audit_log WHERE entitas_id = $1 AND aksi LIKE 'dokumen.%' ORDER BY seq", [
+        idPeriksa,
+      ])
+    ).map((r) => r.aksi);
+    for (const x of ["dokumen.cetak", "dokumen.pdf"]) assert(aksi.includes(x), `${x} struk tidak diaudit`);
+  });
+
   await step("audit mencatat aktivitas sesi dan keamanan", async () => {
     const aksi = (await sql(app, "SELECT DISTINCT aksi FROM audit_log")).map((r) => r.aksi);
     for (const x of [
