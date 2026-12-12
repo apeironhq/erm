@@ -99,20 +99,49 @@ Saat regression test, `tests/integration/pemeriksaan.test.ts` gagal hari ini.
 
 **Perbaikan:** kedua tes kini menghitung tanggal relatif terhadap hari ini memakai `tanggalKey` dan `ZONA_DEFAULT`. Tidak ada perubahan pada kode aplikasi. Tanggal tetap lain di tes sudah diperiksa: semuanya memakai waktu "sekarang" yang disuntikkan, atau tanggal lampau yang tetap valid.
 
-### T-5. "Tambah pasien" me-remount daftar pasien (tidak diubah, perlu persetujuan)
+### T-5. "Tambah pasien" di Data Pasien (diperbaiki setelah analisis, lihat ANALISIS_T5_T6.md)
 
-Tombol "Tambah pasien" membuka rute terpisah `/pasien/baru`. Rute itu merender ulang seluruh daftar pasien di belakang dialog.
-- Waktunya 165 ms pada CPU normal dan 651–845 ms pada CPU 4×. Ini aksi paling lambat yang tersisa.
-- Akar penyebabnya struktur rute, bukan data: query hanya 7 dengan total 3 ms.
-- Perbaikan yang tepat adalah intercepting route Next (`@modal/(.)baru`) agar dialog terbuka di atas daftar yang sudah ada. Itu perubahan arsitektur routing, jadi **tidak dikerjakan tanpa persetujuan**.
+Versi awal laporan ini menyebut akar penyebabnya struktur rute dan menyarankan intercepting route. Analisis lanjutan dengan prototipe yang diukur di build produksi mengoreksi kedua hal itu:
+- Dari 141 ms saat membuka dialog, sekitar 90 ms adalah biaya merender formulir pasien sendiri. Rute terpisah `/pasien/baru` menambah ±45 ms saat buka dan ±40 ms saat tutup.
+- Rute terpisah juga membuat pencarian dan filter daftar hilang saat dialog dibuka dan setelah Batal.
+- Intercepting route lebih lambat daripada modal berbasis state React dan lebih rumit, sehingga tidak dipakai.
 
-### T-6. Klik menu sangat cepat beruntun (temuan, belum diperbaiki)
+**Perbaikan (disetujui):** tombol "Tambah pasien" di halaman Data Pasien kini membuka formulir yang sama sebagai modal berbasis state React, tanpa berpindah halaman. Ini pola yang sama dengan dialog lain di aplikasi.
+- Data awal formulir dimuat bersama daftar: 2 query kecil tambahan.
+- Fokus kembali ke tombol setelah dialog ditutup.
+- Rute `/pasien/baru` tidak diubah dan tetap dipakai dari Dashboard dan Rekam Medis › Pemeriksaan baru.
+- Server action, validasi, konfirmasi perubahan belum disimpan, dan alur Simpan tidak berubah.
 
-Dalam uji 900 navigasi tanpa Playwright, klik berikutnya dikirim segera setelah judul halaman tampil, tanpa jeda. Pada 4 dari 900 klik:
-- isi halaman dan menu aktif sudah berganti, tetapi URL tertinggal di halaman sebelumnya lebih dari 10 detik, sampai menu diklik lagi;
-- dengan jeda 150 ms antarklik, yang masih jauh lebih cepat dari manusia, kejadiannya 0 dari 900.
+| CPU normal, median | Sebelum | Sesudah |
+|---|---|---|
+| Buka dari daftar terfilter | 141 ms | 100–103 ms |
+| Batal kembali ke daftar | 78–81 ms | 39 ms |
+| Request server saat buka/tutup | 1 + 1 | tidak ada |
+| Pencarian dan filter setelah Batal | hilang | tetap |
 
-Kode aplikasi tidak memanggil `history.pushState` atau `replaceState`, sehingga ini kemungkinan perilaku router Next pada transisi yang tumpang tindih. Dampak bagi pengguna kecil: isi yang tampil sudah benar dan Electron tidak menampilkan URL. Namun "muat ulang" pada kondisi itu akan membuka halaman sebelumnya. Dicatat untuk diselidiki, tidak diubah.
+Pada CPU 4×: buka 646–874 → 438–559 ms, dan Batal 427–484 → 148–198 ms.
+
+Berkas:
+- `src/components/pasien/tombol-tambah-pasien.tsx`
+- `data-form-baru.ts`
+- `judul-form.ts`
+- `dialog-form-pasien.tsx` (properti opsional `onTutup`)
+- `halaman-daftar.tsx`
+- `src/app/(app)/pasien/baru/page.tsx` (memakai pemuat data yang sama)
+
+"Ubah data" di detail pasien masih memakai rute `/pasien/[id]/ubah` (144 ms). Pola yang sama dapat diterapkan di sana bila disetujui.
+
+### T-6. URL tertinggal saat navigasi sangat cepat (bukan bug aplikasi)
+
+Dalam uji tanpa jeda antarklik (satu navigasi per ±17 ms), 3–9 dari 900–1.800 klik membuat isi halaman berganti sementara URL tertinggal ±10,6 detik.
+
+Versi awal laporan ini menduga penyebabnya router Next. Investigasi lanjutan membuktikan penyebabnya **proteksi bawaan Chromium**:
+- Chromium mengabaikan perubahan riwayat bila jumlahnya melebihi ±200 dalam 10 detik.
+- Log konsol mencatat "Throttling navigation to prevent the browser from hanging".
+- Next memanggil `pushState` tepat sekali per navigasi.
+- Kondisi ini butuh ±20 perpindahan halaman per detik secara terus-menerus, mustahil dilakukan manusia.
+
+Tidak ada perubahan kode, dan proteksi tersebut tidak boleh dimatikan.
 
 ### Diperiksa dan dipertahankan
 
@@ -169,7 +198,7 @@ Pada CPU 4×, sisa waktunya adalah skrip React/Next (58–113 ms) dan style reca
 | Tab workspace rekam medis (6 tab) | 29–36 ms (CPU 4×: 129–162 ms) |
 | Bagian Pengaturan (6 bagian) | 97–114 ms, termasuk jeda tunggu skrip |
 | Buka detail pasien dari daftar | 86 ms |
-| Tombol Tambah pasien | 165 ms (CPU 4×: 845 ms), lihat T-5 |
+| Tombol Tambah pasien | 165 ms (CPU 4×: 845 ms); setelah T-5: 100–103 ms |
 
 ### 4.4 Uji kinerja bawaan (`npm run test:kinerja`, 10.000 pasien / 50.000 pemeriksaan)
 
@@ -259,7 +288,8 @@ Kesimpulan regresi:
 - **Perangkat keras klinik:** PC lemah dan GPU terintegrasi hanya disimulasikan dengan CPU 4×. Efek `backdrop-filter` di GPU terintegrasi belum terukur.
 - **Pemakaian nyata berjam-jam:** uji kebocoran setara 1.500 navigasi dalam beberapa menit. Sesi kerja nyata sepanjang hari, dengan pola campuran input dan cetak, belum diuji.
 - **Data klinik asli:** tidak digunakan, sesuai ketentuan. Semua angka berasal dari data sintetis.
-- **T-5 dan T-6:** belum diperbaiki. T-5 menunggu persetujuan perubahan routing; T-6 perlu investigasi lanjutan.
+- **"Ubah data" pasien:** masih memakai rute terpisah (lihat T-5).
+- **Muat ulang (Ctrl+R):** menu bawaan Electron dapat memuat ulang halaman tanpa konfirmasi dan membuang isian formulir yang belum disimpan. Ini temuan analisis T-5/T-6 dan belum diperbaiki.
 
 ## 8. Penilaian ulang kesiapan rilis
 
@@ -273,4 +303,4 @@ Kesimpulan regresi:
 Syarat sebelum dan sesudah rilis:
 1. Workflow CI Rilis, Uji tanda tangan, dan Uji instalasi bersih (versi, non-admin, pembaruan, bersih) harus lulus untuk versi baru, karena installer dan auto-update tidak diuji lokal.
 2. Disarankan uji singkat di satu PC klinik nyata. Ukur perpindahan menu dan buka-tutup dialog di perangkat dengan GPU terintegrasi.
-3. Opsional dan perlu persetujuan: intercepting route untuk "Tambah pasien" (T-5).
+3. Opsional dan perlu persetujuan: konfirmasi atau penonaktifan Muat ulang (Ctrl+R) di build produksi.
