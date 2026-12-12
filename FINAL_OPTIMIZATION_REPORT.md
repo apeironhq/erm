@@ -289,7 +289,7 @@ Kesimpulan regresi:
 - **Pemakaian nyata berjam-jam:** uji kebocoran setara 1.500 navigasi dalam beberapa menit. Sesi kerja nyata sepanjang hari, dengan pola campuran input dan cetak, belum diuji.
 - **Data klinik asli:** tidak digunakan, sesuai ketentuan. Semua angka berasal dari data sintetis.
 - **"Ubah data" pasien:** masih memakai rute terpisah (lihat T-5).
-- **Muat ulang (Ctrl+R):** menu bawaan Electron dapat memuat ulang halaman tanpa konfirmasi dan membuang isian formulir yang belum disimpan. Ini temuan analisis T-5/T-6 dan belum diperbaiki.
+- **Muat ulang (Ctrl+R):** semula dicatat sebagai risiko dari analisis T-5/T-6. Validasi akhir 13 Desember tidak dapat mereproduksinya: `win.removeMenu()` menghapus akselerator menu bawaan, sehingga Ctrl+R, F5, Alt+Kiri, dan DevTools tidak berpengaruh (lihat `FINAL_RELEASE_VALIDATION.md` V-04).
 
 ## 8. Penilaian ulang kesiapan rilis
 
@@ -303,4 +303,4 @@ Kesimpulan regresi:
 Syarat sebelum dan sesudah rilis:
 1. Workflow CI Rilis, Uji tanda tangan, dan Uji instalasi bersih (versi, non-admin, pembaruan, bersih) harus lulus untuk versi baru, karena installer dan auto-update tidak diuji lokal.
 2. Disarankan uji singkat di satu PC klinik nyata. Ukur perpindahan menu dan buka-tutup dialog di perangkat dengan GPU terintegrasi.
-3. Opsional dan perlu persetujuan: konfirmasi atau penonaktifan Muat ulang (Ctrl+R) di build produksi.
+3. ~~Opsional dan perlu persetujuan: konfirmasi atau penonaktifan Muat ulang (Ctrl+R) di build produksi.~~ Tidak diperlukan, lihat `FINAL_RELEASE_VALIDATION.md` V-04.
