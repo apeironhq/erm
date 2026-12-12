@@ -633,6 +633,57 @@ try {
     assert((await panel.innerText()).includes("Pekerjaan"), "field pekerjaan tidak tercatat");
   });
 
+  await step("pasien: Tambah pasien dari daftar membuka popup tanpa berpindah halaman (T-5)", async () => {
+    await page.goto(`${origin}/pasien?q=Rina&status=semua`);
+    await page.getByRole("table").waitFor();
+    const barisAwal = await page.locator("main tbody tr").count();
+    const urlAwal = page.url();
+    const tombol = page.getByRole("button", { name: "Tambah pasien", exact: true }).first();
+    const nama = () => page.getByRole("dialog").getByLabel(/Nama lengkap/);
+    await tombol.click();
+    await page.getByRole("dialog", { name: "Tambah pasien" }).waitFor();
+    assert(page.url() === urlAwal, `URL berubah saat popup dibuka: ${page.url()}`);
+    assert((await page.locator("main input[type=search]").first().inputValue()) === "Rina", "pencarian hilang");
+    assert((await page.locator("main tbody tr").count()) === barisAwal, "daftar di belakang popup berubah");
+    assert((await nama().inputValue()) === "", "isian awal tidak kosong");
+    // Formulir bersih: Escape langsung menutup, fokus kembali ke tombol, dan daftar tetap terfilter.
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert(page.url() === urlAwal, `URL berubah setelah popup ditutup: ${page.url()}`);
+    assert(await tombol.evaluate((b) => b === document.activeElement), "fokus tidak kembali ke tombol Tambah pasien");
+    // Formulir terisi: Batal meminta konfirmasi, isian bertahan bila dokter tetap di popup.
+    await tombol.click();
+    await nama().fill("Isian Popup Daftar");
+    await page.getByRole("dialog").getByRole("button", { name: "Batal" }).click();
+    await page.getByRole("heading", { name: "Perubahan belum disimpan" }).waitFor();
+    await page.getByRole("button", { name: "Tetap di halaman" }).click();
+    assert((await nama().inputValue()) === "Isian Popup Daftar", "isian hilang setelah Tetap di halaman");
+    // Validasi berjalan di dalam popup tanpa menghapus isian.
+    await page.getByRole("button", { name: "Simpan pasien" }).click();
+    await page.getByText("Tanggal lahir wajib diisi dengan tanggal yang valid").waitFor();
+    assert((await nama().inputValue()) === "Isian Popup Daftar", "isian hilang setelah error validasi");
+    // Selama popup terbuka, menu samping terkunci oleh modal dan pintasan Ctrl+K tidak berpindah atau mengosongkan isian.
+    assert(
+      (await page.getByRole("navigation").getByRole("link", { name: "Dashboard", exact: true }).count()) === 0,
+      "menu samping masih dapat dijangkau di balik popup",
+    );
+    await page.keyboard.press("Control+K");
+    await page.waitForTimeout(300);
+    assert(page.url() === urlAwal, `Ctrl+K berpindah halaman: ${page.url()}`);
+    assert((await nama().inputValue()) === "Isian Popup Daftar", "isian hilang setelah Ctrl+K");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Tinggalkan tanpa menyimpan" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    assert(page.url() === urlAwal, `URL berubah setelah meninggalkan isian: ${page.url()}`);
+    // Dibuka lagi: isian sebelumnya tidak terbawa.
+    await tombol.click();
+    assert((await nama().inputValue()) === "", "isian lama terbawa saat popup dibuka lagi");
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    const pasien = await sql(app, "SELECT count(*)::int AS n FROM pasien WHERE nama = 'Isian Popup Daftar'");
+    assert(pasien[0].n === 0, "pasien tersimpan padahal popup dibatalkan");
+  });
+
   await step("pasien: daftar tidak menampilkan NIK, alamat, atau rincian alergi", async () => {
     await page.goto(`${origin}/pasien`);
     await page.getByRole("table").waitFor();

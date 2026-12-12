@@ -1,4 +1,4 @@
-import { ChevronRight, SearchX, ShieldAlert, ShieldQuestion, UserPlus, UserRoundCheck, Users } from "lucide-react";
+import { ChevronRight, SearchX, ShieldAlert, ShieldQuestion, UserRoundCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { TombolEkspor } from "@/components/ekspor/dialog-ekspor";
 import { BilahPilihan, KotakPilih, KotakPilihSemua, PilihanBaris } from "@/components/ekspor/pilihan-baris";
@@ -15,6 +15,8 @@ import { JENIS_KELAMIN } from "@/lib/schemas/pasien";
 import { formatUmur, hitungUmur, ZONA_DEFAULT } from "@/lib/time";
 import { cariPasien, statistikPasien } from "@/server/pasien/service";
 import { profilPraktik } from "@/server/profil";
+import { propsFormPasienBaru } from "./data-form-baru";
+import { TombolTambahPasien } from "./tombol-tambah-pasien";
 
 export type ParamDaftarPasien = { q?: string; status?: string; setelah?: string; cari?: string };
 
@@ -34,11 +36,12 @@ export async function HalamanDaftarPasien({ sp }: { sp: ParamDaftarPasien }) {
   const awalBulan = new Date();
   awalBulan.setDate(1);
   awalBulan.setHours(0, 0, 0, 0);
-  const [hasil, jumlah, profil, seriBaru] = await Promise.all([
+  const [hasil, jumlah, profil, seriBaru, formBaru] = await Promise.all([
     cariPasien({ q, status, cursor }),
     statistikPasien(awalBulan),
     profilPraktik(),
     seriPasienBaru(),
+    propsFormPasienBaru(),
   ]);
   const { alergi, belumTahu, baru } = jumlah;
   const zona = profil?.zonaWaktu ?? ZONA_DEFAULT;
@@ -63,11 +66,7 @@ export async function HalamanDaftarPasien({ sp }: { sp: ParamDaftarPasien }) {
               filter={{ q, status }}
               keterangan={keteranganEksporPasien(q, status)}
             />
-            <Button asChild variant="primary">
-              <Link href="/pasien/baru">
-                <UserPlus /> Tambah pasien
-              </Link>
-            </Button>
+            <TombolTambahPasien form={formBaru} />
           </>
         }
       />
@@ -133,13 +132,7 @@ export async function HalamanDaftarPasien({ sp }: { sp: ParamDaftarPasien }) {
             icon={Users}
             title="Belum ada pasien"
             description="Daftarkan pasien pertama untuk mulai mencatat pemeriksaan. Nomor rekam medis dibuat otomatis."
-            action={
-              <Button asChild variant="primary">
-                <Link href="/pasien/baru">
-                  <UserPlus /> Tambah pasien
-                </Link>
-              </Button>
-            }
+            action={<TombolTambahPasien form={formBaru} />}
           />
         ) : hasil.data.length === 0 ? (
           <EmptyState

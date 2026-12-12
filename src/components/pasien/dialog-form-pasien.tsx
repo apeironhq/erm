@@ -19,11 +19,15 @@ export function DialogFormPasien({
   judul,
   deskripsi,
   tutupKe,
+  onTutup,
   form,
 }: {
   judul: string;
   deskripsi: string;
-  tutupKe: string;
+  /** Halaman tujuan setelah ditutup, bila dialog dibuka sebagai rute sendiri. */
+  tutupKe?: string;
+  /** Penutup untuk dialog yang dibuka dari state halaman; menggantikan tutupKe. */
+  onTutup?: () => void;
   form: PropsFormPasien;
 }) {
   const router = useRouter();
@@ -32,9 +36,13 @@ export function DialogFormPasien({
   const onDirty = React.useCallback((d: boolean) => {
     kotor.current = d;
   }, []);
+  const keluar = () => {
+    if (onTutup) onTutup();
+    else if (tutupKe) router.push(tutupKe);
+  };
   const tutup = () => {
     if (kotor.current) setKonfirmasi(true);
-    else router.push(tutupKe);
+    else keluar();
   };
   const Ikon = form.mode === "buat" ? UserRoundPlus : UserRoundPen;
 
@@ -72,7 +80,7 @@ export function DialogFormPasien({
               onClick={() => {
                 kotor.current = false;
                 setKonfirmasi(false);
-                router.push(tutupKe);
+                keluar();
               }}
             >
               Tinggalkan tanpa menyimpan
