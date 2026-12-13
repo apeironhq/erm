@@ -125,6 +125,26 @@ function tungguHidrasiSetelahGoto(page) {
 
 const pathnameOf = (page) => new URL(page.url()).pathname;
 
+// Penanda hidrasi ada di root layout, sedangkan formulir pasien bisa terhidrasi sedikit lebih lambat. Ketikan tanggal
+// yang masuk sebelum itu tampil di kolom tetapi tidak sampai ke state, sehingga petunjuk tetap "Ketik dd/mm/yyyy".
+// Isi lalu Tab, dan ulangi sampai petunjuk berganti menjadi tanggal yang terbaca.
+async function isiTanggal(scope, teks) {
+  const kolom = scope.locator("#tanggalLahir");
+  const petunjuk = scope.getByText("Ketik dd/mm/yyyy atau pilih dari kalender.");
+  for (let coba = 1; ; coba++) {
+    await kolom.fill("");
+    await kolom.fill(teks);
+    await kolom.press("Tab");
+    try {
+      await petunjuk.waitFor({ state: "hidden", timeout: 5_000 });
+      return;
+    } catch (err) {
+      if (coba >= 4)
+        throw new Error(`tanggal ${teks} tidak masuk ke formulir setelah ${coba} kali isi`, { cause: err });
+    }
+  }
+}
+
 async function waitPath(page, p) {
   await page.waitForURL((u) => new URL(u).pathname === p, { timeout: 20_000 });
 }
@@ -574,8 +594,7 @@ try {
     await page.getByLabel(/Nama lengkap/).fill("Rina Sintetis Uji");
     await page.getByLabel(/^NIK/).fill(NIK);
     await page.getByLabel(/Tempat lahir/).fill("Bandung");
-    await page.locator("#tanggalLahir").fill("17/05/1990");
-    await page.locator("#tanggalLahir").press("Tab");
+    await isiTanggal(page, "17/05/1990");
     await page.getByText("umur hari ini 36 tahun 6 bulan").waitFor();
     await pilihOpsi(/^Jenis kelamin/, "Perempuan");
     await page.getByLabel(/^Alamat/).fill("Jalan Sintetis No. 7, Bandung");
@@ -612,8 +631,7 @@ try {
   await step("pasien: kemungkinan duplikat ditinjau sebelum disimpan", async () => {
     await page.goto(`${origin}/pasien/baru`);
     await page.getByLabel(/Nama lengkap/).fill("Rina Sintetis Uyi");
-    await page.locator("#tanggalLahir").fill("17/05/1990");
-    await page.locator("#tanggalLahir").press("Tab");
+    await isiTanggal(page, "17/05/1990");
     await page.getByRole("button", { name: "Simpan pasien" }).click();
     await page.getByRole("heading", { name: "Kemungkinan pasien yang sama" }).waitFor();
     assert(await page.getByRole("dialog").getByText("RM-000001").isVisible(), "kandidat duplikat tidak tampil");
@@ -627,8 +645,7 @@ try {
     await page.goto(`${origin}/pasien/baru`);
     await page.getByLabel(/Nama lengkap/).fill("Orang Berbeda Total");
     await page.getByLabel(/^NIK/).fill(NIK);
-    await page.locator("#tanggalLahir").fill("01/01/2001");
-    await page.locator("#tanggalLahir").press("Tab");
+    await isiTanggal(page, "01/01/2001");
     await page.getByRole("button", { name: "Simpan pasien" }).click();
     await page.getByRole("heading", { name: "NIK sudah terdaftar" }).waitFor();
     assert((await page.getByRole("button", { name: /Tetap simpan/ }).count()) === 0, "NIK ganda masih bisa dipaksakan");
@@ -3177,8 +3194,7 @@ try {
     await page.getByRole("button", { name: "Tambah pasien", exact: true }).first().click();
     const dlg = page.getByRole("dialog", { name: "Tambah pasien" });
     await dlg.getByLabel(/Nama lengkap/).fill("Alur Sederhana Sintetis");
-    await dlg.locator("#tanggalLahir").fill("02/03/1985");
-    await dlg.locator("#tanggalLahir").press("Tab");
+    await isiTanggal(dlg, "02/03/1985");
     await dlg.getByRole("button", { name: "Simpan pasien" }).dblclick();
     await page.waitForURL(/\/pasien\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     const [{ n: nPasien }] = await sql(
