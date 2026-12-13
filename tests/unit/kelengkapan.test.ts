@@ -11,7 +11,6 @@ function t(kunci: string, nama: string, memerlukanConsent: boolean | null, gigiF
 const dasar: BahanKelengkapan = {
   subjektif: "Keluhan",
   objektif: null,
-  riwayatDikonfirmasi: true,
   jumlahDiagnosis: 1,
   tindakLanjut: { tidakAda: true, instruksi: null, tanggalKontrol: null },
   tindakan: [],

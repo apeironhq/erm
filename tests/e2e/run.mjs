@@ -971,11 +971,12 @@ try {
     );
   });
 
-  await step("pemeriksaan: riwayat ditinjau dan diperbarui dari workspace", async () => {
+  await step("pemeriksaan: riwayat kesehatan diperbarui dari workspace tanpa centang peninjauan", async () => {
     await page.getByRole("tab", { name: "Identitas" }).click();
-    await page.getByText("Riwayat alergi dan penyakit telah ditinjau untuk kunjungan ini.").click();
-    await tunggaTersimpan();
-    assert((await versiAktif()).riwayat_dikonfirmasi_at, "konfirmasi riwayat tidak tersimpan");
+    assert(
+      (await page.getByText("telah ditinjau untuk kunjungan ini").count()) === 0,
+      "centang peninjauan riwayat masih tampil",
+    );
     await page.getByRole("button", { name: "Perbarui riwayat kesehatan" }).click();
     await page
       .getByRole("radiogroup", { name: "Riwayat penyakit" })
@@ -1717,7 +1718,11 @@ try {
     let dialog = page.getByRole("dialog");
     await dialog.locator("[data-kelengkapan]").waitFor();
     const gagalAwal = await dialog.locator('[data-kelengkapan] li[data-ok="false"]').count();
-    assert(gagalAwal >= 4, `kriteria gagal ${gagalAwal}`);
+    assert(gagalAwal >= 3, `kriteria gagal ${gagalAwal}`);
+    assert(
+      (await dialog.getByText("Riwayat alergi dan penyakit telah ditinjau").count()) === 0,
+      "peninjauan riwayat masih menjadi syarat finalisasi",
+    );
     assert(
       await dialog.getByRole("button", { name: "Finalisasi" }).isDisabled(),
       "finalisasi aktif saat belum lengkap",
@@ -1725,8 +1730,6 @@ try {
     await dialog.getByText("Tindakan sintetis A (data uji) (gigi 36, 2×)", { exact: false }).first().waitFor();
     await dialog.getByRole("button", { name: "Kembali ke draf" }).click();
 
-    await page.getByRole("tab", { name: "Identitas" }).click();
-    await page.getByText("Riwayat alergi dan penyakit telah ditinjau untuk kunjungan ini.").click();
     await page.getByRole("tab", { name: "Anamnesis" }).click();
     await page.getByLabel("Subjektif").fill("Subjektif kunjungan kedua (data uji)");
     await page.locator("#cari-diagnosis").click();

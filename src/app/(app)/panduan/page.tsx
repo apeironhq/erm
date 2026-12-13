@@ -111,8 +111,9 @@ const BAGIAN: Bagian[] = [
             pasien agar pasien atau wali membaca dan menandatangani di layar.
           </li>
           <li>
-            Tekan Finalisasi. Aplikasi menampilkan daftar yang belum lengkap, misalnya riwayat belum ditinjau, diagnosis
-            belum ada, atau tindakan yang belum memiliki persetujuan. Setelah disahkan, isi pemeriksaan terkunci.
+            Tekan Finalisasi. Aplikasi menampilkan daftar yang belum lengkap, misalnya subjektif atau objektif kosong,
+            diagnosis belum ada, atau tindakan yang belum memiliki persetujuan. Setelah disahkan, isi pemeriksaan
+            terkunci.
           </li>
         </Langkah>
         <p>

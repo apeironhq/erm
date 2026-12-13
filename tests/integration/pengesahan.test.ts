@@ -211,9 +211,9 @@ describe("finalisasi", () => {
   it("ditolak bila belum lengkap dengan pesan per kriteria", async () => {
     const { id, revisi } = await periksa({ riwayatDikonfirmasi: false, diagnosis: [], subjektif: "", objektif: "" });
     const items = await sah.kelengkapanPemeriksaan(id);
-    expect(items?.filter((i) => !i.ok).map((i) => i.kode)).toEqual(["riwayat", "soap", "diagnosis"]);
+    expect(items?.filter((i) => !i.ok).map((i) => i.kode)).toEqual(["soap", "diagnosis"]);
     await expect(sah.finalisasiPemeriksaan(id, revisi)).rejects.toMatchObject({
-      fields: expect.objectContaining({ riwayat: expect.any(String), diagnosis: expect.any(String) }),
+      fields: expect.objectContaining({ soap: expect.any(String), diagnosis: expect.any(String) }),
     });
     expect((await aktif(id)).status).toBe("DRAF");
   });

@@ -68,7 +68,6 @@ async function hitungKelengkapan(tx: Tx | typeof db, pemeriksaanId: string, v: V
   return periksaKelengkapan({
     subjektif: v.subjektif,
     objektif: v.objektif,
-    riwayatDikonfirmasi: !!v.riwayatDikonfirmasiAt,
     jumlahDiagnosis: v.diagnosis.length,
     tindakLanjut: v.tindakLanjut
       ? {

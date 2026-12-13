@@ -11,7 +11,6 @@ export type ItemKelengkapan = {
 export type BahanKelengkapan = {
   subjektif: string | null;
   objektif: string | null;
-  riwayatDikonfirmasi: boolean;
   jumlahDiagnosis: number;
   tindakLanjut: { tidakAda: boolean; instruksi: string | null; tanggalKontrol: string | null } | null;
   tindakan: {
@@ -41,12 +40,6 @@ export function periksaKelengkapan(b: BahanKelengkapan): ItemKelengkapan[] {
     .filter((t) => t.memerlukanConsent === true && !(disetujui.get(t.kunci) ?? []).some((x) => tautanSesuai(x, t)))
     .map((t) => (disetujui.has(t.kunci) ? `${labelTindakan(t)} (berubah setelah persetujuan)` : labelTindakan(t)));
   return [
-    {
-      kode: "riwayat",
-      label: "Riwayat alergi dan penyakit telah ditinjau",
-      ok: b.riwayatDikonfirmasi,
-      tab: "identitas",
-    },
     {
       kode: "soap",
       label: "Subjektif atau objektif terisi",

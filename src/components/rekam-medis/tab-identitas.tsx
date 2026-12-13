@@ -266,16 +266,6 @@ export function TabIdentitas({ data, isi, ubah, pasien, setPasien, readOnly, wak
         <div>
           <RiwayatKesehatan data={data} pasien={pasien} setPasien={setPasien} readOnly={readOnly} />
         </div>
-        <label className="mt-5 flex items-start gap-2.5 border-t border-border pt-4 text-body">
-          <input
-            type="checkbox"
-            checked={isi.riwayatDikonfirmasi}
-            disabled={readOnly}
-            onChange={(e) => ubah({ riwayatDikonfirmasi: e.target.checked })}
-            className="mt-1 size-4 accent-[var(--primary-fill)]"
-          />
-          Riwayat alergi dan penyakit telah ditinjau untuk kunjungan ini.
-        </label>
       </section>
     </div>
   );

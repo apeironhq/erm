@@ -196,9 +196,12 @@ export function DetailRiwayatTabs({ d, kamus, zona }: { d: DetailRiwayat; kamus:
                 {LABEL_STATUS_INFO[id.riwayatPenyakitStatus as StatusInfo]}
                 {id.riwayatPenyakit ? `: ${id.riwayatPenyakit}` : ""}
               </Baris>
-              <Baris label="Riwayat ditinjau pada kunjungan" ikon={ListChecks}>
-                {d.isi.riwayatDikonfirmasi ? "Ya" : "Tidak"}
-              </Baris>
+              {/* Konfirmasi peninjauan tidak lagi diminta; kunjungan lama yang mencatatnya tetap menampilkannya. */}
+              {d.isi.riwayatDikonfirmasi && (
+                <Baris label="Riwayat ditinjau pada kunjungan" ikon={ListChecks}>
+                  Ya
+                </Baris>
+              )}
             </dl>
             {d.snapshotDokter && (
               <dl className="grid gap-x-6 gap-y-5 border-t border-border pt-5 md:grid-cols-3">
