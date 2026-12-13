@@ -88,6 +88,8 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
   const [panel, setPanel] = React.useState(false);
   const [daftarPrinter, setDaftarPrinter] = React.useState<PrinterTersedia[] | null>(null);
   const [pilihPrinter, setPilihPrinter] = React.useState<string | null>(null);
+  // Salinan baru dapat diubah setelah daftar printer dan setelan termuat. Sebelum itu, nilai dari Pengaturan yang
+  // datang belakangan akan menimpa pilihan pengguna, sehingga yang tercetak lebih sedikit dari yang dipilih.
   const [salinan, setSalinan] = React.useState(1);
 
   const bukaPanel = async (buka: boolean) => {
@@ -234,7 +236,7 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
                   <button
                     type="button"
                     aria-label="Kurangi salinan"
-                    disabled={salinan <= 1}
+                    disabled={daftarPrinter === null || salinan <= 1}
                     onClick={() => setSalinan((n) => Math.max(1, n - 1))}
                     className="flex size-10 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
                   >
@@ -246,7 +248,7 @@ export function PratinjauDokumen({ jenis, id, versi, jalur, info }: Props) {
                   <button
                     type="button"
                     aria-label="Tambah salinan"
-                    disabled={salinan >= 5}
+                    disabled={daftarPrinter === null || salinan >= 5}
                     onClick={() => setSalinan((n) => Math.min(5, n + 1))}
                     className="flex size-10 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40"
                   >
